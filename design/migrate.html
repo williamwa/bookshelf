@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bookshelf · 首次启动与 Calibre 迁移原型</title>
+<style>
+:root{
+  --bg:#F7F5F1; --bg-side:#EFECE6; --surface:#FFFFFF; --line:#E2DDD4; --line-2:#D6D0C5;
+  --text:#22201C; --text-2:#6E685E; --text-3:#A29B90;
+  --accent:#C2410C; --accent-soft:#C2410C1A; --accent-text:#FFFFFF;
+  --ok:#2F855A; --warn:#B7791F; --err:#C53030;
+  --shadow:0 1px 2px rgba(40,30,20,.08),0 8px 24px rgba(40,30,20,.08);
+  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Segoe UI","Microsoft YaHei UI","Noto Sans CJK SC",sans-serif;
+  --serif:"New York","Songti SC","Source Han Serif SC","Noto Serif CJK SC",Georgia,serif;
+  --mono:"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+[data-theme=dark]{
+  --bg:#151413; --bg-side:#1C1A18; --surface:#22201D; --line:#33302B; --line-2:#403C36;
+  --text:#ECE8E1; --text-2:#A39D93; --text-3:#6F6A62;
+  --accent:#F0703A; --accent-soft:#F0703A26; --accent-text:#1A0F08;
+  --ok:#68D391; --warn:#F6C35B; --err:#FC8181;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 var(--ui);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.titlebar{height:38px;display:flex;align-items:center;padding:0 14px;gap:8px;border-bottom:1px solid var(--line);background:var(--bg-side);color:var(--text-3);font-size:12px}
+.lights{display:flex;gap:8px;margin-right:10px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--line-2)}
+.wrap{height:calc(100% - 38px);display:grid;grid-template-columns:240px 1fr;min-height:0}
+.steps{background:var(--bg-side);border-right:1px solid var(--line);padding:28px 18px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:30px;font:600 16px var(--serif)}
+.logo{width:28px;height:28px;border-radius:7px;background:var(--accent);display:grid;place-items:center;color:var(--accent-text)}
+.st{display:flex;align-items:center;gap:10px;padding:8px 8px;border-radius:7px;color:var(--text-3);margin-bottom:2px}
+.st .n{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-2);display:grid;place-items:center;font-size:11px;font-weight:600;flex:none}
+.st.on{color:var(--text);background:var(--accent-soft);font-weight:500}
+.st.on .n{border-color:var(--accent);background:var(--accent);color:var(--accent-text)}
+.st.done{color:var(--text-2);cursor:pointer}
+.st.done .n{border-color:var(--ok);color:var(--ok)}
+.st.skip{opacity:.5;text-decoration:line-through}
+.steps .foot{position:absolute;bottom:16px;left:18px;font-size:11px;color:var(--text-3);width:200px}
+.main{overflow:auto;min-height:0;position:relative}
+.pane{max-width:760px;margin:0 auto;padding:54px 48px 120px;animation:in .28s var(--ease)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h1{font:600 30px/1.3 var(--serif);margin:0 0 10px;letter-spacing:.01em}
+.lead{color:var(--text-2);font-size:14.5px;margin:0 0 30px}
+h3{font-size:13px;margin:26px 0 10px;color:var(--text-2);font-weight:600}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;box-shadow:var(--shadow)}
+.detect{display:flex;gap:16px;align-items:center}
+.detect .big{width:52px;height:52px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.detect .big svg{width:26px;height:26px}
+.detect b{font-size:15px}
+.meta{color:var(--text-2);font-size:12.5px;margin-top:3px}
+.mono{font-family:var(--mono);font-size:12px}
+.actions{display:flex;gap:10px;align-items:center;margin-top:28px}
+.btn{height:36px;padding:0 18px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--text-3)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+.btn.pri:hover{filter:brightness(1.06)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.lnk{color:var(--text-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px;cursor:pointer}
+.lnk:hover{color:var(--accent)}
+.spacer{flex:1}
+.scan{display:flex;align-items:center;gap:10px;color:var(--text-2);margin-bottom:16px;font-size:12.5px}
+.spin{width:14px;height:14px;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.check{width:16px;height:16px;border-radius:50%;background:var(--ok);display:grid;place-items:center;color:#fff;flex:none}
+.check svg{width:10px;height:10px;stroke-width:2.5}
+.libs .lib{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-bottom:8px;cursor:pointer}
+.libs .lib.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cb{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--line-2);display:grid;place-items:center;flex:none;color:var(--accent-text)}
+.on>.cb,.cb.on{background:var(--accent);border-color:var(--accent)}
+.cb svg{width:11px;height:11px;stroke-width:2.5;opacity:0}.on>.cb svg,.cb.on svg{opacity:1}
+.lib .nm{font-weight:600}
+.lib .r{margin-left:auto;text-align:right;color:var(--text-2);font-size:12px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opt{text-align:left;padding:20px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);position:relative;transition:border-color .15s,box-shadow .15s}
+.opt.on{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.opt h4{margin:10px 0 6px;font-size:15px}
+.opt p{margin:0;color:var(--text-2);font-size:12.5px;line-height:1.65}
+.opt .rec{position:absolute;top:14px;right:14px;font-size:11px;padding:1px 8px;border-radius:10px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+.opt ul{margin:10px 0 0;padding-left:16px;color:var(--text-2);font-size:12px;line-height:1.8}
+.opt .ic{width:36px;height:36px;border-radius:9px;background:var(--bg-side);display:grid;place-items:center}
+.opt.on .ic{background:var(--accent-soft);color:var(--accent)}
+.disk{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bg-side);display:flex;align-items:center;gap:12px;font-size:12.5px}
+.diskbar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:flex}
+.diskbar i{display:block;height:100%}
+.loc{display:flex;gap:8px;align-items:center;margin-top:10px}
+.loc .field{flex:1;height:34px;border:1px solid var(--line-2);border-radius:8px;padding:0 10px;display:flex;align-items:center;background:var(--surface)}
+.sec{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:12px;overflow:hidden}
+.sec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;font-weight:600}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary .chev{transition:transform .2s;color:var(--text-3)}
+.sec[open]>summary .chev{transform:rotate(90deg)}
+.sec>summary .sum{margin-left:auto;font-weight:400;color:var(--text-2);font-size:12px;display:flex;gap:10px}
+.pill{font-size:11px;padding:1px 8px;border-radius:10px;font-weight:600}
+.pill.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.pill.err{background:color-mix(in srgb,var(--err) 14%,transparent);color:var(--err)}
+.map{display:grid;grid-template-columns:minmax(0,1.1fr) 24px minmax(0,1.4fr) 70px;align-items:center;gap:10px;padding:9px 16px;border-top:1px solid var(--line);font-size:12.5px}
+.map .src{display:flex;flex-direction:column;align-items:flex-start}
+.map .src small{color:var(--text-3);font-size:11px}
+.map .arr{color:var(--text-3);text-align:center}
+.sel{height:30px;border:1px solid var(--line-2);border-radius:7px;background:var(--bg);color:var(--text);font:inherit;padding:0 8px;width:100%}
+.map.bad{background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.map code{font-family:var(--mono);font-size:11.5px;color:var(--text-2);background:var(--bg-side);padding:1px 5px;border-radius:4px}
+.row{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line)}
+.toggle{width:34px;height:20px;border-radius:10px;background:var(--line-2);position:relative;flex:none;transition:background .2s;cursor:pointer}
+.toggle::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s var(--ease);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.toggle.on{background:var(--accent)}.toggle.on::after{transform:translateX(14px)}
+.hint{color:var(--text-3);font-size:12px;margin-top:14px}
+.prog{margin-bottom:18px}
+.prog .hd{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.prog .hd b{font-weight:600}
+.prog .hd .v{margin-left:auto;color:var(--text-2);font-variant-numeric:tabular-nums;font-size:12.5px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .25s linear}
+.prog.done .bar i{background:var(--ok)}
+.prog.wait{opacity:.55}
+.prog.idle .bar i{background:repeating-linear-gradient(45deg,var(--text-3) 0 6px,transparent 6px 12px);opacity:.4}
+.dot{width:16px;height:16px;border-radius:50%;border:1.5px dashed var(--line-2);flex:none}
+.big-ok{display:flex;align-items:center;gap:14px;padding:18px 20px;border-radius:12px;background:color-mix(in srgb,var(--ok) 9%,transparent);margin-bottom:24px}
+.big-ok .check{width:30px;height:30px}.big-ok .check svg{width:16px;height:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:24px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.stat .k{font-size:11.5px;color:var(--text-2)}
+.stat .v{font:600 22px var(--serif);margin-top:4px;font-variant-numeric:tabular-nums}
+.warns .w{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.warns .w:first-child{border-top:0}
+.warns .w .t{flex:1}
+.warns .w .t small{display:block;color:var(--text-2);font-size:12px;margin-top:2px}
+.warns .w .go{font-size:12px;color:var(--accent);white-space:nowrap}
+.live{position:fixed;right:22px;bottom:22px;width:300px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;font-size:12px;display:none}
+.live.show{display:block;animation:in .25s var(--ease)}
+.live .bar{margin-top:8px}
+.theme{margin-left:auto;color:var(--text-3)}
+.theme:hover{color:var(--text)}
+.note-callout{margin-top:22px;padding:12px 14px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:12.5px;color:var(--text-2)}
+.note-callout b{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Bookshelf · 欢迎<button class="theme" id="theme" title="切换主题">◐ 主题</button></div>
+<div class="wrap">
+  <nav class="steps" id="steps" style="position:relative"></nav>
+  <main class="main" id="main"></main>
+</div>
+<div class="live" id="live"></div>
+
+<script>
+const ICON={
+ check:'<svg class="i" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+ book:'<svg class="i" viewBox="0 0 16 16"><path d="M2.5 3.5c2-1 4-1 5.5 0v10c-1.5-1-3.5-1-5.5 0ZM13.5 3.5c-2-1-4-1-5.5 0v10c1.5-1 3.5-1 5.5 0Z"/></svg>',
+ copy:'<svg class="i" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M11 5V3.5A1 1 0 0 0 10 2.5H3.5a1 1 0 0 0-1 1V10a1 1 0 0 0 1 1H5"/></svg>',
+ link:'<svg class="i" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></svg>',
+ chev:'<svg class="i chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg>',
+ warn:'<svg class="i" viewBox="0 0 16 16" style="color:var(--warn)"><path d="M8 2.5 14 13H2Z"/><path d="M8 6.5v3M8 11.2v.1"/></svg>',
+ info:'<svg class="i" viewBox="0 0 16 16" style="color:var(--text-3)"><circle cx="8" cy="8" r="5.5"/><path d="M8 7.5v3.5M8 5.2v.1"/></svg>',
+ folder:'<svg class="i" viewBox="0 0 16 16"><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/></svg>',
+};
+const STEPS=["欢迎","选择书库","迁移方式","映射确认","迁移中","完成"];
+const P=new URLSearchParams(location.search);
+const S={step:+(P.get("step")||0),detected:P.get("none")?false:null,libs:[true,false,false],mode:"copy",myatoms:false,annots:true,started:false,meta:0,files:0,thumbs:0,fts:0,t0:0};
+const LIBS=[
+  {nm:"Calibre 书库",path:"~/Calibre 书库",books:12480,size:38.2,last:"昨天"},
+  {nm:"学术论文",path:"~/Documents/Papers Library",books:1306,size:9.4,last:"3 个月前"},
+  {nm:"Calibre Library (旧)",path:"/Volumes/Backup/Calibre Library",books:4211,size:11.7,last:"2 年前",note:"外接磁盘"},
+];
+const fmt=n=>n.toLocaleString("en-US");
+function selLibs(){return LIBS.filter((l,i)=>S.libs[i])}
+function totBooks(){return selLibs().reduce((a,l)=>a+l.books,0)}
+function totSize(){return +selLibs().reduce((a,l)=>a+l.size,0).toFixed(1)}
+
+function renderSteps(){
+  const skipLib=LIBS.length<2;
+  document.getElementById("steps").innerHTML=`<div class="brand"><span class="logo">${ICON.book}</span>Bookshelf</div>`+
+   STEPS.map((n,i)=>{let c=i===S.step?"on":i<S.step?"done":"";return `<div class="st ${c}" data-i="${i}" style="${S.started&&i<4?'cursor:default':''}"><span class="n">${i<S.step?ICON.check:i+1}</span>${n}</div>`}).join("")+
+   `<div class="foot">原 Calibre 书库不会被修改。<br>迁移随时可以中断，下次启动继续。</div>`;
+}
+document.getElementById("steps").addEventListener("click",e=>{const s=e.target.closest(".st.done");if(s&&!S.started){S.step=+s.dataset.i;render()}});
+
+const V={};
+V[0]=()=>{
+  if(S.detected===null){setTimeout(()=>{S.detected=true;render()},700)}
+  const scanning=S.detected===null;
+  return `<h1>欢迎使用 Bookshelf</h1><p class="lead">一个安静、快速的书房。先把你的书搬进来。</p>
+  <div class="scan">${scanning?'<span class="spin"></span>正在查找已有的 Calibre 书库…':S.detected?`<span class="check">${ICON.check}</span>找到 ${LIBS.length} 个 Calibre 书库（读取自 Calibre 设置，未扫描磁盘）`:'未发现 Calibre 书库'}</div>
+  ${scanning?`<div class="card" style="height:92px;opacity:.5"></div>`:S.detected?`
+   <div class="card detect"><div class="big">${ICON.book}</div><div><b>${LIBS[0].nm}</b> <span class="meta mono">${LIBS[0].path}</span>
+     <div class="meta">${fmt(LIBS[0].books)} 本书 · ${LIBS[0].size} GB · 最近使用：${LIBS[0].last}</div>
+     <div class="meta">另有 ${LIBS.length-1} 个书库，可在下一步选择</div></div></div>
+   <div class="actions"><button class="btn pri" onclick="next()">从 Calibre 迁移 →</button><button class="btn" onclick="toLib('empty')">新建空书库</button><span class="spacer"></span><span class="lnk" onclick="alert('（原型）打开文件夹选择器，选择含 metadata.db 的文件夹')">书库在别处…</span></div>
+   <div class="note-callout"><b>不确定？</b>迁移是复制，Calibre 照常可用。两边可以并行用一段时间，满意再离开。</div>`:
+   `<div class="card detect"><div class="big">${ICON.folder}</div><div><b>从一个空书库开始</b><div class="meta">之后可以把文件或文件夹直接拖进窗口。</div></div></div>
+   <div class="actions"><button class="btn pri" onclick="toLib('empty')">新建书库</button><span class="spacer"></span><span class="lnk" onclick="S.detected=true;render()">我的 Calibre 书库在别处…</span></div>`}`;
+};
+V[1]=()=>`<h1>选择要迁移的书库</h1><p class="lead">勾选多个时，会合并为一个 Bookshelf 书库；来源会记录为标签 <span class="mono">来源/书库名</span>，重复的书自动合并。</p>
+  <div class="libs">${LIBS.map((l,i)=>`<div class="lib ${S.libs[i]?'on':''}" data-i="${i}"><span class="cb">${ICON.check}</span><div><div class="nm">${l.nm}${l.note?` <span class="pill warn">${l.note}</span>`:""}</div><div class="meta mono">${l.path}</div></div><div class="r">${fmt(l.books)} 本 · ${l.size} GB<br>最近使用：${l.last}</div></div>`).join("")}</div>
+  <p class="hint">已选 ${selLibs().length} 个书库 · ${fmt(totBooks())} 本书 · ${totSize()} GB${selLibs().length>1?" · 预计约 3% 为重复书（按 ISBN + 书名作者判断，迁移后可在 待整理 中确认）":""}</p>
+  <div class="actions"><button class="btn" onclick="prev()">← 返回</button><span class="spacer"></span><button class="btn pri" onclick="next()" ${selLibs().length?"":"disabled"}>继续</button></div>`;
+V[2]=()=>{
+  const need=S.mode==="copy"?totSize():0.3, free=210;
+  return `<h1>文件怎么处理？</h1><p class="lead">两种方式都不会修改 Calibre 书库里的任何文件。</p>
+  <div class="opts">
+   <button class="opt ${S.mode==='copy'?'on':''}" data-m="copy"><span class="rec">推荐</span><span class="ic">${ICON.copy}</span><h4>复制到 Bookshelf</h4><p>Bookshelf 拥有一份独立副本，Calibre 保持原样，两边互不影响。</p><ul><li>需要额外 ${totSize()} GB</li><li>复制在后台进行，不用等</li><li>以后可安全卸载 Calibre</li></ul></button>
+   <button class="opt ${S.mode==='inplace'?'on':''}" data-m="inplace"><span class="ic">${ICON.link}</span><h4>原地使用</h4><p>不复制文件，Bookshelf 只读地引用 Calibre 文件夹里的书。</p><ul><li>几乎不占额外空间</li><li>在 Calibre 里删书/改名后，这边会显示“文件缺失”</li><li>以后可随时一键“收进书库”</li></ul></button>
+  </div>
+  <div class="disk"><span>磁盘</span><div class="diskbar"><i style="width:${(500-free)/500*100}%;background:var(--text-3)"></i><i style="width:${need/500*100}%;background:var(--accent)"></i></div><span>需要 ${need} GB · 剩余 ${free} GB <span style="color:var(--ok)">✓</span></span></div>
+  ${S.mode==='copy'?`<h3>Bookshelf 书库位置</h3><div class="loc"><div class="field mono">~/Books/Bookshelf</div><button class="btn">更改…</button></div><p class="hint">书库内按 <span class="mono">作者/书名/</span> 存放原始文件，并为每本书写一份 metadata.opf，离开 Bookshelf 也能读懂。</p>`:""}
+  <div class="actions"><button class="btn" onclick="prev()">← 返回</button><span class="spacer"></span><button class="btn pri" onclick="next()">继续</button></div>`;
+};
+const COLS=[
+ ["#read","是/否",'<select class="sel"><option>阅读状态 · 读完</option><option>标签</option><option>自定义字段</option><option>不迁移</option></select>',"ok"],
+ ["#rating_goodreads","评分",'<select class="sel"><option>自定义字段 · 评分</option><option>我的评分（覆盖）</option><option>不迁移</option></select>',"ok"],
+ ["#genre","文本，多值",'<select class="sel"><option>标签（前缀 genre/）</option><option>标签（无前缀）</option><option>自定义字段</option></select>',"ok"],
+ ["#date_read","日期",'<select class="sel"><option>阅读状态 · 读完日期</option><option>自定义字段 · 日期</option></select>',"ok"],
+ ["#shelf","枚举：在读/想读/搁置",'<select class="sel"><option>阅读状态（在读/想读/放弃）</option><option>书单（每个值一个书单）</option></select>',"ok"],
+ ["#pages","整数",'<select class="sel"><option>自定义字段 · 整数</option></select>',"ok"],
+ ["#summary_len","复合列（模板）",'<code>{#pages:…}</code> 模板无法迁移，保留为只读备注',"warn"],
+];
+const SAVED=[
+ ["待读科幻","tags:\"=科幻\" and not #read:true","智能书架：标签 是 科幻 · 阅读状态 不是 读完","ok"],
+ ["五星","rating:5","智能书架：评分 = 5","ok"],
+ ["近 30 天添加","date:>30daysago","智能书架：添加时间 在最近 30 天","ok"],
+ ["无封面","cover:false","智能书架：封面 为空","ok"],
+ ["复杂查询","template:\"program: …\"#@#:t:1","⚠ 无法翻译，保存为原始查询文本","warn"],
+];
+V[3]=()=>`<h1>确认怎么对应</h1><p class="lead">大部分已自动匹配好。只需看一下标黄的项。这些以后都可以在设置里修改。</p>
+  <details class="sec" open><summary>${ICON.chev}自定义列<span class="sum"><span class="pill ok">6 自动匹配</span><span class="pill warn">1 需注意</span></span></summary>
+   ${COLS.map(([c,t,to,st])=>`<div class="map ${st==='warn'?'bad':''}"><div class="src"><code>${c}</code><small>${t}</small></div><span class="arr">→</span><div>${to}</div><div>${st==='ok'?'<span class="pill ok">已匹配</span>':'<span class="pill warn">保留</span>'}</div></div>`).join("")}
+  </details>
+  <details class="sec" open><summary>${ICON.chev}保存的搜索与虚拟书库 → 智能书架<span class="sum"><span class="pill ok">4 已翻译</span><span class="pill warn">1 无法翻译</span></span></summary>
+   ${SAVED.map(([n,q,to,st])=>`<div class="map ${st==='warn'?'bad':''}" style="grid-template-columns:minmax(0,1.3fr) 24px minmax(0,1.4fr) 70px"><div class="src">${n}<small class="mono">${q}</small></div><span class="arr">→</span><div style="font-size:12px">${to}</div><div>${st==='ok'?'<span class="pill ok">已翻译</span>':'<span class="pill warn">原样</span>'}</div></div>`).join("")}
+  </details>
+  <details class="sec"><summary>${ICON.chev}笔记与阅读进度<span class="sum">1,204 条标注 · 386 本的阅读位置</span></summary>
+   <div class="row"><span class="toggle ${S.annots?'on':''}" data-k="annots"></span><div style="flex:1">迁移 Calibre 阅读器中的高亮与批注<div class="meta">1,204 条 → 笔记，保留颜色与时间；阅读位置一并迁移</div></div></div>
+   <div class="row"><span class="toggle ${S.myatoms?'on':''}" data-k="myatoms"></span><div style="flex:1">同步到 myatoms<div class="meta">每条高亮成为一条原子笔记，可在 myatoms 中用 AI 回顾。${S.myatoms?'<span style="color:var(--ok)">已登录 · 迁移完成后在后台上传</span>':'需要登录 · 也可以以后在设置里开启'}</div></div>${S.myatoms?'':'<button class="btn" style="height:30px" onclick="S.myatoms=true;render()">登录 myatoms</button>'}</div>
+  </details>
+  <details class="sec"><summary>${ICON.chev}其他<span class="sum">插件数据、设备、偏好</span></summary>
+   <div class="row">${ICON.info}<div style="flex:1">插件数据（Goodreads Sync、Count Pages）<div class="meta">插件写入自定义列的数据会迁移；插件本身的设置不会迁移</div></div></div>
+   <div class="row">${ICON.info}<div style="flex:1">设备与发送设置<div class="meta">已识别 Kindle Paperwhite（上次连接 12-14）；插入时会自动以“已同步的书”状态识别</div></div></div>
+   <div class="row">${ICON.info}<div style="flex:1">转换偏好、元数据下载源、列布局<div class="meta">Bookshelf 使用自己的默认值，不迁移</div></div></div>
+  </details>
+  <div class="actions"><button class="btn" onclick="prev()">← 返回</button><span class="spacer"></span><span class="meta" style="margin-right:6px">${fmt(totBooks())} 本 · ${S.mode==='copy'?'复制 '+totSize()+' GB':'原地使用'}</span><button class="btn pri" onclick="start()">开始迁移</button></div>`;
+function progRow(label,val,max,unit,state,extra){
+  const pct=max?Math.min(100,val/max*100):0;
+  const ic=state==='done'?`<span class="check">${ICON.check}</span>`:state==='run'?'<span class="spin"></span>':'<span class="dot"></span>';
+  return `<div class="prog ${state==='done'?'done':state==='wait'?'wait':state==='idle'?'idle':''}"><div class="hd">${ic}<b>${label}</b><span class="v">${extra||""}</span></div><div class="bar"><i style="width:${state==='idle'?100:pct}%"></i></div></div>`;
+}
+V[4]=()=>{
+  const B=totBooks(),G=totSize();
+  const metaDone=S.meta>=B, copyDone=S.files>=G, thDone=S.thumbs>=B;
+  return `<h1>${metaDone?"书库已经可以用了":"正在读取 Calibre 书库…"}</h1>
+  <p class="lead">${metaDone?"剩下的工作在后台进行。现在就可以开始浏览、搜索和阅读——尚未复制完的书会直接从 Calibre 文件夹打开。":"先读取书目信息，通常只需要几秒。"}</p>
+  ${progRow("书目信息",S.meta,B,"",metaDone?'done':'run',metaDone?`${fmt(B)} 本 · 用时 4 秒`:`${fmt(Math.floor(S.meta))} / ${fmt(B)}`)}
+  ${S.annots?progRow("笔记与阅读位置",metaDone?1:0,1,"",metaDone?'done':'wait',metaDone?"1,204 条":"等待中"):""}
+  ${S.mode==='copy'?progRow("复制文件",S.files,G,"",copyDone?'done':metaDone?'run':'wait',metaDone?`${S.files.toFixed(1)} / ${G} GB · ${copyDone?"完成":"约 "+Math.max(1,Math.ceil((G-S.files)/0.9))+" 秒"}`:"等待中"):""}
+  ${progRow("生成封面缩略图",S.thumbs,B,"",thDone?'done':metaDone?'run':'wait',metaDone?`${fmt(Math.floor(S.thumbs))} / ${fmt(B)}`:"等待中")}
+  ${progRow("全文索引",0,1,"",metaDone?'idle':'wait',metaDone?"电脑空闲时进行 · 可在 活动 中查看":"等待中")}
+  ${S.myatoms?progRow("上传到 myatoms",0,1,"",'wait',"其他步骤完成后"):""}
+  <div class="actions"><span class="lnk" onclick="pause()">${S.paused?"继续":"暂停"}</span><span class="spacer"></span>${metaDone&&!(copyDone&&thDone)?`<span class="meta" style="margin-right:6px">后台进度会显示在状态栏</span>`:""}<button class="btn ${copyDone&&thDone?'':'pri'}" ${metaDone?"":"disabled"} onclick="toLib()">开始使用</button>${copyDone&&thDone?`<button class="btn pri" onclick="S.step=5;render()">查看迁移报告</button>`:""}</div>`;
+};
+V[5]=()=>`<div class="big-ok"><span class="check">${ICON.check}</span><div><b style="font-size:16px">迁移完成</b><div class="meta">${fmt(totBooks())} 本书的书目已迁移，其中 ${fmt(totBooks()-32)} 本带文件 · Calibre 书库未做任何改动</div></div></div>
+  <div class="stats"><div class="stat"><div class="k">可阅读的书</div><div class="v">${fmt(totBooks()-32)}</div></div><div class="stat"><div class="k">笔记</div><div class="v">1,204</div></div><div class="stat"><div class="k">智能书架</div><div class="v">5</div></div><div class="stat"><div class="k">用时</div><div class="v">1 分 12 秒</div></div></div>
+  <h3>需要你看一眼（3）</h3>
+  <div class="card warns" style="padding:0">
+   <div class="w">${ICON.warn}<div class="t">32 本书的文件在 Calibre 中已丢失<small>书目信息已迁移，标记为“缺少文件”。可以重新拖入文件补上。</small></div><span class="go lnk">在 待整理 中查看 →</span></div>
+   <div class="w">${ICON.warn}<div class="t">1 个复合列、1 个保存的搜索无法自动翻译<small>#summary_len 保留为只读备注；“复杂查询”保存为原始文本</small></div><span class="go lnk">打开设置 →</span></div>
+   <div class="w">${ICON.info}<div class="t">发现 ${selLibs().length>1?"41":"6"} 组可能重复的书<small>没有自动合并，等你确认</small></div><span class="go lnk">在 待整理 中查看 →</span></div>
+  </div>
+  <p class="hint">这份报告随时可以在 活动 → 迁移记录 中再次打开。</p>
+  <div class="actions"><span class="spacer"></span><button class="btn pri" onclick="toLib()">进入书库</button></div>`;
+
+function render(){
+  renderSteps();
+  document.getElementById("main").innerHTML=`<div class="pane">${V[S.step]()}</div>`;
+  if(S.started&&S.step!==4&&S.step!==5)S.step=4;
+}
+function next(){S.step=Math.min(5,S.step+1);if(S.step===1&&LIBS.length<2)S.step=2;render()}
+function prev(){S.step=Math.max(0,S.step-1);render()}
+function toLib(){location.href="library.html"}
+let timer;
+function start(){S.started=true;S.step=4;S.t0=Date.now();render();tick()}
+function pause(){S.paused=!S.paused;render();if(!S.paused)tick()}
+function tick(){
+  clearTimeout(timer); if(S.paused)return;
+  const B=totBooks(),G=totSize();
+  if(S.meta<B)S.meta=Math.min(B,S.meta+B/14);
+  else{ if(S.mode==='copy'&&S.files<G)S.files=Math.min(G,S.files+G/40); if(S.thumbs<B)S.thumbs=Math.min(B,S.thumbs+B/32) }
+  if(S.step===4&&!document.querySelector("select:focus"))render();
+  const done=S.meta>=B&&(S.mode!=='copy'||S.files>=G)&&S.thumbs>=B;
+  if(!done)timer=setTimeout(tick,180);
+}
+document.getElementById("main").addEventListener("click",e=>{
+  const l=e.target.closest(".lib");if(l){S.libs[+l.dataset.i]=!S.libs[+l.dataset.i];render();return}
+  const o=e.target.closest(".opt");if(o){S.mode=o.dataset.m;render();return}
+  const t=e.target.closest(".toggle");if(t){S[t.dataset.k]=!S[t.dataset.k];render();return}
+});
+document.getElementById("theme").onclick=()=>{const d=document.documentElement;d.dataset.theme=d.dataset.theme==="dark"?"":"dark";try{localStorage.setItem("bs-theme",d.dataset.theme)}catch(e){}};
+try{const t=P.get("theme")||localStorage.getItem("bs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}
+if(S.step>0)S.detected=true;
+if(P.get("myatoms"))S.myatoms=true;
+if(S.step===4){S.started=true;const f=+(P.get("f")||0);S.meta=f?totBooks():0;S.files=totSize()*f;S.thumbs=totBooks()*f}
+render(); if(S.step===4&&+(P.get("f")||0)<1&&!P.get("static"))tick();
+</script>
+</body>
+</html>

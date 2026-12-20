@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bookshelf · 阅读器原型</title>
+<style>
+:root{
+  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Segoe UI","Microsoft YaHei UI",sans-serif;
+  --serif-zh:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","STSong",serif;
+  --sans-zh:"PingFang SC","Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  --kai:"Kaiti SC","STKaiti","KaiTi",serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --accent:#C2410C;
+  --fs:19px; --lh:1.85; --margin:72px; --font:var(--serif-zh);
+}
+body[data-t=light]{--bg:#FFFFFF;--fg:#1F1F1F;--fg2:#77716A;--line:#ECE8E2;--panel:#FAF9F7;--chrome:rgba(255,255,255,.92)}
+body[data-t=paper]{--bg:#F4ECD8;--fg:#3B3224;--fg2:#8A7C64;--line:#E3D7BC;--panel:#EFE5CC;--chrome:rgba(244,236,216,.94)}
+body[data-t=dark]{--bg:#1E1E1E;--fg:#D6D2CA;--fg2:#8D877E;--line:#33312E;--panel:#252422;--chrome:rgba(30,30,30,.92);--accent:#F0703A}
+body[data-t=black]{--bg:#000;--fg:#BDB8AF;--fg2:#6F6A62;--line:#222;--panel:#0E0E0E;--chrome:rgba(0,0,0,.9);--accent:#F0703A}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font:13px/1.45 var(--ui);transition:background .2s var(--ease),color .2s var(--ease);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+kbd{font:11px var(--ui);padding:1px 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;color:var(--fg2)}
+
+/* 顶栏与底栏：阅读时自动淡出 */
+.top,.bottom{position:fixed;left:0;right:0;z-index:5;transition:opacity .35s var(--ease),transform .35s var(--ease)}
+.top{top:0;height:46px;display:flex;align-items:center;gap:6px;padding:0 14px;background:var(--chrome);border-bottom:1px solid var(--line);backdrop-filter:blur(10px)}
+.bottom{bottom:0;height:42px;transition:left .25s var(--ease),right .25s var(--ease),opacity .35s;display:flex;align-items:center;gap:14px;padding:0 22px;color:var(--fg2);font-size:12px}
+body.idle .top{opacity:0;transform:translateY(-6px);pointer-events:none}
+body.idle .bottom .track,body.idle .bottom .lbl-l{opacity:0}
+.top .ttl{flex:1;text-align:center;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .ttl b{color:var(--fg);font-weight:600}
+.tbtn{text-decoration:none;height:30px;min-width:32px;padding:0 8px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;color:var(--fg2)}
+.tbtn:hover,.tbtn.on{background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg)}
+.track{flex:1;height:18px;position:relative;cursor:pointer;transition:opacity .35s}
+.track .rail{position:absolute;left:0;right:0;top:8px;height:2px;background:var(--line);border-radius:1px}
+.track .fill{position:absolute;left:0;top:8px;height:2px;background:var(--accent);border-radius:1px}
+.track .tick{position:absolute;top:5px;width:1px;height:8px;background:var(--fg2);opacity:.4}
+.track .knob{position:absolute;top:4px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--bg)}
+.lbl-r{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* 版面 */
+.stage{position:fixed;top:46px;bottom:42px;left:0;right:0;transition:right .25s var(--ease),left .25s var(--ease)}
+body.notes-open .stage,body.notes-open .bottom{right:340px}
+body.toc-open .stage,body.toc-open .bottom{left:280px}
+.page{position:absolute;inset:28px var(--margin) 12px;overflow:hidden}
+.flow{height:100%;column-fill:auto;font-family:var(--font);font-size:var(--fs);line-height:var(--lh);transition:transform .32s var(--ease);text-align:justify;hanging-punctuation:allow-end;-webkit-hyphens:auto;hyphens:auto}
+body.scroll .page{overflow-y:auto}
+body.scroll .flow{columns:auto!important;height:auto;max-width:680px;margin:0 auto;transform:none!important}
+.flow h2{font-size:1.35em;font-weight:600;margin:0 0 1.2em;line-height:1.4;break-before:column;letter-spacing:.02em}
+.flow h2:first-child{break-before:auto}
+.flow h2 small{display:block;font-size:.55em;color:var(--fg2);font-family:var(--ui);font-weight:400;letter-spacing:.2em;margin-bottom:.6em}
+.flow p{margin:0;text-indent:2em}
+body.spaced .flow p{text-indent:0;margin-bottom:.9em}
+.flow sup a{color:var(--accent);text-decoration:none;font-family:var(--ui);font-size:.7em;padding:0 2px}
+.flow ::selection{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+.flow .pb{break-before:column;height:0}
+.edge{position:absolute;top:0;bottom:0;width:18%;z-index:1;cursor:pointer}
+.edge.l{left:0}.edge.r{right:0}
+body.scroll .edge{display:none}
+
+/* 高亮 */
+mark.hl{color:inherit;border-radius:2px;padding:1px 0;cursor:pointer;transition:background .15s}
+mark.y{background:#F6D36599}mark.g{background:#A8D5A299}mark.b{background:#9CC3E699}mark.p{background:#F2A7B899}mark.u{background:none;text-decoration:underline 2px #C2410C;text-underline-offset:4px}
+body[data-t=dark] mark.y,body[data-t=black] mark.y{background:#8A733055}
+body[data-t=dark] mark.g,body[data-t=black] mark.g{background:#4E7A4855}
+body[data-t=dark] mark.b,body[data-t=black] mark.b{background:#3F6A9455}
+body[data-t=dark] mark.p,body[data-t=black] mark.p{background:#94506055}
+mark.hl.has-note{background-image:linear-gradient(transparent 92%,currentColor 92%);background-size:100% 100%}
+mark.hl.flash{animation:flash 1.2s}
+@keyframes flash{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
+
+/* 选中工具条 */
+.selbar{position:fixed;z-index:20;display:none;align-items:center;gap:2px;padding:5px;background:#26231F;color:#EEE9E1;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:pop .12s var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.selbar.show{display:flex}
+.selbar .dot{width:22px;height:22px;border-radius:50%;margin:0 2px;border:2px solid transparent}
+.selbar .dot:hover{transform:scale(1.12)}
+.selbar .dot.cur{border-color:#fff}
+.selbar .sep{width:1px;height:20px;background:#4A453E;margin:0 4px}
+.selbar .ab{height:28px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#D9D3C9}
+.selbar .ab:hover{background:#3A3630;color:#fff}
+.selbar .ab.ai{color:#F59A6B}
+.selbar .ab.del:hover{color:#FF8A80}
+.notebox{position:fixed;z-index:21;width:320px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.2);padding:10px;display:none}
+.notebox.show{display:block}
+.notebox textarea{width:100%;height:84px;resize:none;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);font:14px/1.6 var(--ui);padding:8px;outline:0}
+.notebox textarea:focus{border-color:var(--accent)}
+.notebox .row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:var(--fg2);font-size:11.5px}
+.btn{height:28px;padding:0 12px;border-radius:7px;background:var(--accent);color:#fff;font-weight:500}
+
+/* 侧面板 */
+.panel{position:fixed;top:46px;bottom:0;width:340px;background:var(--panel);border-left:1px solid var(--line);z-index:4;transform:translateX(100%);transition:transform .25s var(--ease);display:flex;flex-direction:column}
+.panel.left{left:0;width:280px;border-left:0;border-right:1px solid var(--line);transform:translateX(-100%)}
+.panel.right{right:0}
+body.notes-open .panel.right,body.toc-open .panel.left{transform:none}
+.panel .hd{padding:14px 16px 8px;display:flex;align-items:center;gap:8px}
+.panel .hd h3{margin:0;font-size:13px;font-weight:600;flex:1}
+.panel .search{margin:0 16px 8px;height:30px;border:1px solid var(--line);border-radius:7px;background:var(--bg);display:flex;align-items:center;padding:0 8px;gap:6px;color:var(--fg2)}
+.panel .search input{flex:1;border:0;outline:0;background:none;color:var(--fg);font:inherit}
+.filters{display:flex;gap:6px;padding:0 16px 10px;border-bottom:1px solid var(--line);align-items:center;color:var(--fg2);font-size:12px}
+.filters .f{width:16px;height:16px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.filters .f.off{opacity:.25}
+.list{flex:1;overflow:auto;padding:4px 0}
+.chap-h{font-size:11px;color:var(--fg2);padding:12px 16px 4px;letter-spacing:.03em;display:flex;justify-content:space-between}
+.chap-h .cur{color:var(--accent)}
+.nitem{margin:4px 10px;padding:8px 10px 8px 14px;border-radius:8px;cursor:pointer;position:relative}
+.nitem:hover{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.nitem::before{content:"";position:absolute;left:4px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--c)}
+.nitem .q{font:14px/1.65 var(--serif-zh)}
+.nitem .n{margin-top:6px;font-size:12.5px;color:var(--fg);background:color-mix(in srgb,var(--fg) 5%,transparent);padding:6px 8px;border-radius:6px}
+.nitem .m{margin-top:6px;font-size:11px;color:var(--fg2);display:flex;gap:8px}
+.panel .ft{border-top:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--fg2)}
+.panel .ft .sync{margin-left:auto;display:flex;align-items:center;gap:5px}
+.panel .ft .sync i{width:6px;height:6px;border-radius:50%;background:#3BA55D;display:inline-block}
+.obtn{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.toc-i{padding:7px 16px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.toc-i:hover{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.toc-i.cur{color:var(--accent);font-weight:500;box-shadow:inset 2px 0 0 var(--accent)}
+.toc-i .pg{color:var(--fg2);font-size:11px;font-variant-numeric:tabular-nums}
+.ai-box{margin:10px 16px;padding:12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 9%,transparent);font-size:13px;line-height:1.7}
+.ai-box .k{color:var(--accent);font-weight:600;font-size:12px;margin-bottom:6px}
+
+/* 排版面板 */
+.typo{position:fixed;top:52px;right:14px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.18);padding:14px;z-index:10;display:none}
+.typo.show{display:block;animation:pop .14s var(--ease)}
+.typo .r{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:8px;margin:10px 0;color:var(--fg2);font-size:12px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--bg)}
+.seg button{flex:1;height:26px;border-radius:6px;font-size:12px;color:var(--fg2)}
+.seg button.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--fg);font-weight:500}
+.themes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.themes button{height:44px;border-radius:8px;border:2px solid var(--line);font:15px var(--serif-zh)}
+.themes button.on{border-color:var(--accent)}
+.typo input[type=range]{width:100%;accent-color:var(--accent)}
+.typo select{width:100%;height:28px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);font:inherit;padding:0 6px}
+.typo .note{font-size:11px;color:var(--fg2);margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.fn-pop{position:fixed;z-index:22;max-width:360px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.2);padding:12px 14px;font:14px/1.7 var(--serif-zh);display:none}
+.fn-pop.show{display:block;animation:pop .12s var(--ease)}
+.toast{position:fixed;left:50%;bottom:56px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:12.5px;z-index:30;display:flex;gap:12px;align-items:center}
+.toast button{color:var(--accent);font-weight:600}
+.help{position:fixed;left:14px;bottom:50px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--fg2);z-index:3;line-height:1.9;max-width:290px}
+.help b{color:var(--fg)}
+.help .x{float:right;color:var(--fg2)}
+</style>
+</head>
+<body data-t="paper">
+<header class="top">
+  <a class="tbtn" href="library.html" title="返回书库（Esc）"><svg class="i" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>书库</a>
+  <button class="tbtn" id="bToc" title="目录（T）"><svg class="i" viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.5M2.5 8h.5M2.5 12h.5"/></svg></button>
+  <div class="ttl"><b>灯塔来信</b> · <span id="chapName"></span></div>
+  <button class="tbtn" id="bSearch" title="书内搜索（⌘F）"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg></button>
+  <button class="tbtn" id="bTypo" title="排版"><span style="font:600 15px var(--serif-zh)">Aa</span></button>
+  <button class="tbtn" id="bNotes" title="笔记（N）"><svg class="i" viewBox="0 0 16 16"><path d="M3 13.5h10M10.5 2.5l2 2-7 7H3.5v-2Z"/></svg><span id="noteCount">0</span></button>
+  <button class="tbtn" id="bBm" title="书签（⌘D）"><svg class="i" viewBox="0 0 16 16"><path d="M4 2.5h8v11l-4-3-4 3Z"/></svg></button>
+</header>
+
+<aside class="panel left" id="toc">
+  <div class="hd"><h3>目录</h3><span style="color:var(--fg2);font-size:11px">7 章</span></div>
+  <div class="list" id="tocList"></div>
+</aside>
+
+<div class="stage" id="stage">
+  <div class="page" id="page">
+    <div class="edge l" id="eL" title="上一页"></div><div class="edge r" id="eR" title="下一页"></div>
+    <article class="flow" id="flow"></article>
+  </div>
+</div>
+
+<aside class="panel right" id="notes">
+  <div class="hd"><h3 id="panelTitle">笔记 · 灯塔来信</h3><button class="tbtn" onclick="toggle('notes-open')">×</button></div>
+  <div id="notesBody">
+    <label class="search"><svg class="i" viewBox="0 0 16 16" style="width:14px"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input id="nq" placeholder="搜索笔记"></label>
+    <div class="filters">颜色 <span id="cf"></span><span style="margin-left:auto">来源：全部 ▾</span></div>
+  </div>
+  <div class="list" id="nlist"></div>
+  <div class="ft"><button class="obtn" onclick="exportMd()">导出 Markdown</button><span class="sync"><i></i>myatoms 已同步 <span id="syncN">0</span></span></div>
+</aside>
+
+<footer class="bottom">
+  <span class="lbl-l" id="lblL"></span>
+  <div class="track" id="track"><div class="rail"></div><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div>
+  <span class="lbl-r" id="lblR"></span>
+</footer>
+
+<div class="selbar" id="selbar"></div>
+<div class="notebox" id="notebox"><textarea id="nt" placeholder="写下你的想法…（⌘↵ 保存，支持 #标签）"></textarea><div class="row"><span>将同步到 myatoms</span><button class="btn" id="ntSave">保存</button></div></div>
+<div class="fn-pop" id="fnpop"></div>
+
+<div class="typo" id="typo">
+  <div class="seg" id="mode"><button data-m="pub">出版社排版</button><button data-m="mine" class="on">我的排版</button></div>
+  <div class="r" style="grid-template-columns:1fr"><div class="themes" id="themes">
+    <button data-t="light" style="background:#fff;color:#1f1f1f">浅</button><button data-t="paper" style="background:#F4ECD8;color:#3B3224">纸</button><button data-t="dark" style="background:#1E1E1E;color:#D6D2CA">深</button><button data-t="black" style="background:#000;color:#BDB8AF">黑</button></div></div>
+  <div class="r"><span>字体</span><select id="font"><option value="var(--serif-zh)">宋体（衬线）</option><option value="var(--sans-zh)">黑体（无衬线）</option><option value="var(--kai)">楷体</option></select></div>
+  <div class="r"><span>字号</span><input type="range" id="fs" min="14" max="28" value="19"></div>
+  <div class="r"><span>行高</span><input type="range" id="lh" min="14" max="24" value="18"></div>
+  <div class="r"><span>边距</span><input type="range" id="mg" min="24" max="160" value="72"></div>
+  <div class="r"><span>段落</span><div class="seg" id="para"><button data-p="indent" class="on">首行缩进</button><button data-p="spaced">段间距</button></div></div>
+  <div class="r"><span>布局</span><div class="seg" id="lay"><button data-l="page" class="on">分页</button><button data-l="scroll">滚动</button></div></div>
+  <div class="note">宽窗口自动双栏。设置应用到所有书 · <a style="color:var(--accent)">仅本书</a></div>
+</div>
+<div class="help" id="help"><button class="x" onclick="this.parentNode.remove()">×</button><b>试试：</b>选中一段文字 → 点颜色高亮 / ✎ 批注 / ✦ 解释<br>← → 或点击两侧翻页 · <kbd>T</kbd> 目录 · <kbd>N</kbd> 笔记<br>选中后按 <kbd>1</kbd>–<kbd>5</kbd> 直接高亮 · 点击上标 [1] 看脚注<br>停止操作 2.5 秒后界面自动淡出</div>
+
+<script>
+/* ===== 示例文本（原创，仅用于原型） ===== */
+const chapters=[
+ ["一","灯塔看守人",[
+  "我第一次见到那座灯塔，是在十一月一个没有风的傍晚。海面平得像一张刚熨过的纸，远处的岛只剩一道灰色的笔画。父亲说，看守人姓许，在那里住了二十三年，从来没有在镇上过过一个春节。",
+  "镇上的人提起他，总带着一种奇怪的敬意，好像他不是一个人，而是那座灯塔的一部分——像塔顶的铜、像螺旋楼梯的第一百零七级台阶，生了锈，但是一直都在。",
+  "那年我十二岁，被送去岛上，名义上是帮忙，实际上是因为家里已经养不起第四张嘴。父亲把我送到码头，往我手里塞了一本没有封面的书，说：“闲下来就读，读不懂也读。”",
+  "我后来才知道，那本书是他年轻时从一个过路的水手那里换来的，用的是半袋子盐。书页的边缘被海水泡过，字迹有的地方晕开了，像是有人在上面哭过。",
+  "许师傅话很少。他教我的第一件事不是如何点灯，而是如何记录。每天傍晚，他都会在一本厚厚的日志上写下几行字：风向、能见度、经过的船只，还有一些我当时看不懂的句子<sup><a href='#' data-fn='1'>[1]</a></sup>。",
+  "“灯是给别人看的，”他说，“日志是给自己看的。一个人如果不把看见的东西写下来，过几年就会以为自己什么也没看见。”",
+ ]],
+ ["二","一百零七级台阶",[
+  "灯塔里一共有一百零七级台阶。我数过很多次，每次都是一百零七。许师傅说，最初建塔的工程师原本设计了一百零八级，后来因为岩石太硬，少挖了一级。",
+  "“所以这座塔总是差一点，”他说，“差一点就圆满了。可是你看，它照样亮了七十年。”",
+  "我在岛上的第一个冬天几乎都在读那本没有封面的书。书里讲的是一个从不出远门的人，靠着别人寄来的信，认识了整个世界。他在信里描述港口、雨季、陌生城市里的面包店，描述得那样仔细，以至于读信的人觉得自己真的去过。",
+  "我问许师傅，一个人没有去过的地方，能算是他知道的地方吗？",
+  "他想了很久，久到我以为他没有听见。然后他说：“你知道月亮背面是什么样子吗？没有人去过那里的时候，大家也知道它在那里。知道和去过，是两件事。”",
+  "后来我把这句话抄在了日志的最后一页。很多年以后，我在一个完全陌生的城市里迷了路，站在一家面包店门口，忽然想起了这句话，想起了那座差一级台阶的灯塔。",
+ ]],
+ ["三","来信",[
+  "第一封信是在第二年春天到的。信封上的字很工整，寄件人一栏只写了一个字：“岸”。",
+  "许师傅拆信的时候手在发抖。我从来没见过他那样。他读完以后把信折好，放进日志里夹着，一整天都没有说话。傍晚点灯的时候，他让我上去，自己坐在台阶上，一直坐到天黑透。",
+  "后来每隔一两个月就会有一封信。我渐渐知道，写信的人是许师傅很多年前在大陆上认识的一个人，他们约定过一件事，那件事最后没有做成。",
+  "信里写的都是很小的事：院子里的柿子今年结得特别多；城东新开了一家书店，老板是个哑巴，但是推荐的书从来没有错过；下了一场雪，雪停以后整个城市安静得像一口井。",
+  "我问许师傅为什么不回信。他说他回了，只是不寄出去。他把回信写在日志里，一封一封，二十多年，写满了十一本。",
+  "“有些话，”他说，“写下来就够了。寄出去，反而就不是那个意思了。”",
+ ]],
+ ["四","雾季","雾".repeat(0)],
+];
+chapters[3][2]=[
+  "每年五月，岛上会进入雾季。雾从海面上升起来，先是一层薄纱，然后是一堵墙。最浓的时候，站在灯塔底下抬头，看不见塔顶的灯。",
+  "雾季里，灯的作用反而不大了。许师傅会打开雾笛，每隔三十秒响一次，低沉、悠长，像是一头巨大的动物在海底呼吸。",
+  "我问他，雾这么大，船上的人听得见吗？他说听得见。人在看不见的时候，耳朵会变得特别灵。",
+  "那一年的雾季特别长。有一天夜里，雾笛响到第三百多次的时候，我听见海上传来一声回应——很远，很弱，但确实是一声汽笛。许师傅一下子站了起来，抓起望远镜，其实什么也看不见。",
+  "第二天早上雾散了，一艘渔船安安稳稳地停在湾里。船长上岛来道谢，带了两条鱼和一瓶酒。许师傅收下了鱼，把酒退了回去。他说他不喝酒，因为喝了酒就会想写信。",
+  "那是我唯一一次听他开玩笑。也可能不是玩笑。",
+];
+chapters.push(["五","灯熄的那一夜",[
+  "灯熄过一次。是在一个暴风雨的夜里，发电机被雷击中，整座塔忽然暗了下去。",
+  "我永远记得那一刻的黑。不是普通的夜里的黑，而是一种被拿走了什么东西的黑。许师傅一句话没说，拎着煤油灯就往塔顶跑。我跟在后面，一百零七级台阶，我们用了不到两分钟。",
+  "他用备用的煤油灯和反光镜，硬是让塔顶重新亮了起来。光很弱，只有平时的十分之一，但是在那样的夜里，十分之一也是光。",
+  "天亮以后，他坐在台阶上，满手都是烫伤的水泡。我给他上药，他忽然说：“你知道灯塔为什么要一直亮着吗？不是因为每天晚上都有船。是因为你永远不知道哪天晚上有船。”",
+ ]]);
+chapters.push(["六","第十二本日志",[
+  "我十八岁那年离开了岛。走之前，许师傅给了我一本新的日志，封面上什么也没写。",
+  "“这是第十二本，”他说，“你来写。”",
+  "我不明白他的意思。他说他老了，眼睛不行了，信也越来越少了。他说如果有一天收不到信了，就说明那个人已经不在了，那时候他也就可以下岛了。",
+  "我在大陆上读书、工作、搬家，换了很多个城市。每到一个新地方，我都会在那本日志里写几行：风向、能见度、遇见的人。还有一些我自己也看不太懂的句子。",
+ ]]);
+chapters.push(["七","岸",[
+  "许师傅去世的消息是镇上的人写信告诉我的。信里说，他走得很平静，前一天晚上还点了灯。",
+  "他们在整理他的东西时，发现了十一本日志和一个铁盒子。铁盒子里是一百四十多封信，全部来自那个署名“岸”的人。最后一封信的日期，是他去世前三个月。",
+  "镇上的人说，按照他的遗愿，那些日志要交给我。我回到岛上，在灯塔里住了一个星期，把十一本日志从头读到了尾。",
+  "在第十一本的最后一页，我看到了他写给“岸”的最后一封回信。只有一句话：",
+  "“今天的能见度很好，我看得见你那边的灯。”",
+  "我合上日志，走上一百零七级台阶，在塔顶站了很久。远处的大陆上，确实有一点光，很小，很稳，一直亮着。",
+ ]]);
+const footnotes={"1":"许师傅的日志共十二本，现存于镇图书馆。本书中引用的日志原文均保留了他的原始标点。（示例脚注）"};
+
+/* ===== 渲染正文 ===== */
+const flow=document.getElementById("flow");
+flow.innerHTML=chapters.map((c,i)=>`<h2 id="ch${i}" data-ch="${i}"><small>第 ${c[0]} 章</small>${c[1]}</h2>`+c[2].map(p=>`<p>${p}</p>`).join("")).join("");
+
+/* ===== 分页 ===== */
+let page=0,pages=1,step=0,cols=2;
+const pg=document.getElementById("page");
+function paginate(keepRatio){
+  const ratio=pages>1?page/(pages-1):0;
+  const W=pg.clientWidth; cols=W>=820?2:1; const gap=cols===2?Math.max(56,W*0.08):0;
+  const colW=cols===2?(W-gap)/2:W;
+  flow.style.columnWidth=colW+"px"; flow.style.columnGap=(cols===2?gap:80)+"px"; flow.style.width=W+"px";
+  step=W+(cols===2?gap:80);
+  pages=Math.max(1,Math.ceil((flow.scrollWidth+ (cols===2?gap:80)-1)/step));
+  if(keepRatio!==false)page=Math.round(ratio*(pages-1));
+  go(page,true);
+}
+function go(p,instant){
+  if(document.body.classList.contains("scroll"))return;
+  page=Math.max(0,Math.min(pages-1,p));
+  if(instant){flow.style.transition="none";requestAnimationFrame(()=>flow.style.transition="")}
+  flow.style.transform=`translateX(${-page*step}px)`;
+  updateProgress();
+}
+function curChapter(){
+  let cur=0;document.querySelectorAll(".flow h2").forEach((h,i)=>{if(pageOf(h)<=page)cur=i});return cur;
+}
+function pageOf(el){const fr=flow.getBoundingClientRect(),r=el.getBoundingClientRect();return Math.max(0,Math.floor((r.left-fr.left+2)/step))}
+function updateProgress(){
+  const pct=pages>1?page/(pages-1):1;
+  document.getElementById("fill").style.width=(pct*100)+"%";
+  document.getElementById("knob").style.left=(pct*100)+"%";
+  const ch=curChapter(); document.getElementById("chapName").textContent=`第 ${chapters[ch][0]} 章 ${chapters[ch][1]}`;
+  const nextH=document.querySelectorAll(".flow h2")[ch+1]; const endP=nextH?pageOf(nextH):pages; const left=Math.max(1,(endP-page)*(cols===2?2:1)*1.2|0);
+  document.getElementById("lblR").textContent=`${Math.round(pct*100)}% · 本章剩 ${left} 分钟`;
+  document.getElementById("lblL").textContent=`第 ${page+1} / ${pages} 屏`;
+  const t=document.getElementById("track"); t.querySelectorAll(".tick").forEach(n=>n.remove());
+  document.querySelectorAll(".flow h2").forEach((h,i)=>{if(!i)return;const x=pageOf(h)/(Math.max(1,pages-1))*100;const d=document.createElement("div");d.className="tick";d.style.left=x+"%";d.title=chapters[i][1];t.appendChild(d)});
+  renderToc(); if(typeof renderNotes==='function'&&document.body.classList.contains('notes-open'))renderNotes();
+}
+document.getElementById("track").addEventListener("click",e=>{const r=e.currentTarget.getBoundingClientRect();go(Math.round((e.clientX-r.left)/r.width*(pages-1)))});
+document.getElementById("eL").onclick=()=>go(page-1);
+document.getElementById("eR").onclick=()=>go(page+1);
+new ResizeObserver(()=>paginate()).observe(pg);
+
+/* ===== 目录 ===== */
+function renderToc(){
+  const ch=curChapter();
+  document.getElementById("tocList").innerHTML=chapters.map((c,i)=>{const h=document.getElementById("ch"+i);return `<div class="toc-i ${i===ch?'cur':''}" data-i="${i}"><span>第 ${c[0]} 章　${c[1]}</span><span class="pg">${Math.round(pageOf(h)/Math.max(1,pages-1)*100)}%</span></div>`}).join("");
+}
+document.getElementById("tocList").addEventListener("click",e=>{const n=e.target.closest(".toc-i");if(!n)return;const h=document.getElementById("ch"+n.dataset.i);if(document.body.classList.contains("scroll"))h.scrollIntoView({behavior:"smooth"});else go(pageOf(h)+page)});
+
+/* ===== 高亮 ===== */
+const COLORS=[["y","#F6D365","重要"],["g","#A8D5A2","可用于写作"],["b","#9CC3E6","概念"],["p","#F2A7B8","质疑"],["u","#C2410C","下划线"]];
+let hls=[],hid=0,curRange=null,curMark=null;
+function wrapRange(range,cls,id){
+  const walker=document.createTreeWalker(range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentNode,NodeFilter.SHOW_TEXT);
+  const nodes=[];while(walker.nextNode()){const n=walker.currentNode;if(range.intersectsNode(n)&&n.textContent.trim()!=="")nodes.push(n)}
+  nodes.forEach(n=>{
+    let s=0,e=n.length;
+    if(n===range.startContainer)s=range.startOffset;
+    if(n===range.endContainer)e=range.endOffset;
+    if(s>=e)return;
+    const mid=n.splitText(s); mid.splitText(e-s);
+    const m=document.createElement("mark");m.className="hl "+cls;m.dataset.id=id;mid.parentNode.insertBefore(m,mid);m.appendChild(mid);
+  });
+}
+function addHL(cls,range,note,meta){
+  const id=++hid; const text=range.toString().trim(); if(!text)return;
+  const h2=closestChapter(range.startContainer);
+  wrapRange(range,cls,id);
+  hls.push({id,cls,text,note:note||"",ch:h2,time:meta||"刚刚"});
+  window.getSelection().removeAllRanges(); hideBar(); renderNotes(); return id;
+}
+function closestChapter(node){let el=node.nodeType===1?node:node.parentNode;while(el&&el.tagName!=="P")el=el.parentNode;let p=el;while(p&&p.tagName!=="H2")p=p.previousElementSibling;return p?+p.dataset.ch:0}
+function marks(id){return [...document.querySelectorAll(`mark.hl[data-id="${id}"]`)]}
+function setColor(id,cls){marks(id).forEach(m=>{m.className="hl "+cls+(hls.find(h=>h.id===id).note?" has-note":"")});hls.find(h=>h.id===id).cls=cls;renderNotes()}
+function delHL(id){const h=hls.find(x=>x.id===id);marks(id).forEach(m=>{m.replaceWith(...m.childNodes)});flow.normalize();hls=hls.filter(x=>x.id!==id);hideBar();renderNotes();
+  toast("已删除高亮",()=>{toast("（原型）撤销已恢复")})}
+
+/* 选中工具条 */
+const bar=document.getElementById("selbar");
+function showBar(rect,forMark){
+  bar.innerHTML=COLORS.map(([k,c,n],i)=>`<button class="dot ${forMark&&curMark&&curMark.classList.contains(k)?'cur':''}" title="${n}（${i+1}）" data-c="${k}" style="background:${k==='u'?'transparent':c};${k==='u'?'box-shadow:inset 0 -3px 0 #C2410C':''}"></button>`).join("")+
+   `<span class="sep"></span><button class="ab" data-a="note">✎ 批注</button><button class="ab" data-a="copy">⧉ 复制</button>`+
+   (forMark?`<button class="ab del" data-a="del">删除</button>`:`<button class="ab" data-a="dict">查词</button><button class="ab ai" data-a="ai">✦ 解释</button>`);
+  bar.classList.add("show");
+  const w=bar.offsetWidth; let x=rect.left+rect.width/2-w/2; x=Math.max(8,Math.min(innerWidth-w-8,x)); let y=rect.top-bar.offsetHeight-10; if(y<54)y=rect.bottom+10;
+  bar.style.left=x+"px";bar.style.top=y+"px";
+}
+function hideBar(){bar.classList.remove("show");curRange=null;curMark=null}
+flow.addEventListener("mouseup",e=>{
+  setTimeout(()=>{
+    const s=window.getSelection();
+    if(s.rangeCount&&!s.isCollapsed&&flow.contains(s.anchorNode)){curRange=s.getRangeAt(0).cloneRange();curMark=null;showBar(curRange.getBoundingClientRect(),false);return}
+    const m=e.target.closest("mark.hl");
+    if(m){curMark=m;curRange=null;showBar(m.getBoundingClientRect(),true);return}
+    hideBar();
+  },0);
+});
+bar.addEventListener("mousedown",e=>e.preventDefault());
+bar.addEventListener("click",e=>{
+  const c=e.target.closest("[data-c]"),a=e.target.closest("[data-a]");
+  if(c){ if(curMark){setColor(+curMark.dataset.id,c.dataset.c);hideBar()} else if(curRange){addHL(c.dataset.c,curRange)} return}
+  if(!a)return; const act=a.dataset.a;
+  if(act==="note"){let id; if(curMark)id=+curMark.dataset.id; else if(curRange)id=addHL("y",curRange); openNote(id)}
+  if(act==="copy"){const t=curRange?curRange.toString():hls.find(h=>h.id===+curMark.dataset.id).text;navigator.clipboard&&navigator.clipboard.writeText(`“${t}”\n—— 林远《灯塔来信》`);hideBar();toast("已复制（附出处）")}
+  if(act==="del"&&curMark)delHL(+curMark.dataset.id);
+  if(act==="dict"){const t=curRange.toString();showAI(t,false);hideBar()}
+  if(act==="ai"){const t=curRange.toString();showAI(t,true);hideBar()}
+});
+/* 批注 */
+const nb=document.getElementById("notebox");let noteFor=null;
+function openNote(id){noteFor=id;const m=marks(id)[0];const r=m.getBoundingClientRect();hideBar();
+  nb.classList.add("show");nb.style.left=Math.max(8,Math.min(innerWidth-330,r.left))+"px";nb.style.top=Math.min(innerHeight-160,r.bottom+10)+"px";
+  const t=document.getElementById("nt");t.value=hls.find(h=>h.id===id).note;t.focus()}
+function saveNote(){const h=hls.find(x=>x.id===noteFor);if(h){h.note=document.getElementById("nt").value.trim();marks(h.id).forEach(m=>m.classList.toggle("has-note",!!h.note))}nb.classList.remove("show");renderNotes();
+  if(h&&h.note)toast("批注已保存 · 已同步到 myatoms")}
+document.getElementById("ntSave").onclick=saveNote;
+document.getElementById("nt").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))saveNote();if(e.key==="Escape")nb.classList.remove("show");e.stopPropagation()});
+
+/* 笔记面板 */
+let colorFilter=new Set(COLORS.map(c=>c[0]));
+document.getElementById("cf").innerHTML=COLORS.slice(0,4).map(([k,c,n])=>`<span class="f" data-k="${k}" title="${n}" style="background:${c};display:inline-block;margin-right:4px"></span>`).join("");
+document.getElementById("cf").addEventListener("click",e=>{const f=e.target.closest(".f");if(!f)return;const k=f.dataset.k;colorFilter.has(k)?colorFilter.delete(k):colorFilter.add(k);f.classList.toggle("off");renderNotes()});
+document.getElementById("nq").addEventListener("input",renderNotes);
+function renderNotes(){
+  const q=document.getElementById("nq").value.trim();
+  const ordered=hls.slice().sort((a,b)=>{const ma=marks(a.id)[0],mb=marks(b.id)[0];return ma&&mb?(ma.compareDocumentPosition(mb)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1):0});
+  const cur=curChapter(); let html="",last=-1;
+  ordered.filter(h=>colorFilter.has(h.cls)&&(!q||h.text.includes(q)||h.note.includes(q))).forEach(h=>{
+    if(h.ch!==last){html+=`<div class="chap-h"><span>第 ${chapters[h.ch][0]} 章 · ${chapters[h.ch][1]}</span>${h.ch===cur?'<span class="cur">当前</span>':''}</div>`;last=h.ch}
+    const col=COLORS.find(c=>c[0]===h.cls)[1];
+    html+=`<div class="nitem" data-id="${h.id}" style="--c:${col}"><div class="q">${h.text}</div>${h.note?`<div class="n">✎ ${h.note}</div>`:""}<div class="m"><span>${h.time}</span><span>${COLORS.find(c=>c[0]===h.cls)[2]}</span></div></div>`;
+  });
+  document.getElementById("nlist").innerHTML=html||`<p style="padding:30px 20px;color:var(--fg2);text-align:center;line-height:1.8">还没有笔记<br><small>选中正文即可高亮；插入 Kindle 会自动回收设备上的笔记</small></p>`;
+  document.getElementById("noteCount").textContent=hls.length;
+  document.getElementById("syncN").textContent=hls.length;
+}
+document.getElementById("nlist").addEventListener("click",e=>{const n=e.target.closest(".nitem");if(!n)return;const m=marks(+n.dataset.id)[0];if(!m)return;
+  if(document.body.classList.contains("scroll"))m.scrollIntoView({behavior:"smooth",block:"center"});else go(pageOf(m)+page);
+  setTimeout(()=>{m.classList.remove("flash");void m.offsetWidth;m.classList.add("flash")},300)});
+function exportMd(){const md="# 灯塔来信 — 林远\n\n"+hls.map(h=>`> ${h.text}\n${h.note?"\n"+h.note+"\n":""}`).join("\n");navigator.clipboard&&navigator.clipboard.writeText(md);toast("Markdown 已复制到剪贴板")}
+
+/* 解释 / 查词（AI 示意） */
+function showAI(text,ai){
+  document.body.classList.add("notes-open");setTimeout(paginate,260);
+  document.getElementById("panelTitle").textContent=ai?"✦ 解释":"查词";
+  document.getElementById("notesBody").style.display="none";
+  document.getElementById("nlist").innerHTML=`<div class="ai-box"><div class="k">${ai?"✦ AI 解释（基于选中段落与书名，未发送全文）":"系统词典"}</div>“${text.slice(0,60)}”<br><br>${ai?"这里的“差一点就圆满”是全书反复出现的意象：一百零七级台阶象征一种不完美但持续的坚守。作者用它呼应后文“灯一直亮着”的主题。（示例回答）":"〔示例词典释义〕"}</div>
+   <div style="padding:0 16px"><button class="obtn" onclick="backToNotes()">← 返回笔记</button></div>`;
+}
+function backToNotes(){document.getElementById("panelTitle").textContent="笔记 · 灯塔来信";document.getElementById("notesBody").style.display="";renderNotes()}
+
+/* 脚注 */
+flow.addEventListener("click",e=>{const a=e.target.closest("a[data-fn]");if(!a)return;e.preventDefault();const p=document.getElementById("fnpop");p.textContent=footnotes[a.dataset.fn];p.classList.add("show");const r=a.getBoundingClientRect();p.style.left=Math.min(innerWidth-380,r.left)+"px";p.style.top=(r.bottom+8)+"px"});
+document.addEventListener("mousedown",e=>{if(!e.target.closest("#fnpop"))document.getElementById("fnpop").classList.remove("show");if(!e.target.closest("#typo,#bTypo"))document.getElementById("typo").classList.remove("show");if(!e.target.closest("#notebox,#selbar")&&nb.classList.contains("show"))nb.classList.remove("show")});
+
+/* ===== 排版面板 ===== */
+const root=document.documentElement.style;
+document.getElementById("bTypo").onclick=()=>document.getElementById("typo").classList.toggle("show");
+document.getElementById("themes").addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(!b)return;document.body.dataset.t=b.dataset.t;markOn("themes","t",b.dataset.t)});
+function markOn(id,attr,v){document.querySelectorAll(`#${id} [data-${attr}]`).forEach(b=>b.classList.toggle("on",b.dataset[attr]===v))}
+document.getElementById("fs").oninput=e=>{root.setProperty("--fs",e.target.value+"px");paginate()};
+document.getElementById("lh").oninput=e=>{root.setProperty("--lh",e.target.value/10);paginate()};
+document.getElementById("mg").oninput=e=>{root.setProperty("--margin",e.target.value+"px");paginate()};
+document.getElementById("font").onchange=e=>{root.setProperty("--font",e.target.value);paginate()};
+document.getElementById("para").addEventListener("click",e=>{const b=e.target.closest("[data-p]");if(!b)return;document.body.classList.toggle("spaced",b.dataset.p==="spaced");markOn("para","p",b.dataset.p);paginate()});
+document.getElementById("lay").addEventListener("click",e=>{const b=e.target.closest("[data-l]");if(!b)return;document.body.classList.toggle("scroll",b.dataset.l==="scroll");markOn("lay","l",b.dataset.l);if(b.dataset.l==="page")paginate()});
+document.getElementById("mode").addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(!b)return;markOn("mode","m",b.dataset.m);toast(b.dataset.m==="pub"?"使用出版社排版：尊重原书字体与样式":"使用我的排版")});
+markOn("themes","t","paper");
+
+/* ===== 面板切换与键盘 ===== */
+function toggle(cls){document.body.classList.toggle(cls);if(cls==="notes-open")backToNotes();setTimeout(paginate,260)}
+document.getElementById("bToc").onclick=()=>toggle("toc-open");
+document.getElementById("bNotes").onclick=()=>toggle("notes-open");
+document.getElementById("bBm").onclick=()=>toast("已添加书签 · 第 "+(page+1)+" 屏");
+document.getElementById("bSearch").onclick=()=>toast("（原型）书内搜索：结果列表带上下文，点击跳转");
+document.addEventListener("keydown",e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+  const s=window.getSelection();
+  if(/^[1-5]$/.test(e.key)&&s.rangeCount&&!s.isCollapsed){addHL(COLORS[+e.key-1][0],s.getRangeAt(0));return}
+  if(e.key==="ArrowRight"||e.key==="PageDown"||(e.key===" "&&!e.shiftKey)){e.preventDefault();go(page+1)}
+  else if(e.key==="ArrowLeft"||e.key==="PageUp"||(e.key===" "&&e.shiftKey)){e.preventDefault();go(page-1)}
+  else if(e.key==="t"||e.key==="T")toggle("toc-open");
+  else if(e.key==="n"||e.key==="N")toggle("notes-open");
+  else if((e.metaKey||e.ctrlKey)&&e.key==="d"){e.preventDefault();document.getElementById("bBm").click()}
+  else if(e.key==="Escape"){if(bar.classList.contains("show"))hideBar();else location.href="library.html"}
+});
+
+/* 界面自动淡出 */
+let idleT;function wake(){document.body.classList.remove("idle");clearTimeout(idleT);idleT=setTimeout(()=>{if(new URLSearchParams(location.search).get('idle')!=='0'&&!document.querySelector(".typo.show,.notebox.show,.selbar.show"))document.body.classList.add("idle")},2500)}
+["mousemove","keydown","mousedown"].forEach(ev=>document.addEventListener(ev,wake));wake();
+
+function toast(msg,undo){const t=document.createElement("div");t.className="toast";t.innerHTML=`<span>${msg}</span>`;if(undo){const b=document.createElement("button");b.textContent="撤销";b.onclick=()=>{undo();t.remove()};t.appendChild(b)}document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
+
+/* ===== 预置高亮（模拟已有笔记，含从 Kindle 回收的一条） ===== */
+function preHL(chIdx,pIdx,sub,cls,note,meta){
+  const p=document.querySelectorAll(`#ch${chIdx} ~ p`)[pIdx]; if(!p)return;
+  const tn=[...p.childNodes].find(n=>n.nodeType===3&&n.textContent.includes(sub)); if(!tn)return;
+  const r=document.createRange();const i=tn.textContent.indexOf(sub);r.setStart(tn,i);r.setEnd(tn,i+sub.length);const id=addHL(cls,r,note,meta);
+  if(note)marks(id).forEach(m=>m.classList.add("has-note"));
+}
+preHL(0,5,"一个人如果不把看见的东西写下来，过几年就会以为自己什么也没看见。","y","整本书的题眼：记录 = 证明自己活过。","12-03 · Kindle 回收");
+preHL(1,1,"差一点就圆满了。可是你看，它照样亮了七十年。","b","","12-05");
+preHL(1,4,"知道和去过，是两件事。","p","真的吗？读过的书算不算“去过”？","12-18");
+const P=new URLSearchParams(location.search);
+if(P.get("t")){document.body.dataset.t=P.get("t");markOn("themes","t",P.get("t"))}
+if(P.get("notes"))document.body.classList.add("notes-open");
+if(P.get("toc"))document.body.classList.add("toc-open");
+if(P.get("help")==="0")document.getElementById("help").remove();
+requestAnimationFrame(()=>{paginate(false);go(+(P.get("page")||0),true)});
+</script>
+</body>
+</html>
