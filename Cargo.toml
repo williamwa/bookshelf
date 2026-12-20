@@ -4,6 +4,7 @@ members = [
     "tools/synth-library",
     "crates/bs-calibre",
     "crates/bs-search",
+    "crates/bs-pdf",
 ]
 
 [workspace.package]
