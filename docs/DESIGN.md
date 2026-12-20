@@ -2,6 +2,7 @@
 
 > 状态：草案，供 William 评审与决策。日期：2026-12-20。
 > 范围：总体设计与系统设计，**不含产品代码**。文中“推荐”均为建议，最终以第 8 节开放问题的决策为准。
+> 决策记录：2026-12-20，William 确认 Q1–Q7 全部采用推荐选项，Q16 名称定为 Bookshelf。
 > 产品正式名称：**Bookshelf**（已确认）。
 
 ---
@@ -11,7 +12,7 @@
 - **一句话定位**：本地优先的新一代电子书管理器——**打开已有 Calibre 书库只要 1 秒**，界面现代，阅读、高亮和笔记是一等公民，可选云同步与移动端，高亮可流入 myatoms。
 - **切入点**：不在 Calibre 的强项（转换引擎、几百种设备驱动、插件生态）上硬拼。先在它的弱项上做到 10 倍体验：大书库性能、界面、阅读器、高亮笔记、同步与移动端。转换和冷门设备**先借用 Calibre 本身**（独立进程调用 `ebook-convert` / `calibredb`），再按使用频率逐步自研。
 - **零成本迁移**：只读挂载 Calibre 的 `metadata.db` + 书文件夹，**绝不写入**；需要时一键迁移为 Bookshelf 书库，或经 `calibredb` CLI 做有限回写。
-- **技术推荐**：Rust 核心（UI 无关的 crate，附带 CLI）+ SQLite（WAL，元数据用 FTS5，正文全文用 Tantivy）+ Tauri 2 + React 桌面端；EPUB/MOBI/AZW3/FB2/CBZ 阅读用 foliate-js（MIT），PDF 的封面、文本抽取和索引在核心里用 PDFium，阅读视图先用 pdf.js；同步用自研的操作日志（HLC + 字段级 LWW）+ 内容寻址的文件 blob；移动端先试 Tauri mobile 复用阅读器，并预留“原生壳 + UniFFI 调 Rust 核心”的退路。
+- **技术选型**（UI 框架、Calibre 兼容深度、书库布局、同步后端已于 2026-12-20 确定，见 Q3–Q7）：Rust 核心（UI 无关的 crate，附带 CLI）+ SQLite（WAL，元数据用 FTS5，正文全文用 Tantivy）+ Tauri 2 + React 桌面端；EPUB/MOBI/AZW3/FB2/CBZ 阅读用 foliate-js（MIT），PDF 的封面、文本抽取和索引在核心里用 PDFium，阅读视图先用 pdf.js；同步用自研的操作日志（HLC + 字段级 LWW）+ 内容寻址的文件 blob；移动端先试 Tauri mobile 复用阅读器，并预留“原生壳 + UniFFI 调 Rust 核心”的退路。
 - **路线图**：M0 技术验证 → M1 桌面 Alpha（更快的 Calibre 书库浏览器 + 阅读器）→ M2 Beta（日常可替代 Calibre：迁移、元数据抓取、转换、Kobo/Kindle、myatoms）→ M3 1.0（同步、跨平台、关键格式自研转换）→ M4 移动端 + FSRS → M5 插件与 AI。
 
 ---
@@ -257,7 +258,7 @@ erDiagram
 | `op_log` | seq, hlc, device_id, entity, entity_id, field, value, synced | 同步用（见 4.6） |
 | FTS5 虚拟表 `book_fts` | title, authors, series, tags, publisher, description, identifiers | 两套分词：`unicode61`（拉丁语系）+ `trigram`（CJK 子串） |
 
-**书库文件布局（推荐：人类可读目录，见 Q5）**
+**书库文件布局（已决定：人类可读目录，见 Q5）**
 
 ```
 <Library>/
@@ -278,7 +279,7 @@ erDiagram
 
 Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文件夹（`books.path` 为相对路径，文件夹内含 `cover.jpg`、各格式文件和 `metadata.opf` 备份）。主要表有 `books`、`authors`/`books_authors_link`、`tags`/`books_tags_link`、`series`/`books_series_link`、`publishers`、`ratings`、`languages`、`identifiers`、`comments`、`data`（格式列表）、`custom_columns` + `custom_column_N` + `books_custom_column_N_link`、`annotations`（Calibre 5 起）、`last_read_positions`、`preferences`（含保存的搜索和字段显示配置，JSON）、`library_id`（书库 UUID）。
 
-**三种模式（推荐 1.0 只做 A + B，C 走 CLI 且后置）：**
+**三种模式（已决定，见 Q4：1.0 只做 A + B，C 走 CLI 且后置）：**
 
 | 模式 | 行为 | 风险 | 阶段 |
 |---|---|---|---|
@@ -304,7 +305,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 | TypeScript（Node/Electron 主进程） | 与 myatoms 同栈 | 大书库性能和内存差，移动端无法复用 | 否 |
 | Swift | Apple 平台一流 | 跨平台差（Windows 是 Calibre 用户主力平台） | 否 |
 
-### 4.2 UI 框架：**Tauri 2 + React（推荐），Svelte 为次选**
+### 4.2 UI 框架：**Tauri 2 + React（已决定，见 Q3）**
 
 | 选项 | 性能/体积 | 跨平台 | 开发效率 | 阅读器适配 | 风险 | 评价 |
 |---|---|---|---|---|---|---|
@@ -315,7 +316,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 | Qt（C++/QML） / Slint | 好 | 全平台 | 中 | Qt WebEngine 体积大；Slint 没有成熟的富文本/HTML 能力 | Qt 商业许可/LGPL 合规；与 Calibre 观感同源，难以拉开差距 | 否 |
 | Dioxus / egui（纯 Rust GUI） | 好 | 有 | 中低（生态尚浅） | 差 | 组件生态、无障碍和输入法（CJK IME）不成熟 | 否 |
 
-**React 还是 Svelte**：Svelte 5 更轻，运行时开销更小，但性能瓶颈不在框架本身，而在“是否虚拟化和是否把数据放在 Rust 侧”。选 React 的理由：① 与 myatoms（Next.js）共享经验，甚至可共享组件和设计令牌；② 虚拟列表、拖放、表格等成熟库多（TanStack Virtual/Table、dnd-kit）；③ 招人和 AI 辅助编码的资料最多。**推荐 React 19 + Vite（不用 Next.js），状态管理用 Zustand 或 TanStack Query 对接 Tauri 命令。**
+**React 还是 Svelte**：Svelte 5 更轻，运行时开销更小，但性能瓶颈不在框架本身，而在“是否虚拟化和是否把数据放在 Rust 侧”。选 React 的理由：① 与 myatoms（Next.js）共享经验，甚至可共享组件和设计令牌；② 虚拟列表、拖放、表格等成熟库多（TanStack Virtual/Table、dnd-kit）；③ 招人和 AI 辅助编码的资料最多。**决定（Q3，2026-12-20）：React 19 + Vite（不用 Next.js），状态管理用 Zustand 或 TanStack Query 对接 Tauri 命令。** Svelte 不再作为备选；M0 只验证 Tauri WebView 的性能，不再重新比较框架。
 
 **让 WebView 方案达到原生级性能的手段**：书目数据留在 Rust 内存里，UI 只拉可视窗口；封面走 `cover://` 自定义协议，返回预生成的 WebP/AVIF 缩略图并允许浏览器缓存；列表用固定行高和网格虚拟化；动画只用 transform/opacity；长任务全部放在 Rust 后台线程。
 
@@ -361,7 +362,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 | — | EPUB → AZW3/MOBI | **低优先级**：“发送到 Kindle”已接受 EPUB 并由 Amazon 转换；USB 推送给 Kindle 时再借用 `ebook-convert` | 高 |
 | — | PDF → EPUB | **不做**（任何工具效果都差），可以由 AI 辅助重排作为远期实验 | 极高 |
 
-### 4.6 同步方案：**自研操作日志同步（推荐）**
+### 4.6 同步方案：**自研操作日志同步（已决定，见 Q7）**
 
 **目标**：多台桌面加移动端同步元数据、书架、阅读进度和高亮笔记；书文件可选同步；离线可用；可自托管；以后可加端到端加密。
 
@@ -478,10 +479,10 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 - **DRM**：不在范围内；不提供绕过机制，也不在文档、社区或插件市场中提供指引（DMCA 1201 等法规风险）。插件市场条款需明文禁止。
 - **第三方许可清单**（发布时自动生成 SBOM 与 NOTICE）：foliate-js（MIT）、pdf.js（Apache-2.0）、PDFium（BSD 风格）、pdfium-render（MIT/Apache-2.0）、Tantivy（MIT）、SQLite（公有领域）、libmtp（LGPL-2.1，**必须动态链接**并允许替换）、unrar（非自由许可，**谨慎**，优先 libarchive 或只支持 CBZ）、pandoc（GPL，仅作外部进程调用）。
 - **元数据源条款**：Google Books API 的配额和缓存限制；豆瓣没有开放 API，抓取存在合规风险（可以改为“用户自己配置的插件”）；Open Library 需遵守礼貌限流并注明来源。
-- **App Store**：GPL 类许可与 App Store 条款存在已知冲突（VLC 下架的先例）。如果客户端选 GPL，需要**作者持有全部版权（CLA）**才能自行上架，见 Q1。
+- **App Store**：GPL 类许可与 App Store 条款存在已知冲突（VLC 下架的先例）。客户端已定为 GPL-3.0（Q1），因此**从第一个外部贡献开始就必须签 CLA**，确保作者持有全部版权、能够自行上架；CLA 文本需在开源前准备好（建议参考 Apache ICLA 或使用 CLA Assistant）。
 - **隐私**：本地优先，默认不上传任何内容；AI 与同步需明确授权；遥测需选择加入（opt-in）。
 
-### 6.4 开源还是闭源（推荐详见 Q1）
+### 6.4 开源还是闭源（已决定：GPL-3.0 + CLA，见 Q1、Q2）
 
 | 选项 | 利 | 弊 |
 |---|---|---|
@@ -489,6 +490,8 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 | 宽松开源（MIT/Apache） | 最大化采用 | 可被闭源分叉“白嫖” |
 | Open core（核心开源，高级功能闭源） | 灵活 | 边界划分容易引发社区争议 |
 | 闭源（类 Obsidian 模式） | 迭代自由，商业化简单 | 在 Calibre 用户群中信任成本高，难以获得社区贡献 |
+
+**决定（2026-12-20）**：采用第一行，客户端以 GPL-3.0 开源，外部贡献需签 CLA；商业模式为桌面免费，同步、AI 和移动端高级功能订阅，自托管同步免费（Q2）。其余三行保留作为决策背景。
 
 注意：即使选择 GPL-3.0，**也坚持不复制 Calibre 代码**。一旦引入第三方 GPL 代码，就失去双许可和 App Store 的灵活性，我们也失去“清洁实现”的叙事。
 
@@ -521,9 +524,9 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 **验收**：
 - 在 M1 参考机上：冷启动 ≤ 1.0s，即时搜索 ≤ 30ms，封面墙 60fps（Windows 达标，Linux 记录数据）；
 - 高亮在关闭并重开后准确恢复；
-- 产出一份 1–2 页的“技术选型确认”结论，关闭 Q3 和 4.2 中的 UI 选择。
+- 产出一份 1–2 页的“技术验证结论”（Q3 已定 React，M0 只需确认 Tauri WebView 方案达标；若 Windows 不达标，按 R3 启用应急方案）。
 
-### M1 — 桌面 Alpha：“更快的 Calibre 书库浏览器 + 阅读器”（首发 macOS）
+### M1 — 桌面 Alpha：“更快的 Calibre 书库浏览器 + 阅读器”（首发 macOS，见 Q6）
 
 **内容**：只读挂载 Calibre 书库；创建 Bookshelf 自有书库并导入文件；元数据查看与编辑（自有书库）；查询语言（Calibre 子集）与智能书架；封面墙和列表视图；EPUB/MOBI/AZW3/FB2/CBZ（foliate-js）和 PDF（pdf.js）阅读；高亮、笔记、书签；高亮导出为 Markdown/JSON；本地崩溃日志。
 
@@ -560,7 +563,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 - 自研转换：EPUB 元数据嵌入、TXT/MD/HTML/FB2 → EPUB；
 - 正文全文搜索（Tantivy，按需索引）；
 - 评估 PDF 阅读改用 PDFium 瓦片渲染；
-- 开放问题 Q1/Q2 落地（许可、商业化）。
+- 落实 Q1/Q2 的决定：公开 GPL-3.0 仓库与 CLA 流程，上线托管同步订阅（自托管免费）。
 
 **验收**：
 - 同步正确性：基于属性的测试（随机并发离线编辑、乱序到达）在 1 万轮中保证最终一致且无丢失；
@@ -622,17 +625,17 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 
 ### 8.2 需要 William 决定的开放问题
 
-> 每项都给出推荐选项（★）。建议在 M0 结束前关闭 Q1–Q7，其余可以在对应阶段开始前决定。Q16（名称）已关闭。
+> 每项都给出推荐选项（★）。**Q1–Q7 已于 2026-12-20 决定，全部采用推荐选项（★）**；Q16（名称）已关闭。Q8–Q15、Q17 在对应阶段开始前决定。
 
-| # | 问题 | 选项 | 推荐 |
+| # | 问题 | 选项 | 推荐 / 决定 |
 |---|---|---|---|
-| **Q1** | 开源还是闭源？用什么许可？ | a) GPL-3.0 + CLA；b) MIT/Apache；c) Open core；d) 闭源 | ★ **a**：Calibre 用户群对自由软件的信任是最大的获客杠杆，CLA 保留双许可和 App Store 上架能力 |
-| **Q2** | 商业模式 | a) 桌面免费，同步/AI/移动高级功能订阅；b) 一次性买断；c) 捐赠 | ★ **a**：与本地优先叙事一致，服务成本由订阅覆盖；自托管同步免费 |
-| **Q3** | 前端框架 React 还是 Svelte | a) React；b) Svelte 5 | ★ **a**：与 myatoms 共享经验和组件，生态最大；性能靠架构保证 |
-| **Q4** | Calibre 兼容深度 | a) 只读挂载 + 可重复迁移（1.0），有限回写后置；b) 1.0 就做双向；c) 只做一次性导入 | ★ **a** |
-| **Q5** | 书库文件布局 | a) 人类可读目录（作者/标题），DB 记哈希；b) 内容寻址（哈希目录） | ★ **a**：用户可以在 Finder 中直接管理，也便于逃离（无锁定）；内容寻址只用于同步 blob 和缓存 |
-| **Q6** | 首发平台顺序 | a) macOS → Windows（M2）→ Linux（M3）；b) 三平台同时 | ★ **a**：William 的开发机是 macOS；但 Windows 是 Calibre 用户大头，**不能晚于 Beta** |
-| **Q7** | 同步后端 | a) 自研薄服务（托管 + 自托管 Docker），后加 WebDAV/S3；b) 只用用户自带网盘；c) 第三方同步引擎（Turso/PowerSync 等） | ★ **a** |
+| **Q1** | 开源还是闭源？用什么许可？ ✅ | a) GPL-3.0 + CLA；b) MIT/Apache；c) Open core；d) 闭源 | **已决定 2026-12-20：采用推荐** ★ **a**：Calibre 用户群对自由软件的信任是最大的获客杠杆，CLA 保留双许可和 App Store 上架能力 |
+| **Q2** | 商业模式 ✅ | a) 桌面免费，同步/AI/移动高级功能订阅；b) 一次性买断；c) 捐赠 | **已决定 2026-12-20：采用推荐** ★ **a**：与本地优先叙事一致，服务成本由订阅覆盖；自托管同步免费 |
+| **Q3** | 前端框架 React 还是 Svelte ✅ | a) React；b) Svelte 5 | **已决定 2026-12-20：采用推荐** ★ **a**：与 myatoms 共享经验和组件，生态最大；性能靠架构保证 |
+| **Q4** | Calibre 兼容深度 ✅ | a) 只读挂载 + 可重复迁移（1.0），有限回写后置；b) 1.0 就做双向；c) 只做一次性导入 | **已决定 2026-12-20：采用推荐** ★ **a** |
+| **Q5** | 书库文件布局 ✅ | a) 人类可读目录（作者/标题），DB 记哈希；b) 内容寻址（哈希目录） | **已决定 2026-12-20：采用推荐** ★ **a**：用户可以在 Finder 中直接管理，也便于逃离（无锁定）；内容寻址只用于同步 blob 和缓存 |
+| **Q6** | 首发平台顺序 ✅ | a) macOS → Windows（M2）→ Linux（M3）；b) 三平台同时 | **已决定 2026-12-20：采用推荐** ★ **a**：William 的开发机是 macOS；但 Windows 是 Calibre 用户大头，**不能晚于 Beta** |
+| **Q7** | 同步后端 ✅ | a) 自研薄服务（托管 + 自托管 Docker），后加 WebDAV/S3；b) 只用用户自带网盘；c) 第三方同步引擎（Turso/PowerSync 等） | **已决定 2026-12-20：采用推荐** ★ **a** |
 | **Q8** | 书文件是否默认云同步 | a) 默认只同步元数据、进度和笔记，文件需显式开启；b) 默认同步全部 | ★ **a**：成本、隐私、版权风险都更低 |
 | **Q9** | myatoms 对接深度 | a) M2 先单向推送（Bookshelf → myatoms，幂等 upsert，用 external_id），M4 再评估双向；b) 一开始就双向 | ★ **a**。**前提**：myatoms 的 Personal REST API 需要支持按 external_id 幂等 upsert、删除同步，以及来源元数据（书名、作者、ISBN、位置、回链 `bookshelf://open?book=…&loc=…`），请确认现状或排入 myatoms 的计划 |
 | **Q10** | FSRS 复习放在哪一侧 | a) myatoms 负责卡片和调度，Bookshelf 提供“从高亮生成卡片”和移动端复习入口；b) Bookshelf 本地自带完整的复习系统 | ★ **a**：避免两套卡片库；未连接 myatoms 的用户只提供导出。若坚持本地优先、离线复习，可改选 b，用 fsrs-rs 实现 |
