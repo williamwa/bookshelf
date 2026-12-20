@@ -1,0 +1,5 @@
+[toolchain]
+# Tauri 2.13 needs rustc >= 1.92; pinned for reproducible CI/bench builds.
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

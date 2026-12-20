@@ -1,0 +1,3 @@
+[submodule "app/public/foliate-js"]
+	path = app/public/foliate-js
+	url = https://github.com/johnfactotum/foliate-js

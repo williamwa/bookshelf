@@ -5,6 +5,7 @@ members = [
     "crates/bs-calibre",
     "crates/bs-search",
     "crates/bs-pdf",
+    "app/src-tauri",
 ]
 
 [workspace.package]
