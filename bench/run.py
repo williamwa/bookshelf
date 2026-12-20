@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""Bookshelf M0 benchmark harness.
+
+Runs the spike benches, collects their JSON, checks DESIGN.md §5.2 targets and
+writes bench/results/<stamp>-<profile>-<os>.{json,md}.
+
+  python3 -I bench/run.py --profile smoke        # CI: tiny generated library, no corpus needed
+  python3 -I bench/run.py --profile full         # reference machine: 50k/100k libs, corpus, app
+  python3 -I bench/run.py --profile full --only calibre,app-startup
+
+Prerequisites (built by CI / by hand):
+  cargo build --release -p synth-library -p bs-calibre -p bs-search -p bs-pdf
+  (cd app && pnpm install && pnpm tauri build --no-bundle)      # for app-* steps
+  tools/pdfium/fetch.sh                                         # for pdf step
+  python3 -I tools/corpus/fetch.py                              # for corpus-based steps
+
+Steps whose prerequisites are missing are recorded as skipped, never failed.
+Only stdlib; runs on macOS, Linux and Windows.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import platform
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TMP = ROOT / "bench" / "tmp"
+EXE = ".exe" if os.name == "nt" else ""
+BIN = ROOT / "target" / "release"
+
+# DESIGN.md §5.2 (ms unless noted). "key" paths point into the summary dict.
+TARGETS = [
+    ("cold_start_first_screen", "冷启动至首屏封面 ≤1.0s", 1000, "le"),
+    ("warm_start_first_screen", "热启动 ≤0.4s", 400, "le"),
+    ("instant_search", "即时搜索 ≤30ms（含 IPC+渲染）", 30, "le"),
+    ("sort", "排序/筛选 ≤50ms", 50, "le"),
+    ("body_search_top50", "正文全文检索 5000 本 top50 含摘要 ≤200ms", 200, "le"),
+    ("cover_wall_fps", "封面墙 60fps（掉帧 <1%）", 58.0, "ge"),
+    ("cover_placeholder_p95", "占位→封面 ≤100ms (p95)", 100, "le"),
+    ("epub_open", "EPUB 打开 ≤500ms", 500, "le"),
+    ("pdf_first_page", "PDF 首页 ≤300ms（PDFium 代测；阅读视图为 pdf.js）", 300, "le"),
+    ("highlights_restore", "高亮重开后精确恢复", True, "eq"),
+]
+
+
+def log(*a):
+    print("[bench]", *a, file=sys.stderr, flush=True)
+
+
+def run_json(cmd, timeout=1800, env=None):
+    log(" ".join(str(c) for c in cmd))
+    t = time.time()
+    p = subprocess.run([str(c) for c in cmd], cwd=ROOT, capture_output=True, text=True,
+                       timeout=timeout, env={**os.environ, **(env or {})})
+    if p.returncode != 0:
+        raise RuntimeError(f"exit {p.returncode}: {p.stderr[-2000:]}")
+    out = p.stdout.strip()
+    # some benches print one JSON doc, cold.sh prints JSON lines
+    try:
+        d = json.loads(out)
+    except json.JSONDecodeError:
+        d = [json.loads(l) for l in out.splitlines() if l.strip()]
+    return d, (time.time() - t) * 1000
+
+
+def hardware():
+    h = {"os": platform.system(), "os_release": platform.release(), "machine": platform.machine(),
+         "python": platform.python_version(), "cpu_count": os.cpu_count()}
+    def sh(*c):
+        try:
+            return subprocess.run(c, capture_output=True, text=True, timeout=20).stdout.strip()
+        except Exception:
+            return None
+    if sys.platform == "darwin":
+        h["cpu"] = sh("sysctl", "-n", "machdep.cpu.brand_string")
+        mem = sh("sysctl", "-n", "hw.memsize")
+        h["mem_gb"] = round(int(mem) / 2**30) if mem else None
+        h["os_version"] = sh("sw_vers", "-productVersion")
+        h["model"] = sh("sysctl", "-n", "hw.model")
+    elif sys.platform.startswith("linux"):
+        try:
+            for l in open("/proc/cpuinfo"):
+                if l.startswith("model name"):
+                    h["cpu"] = l.split(":", 1)[1].strip(); break
+            for l in open("/proc/meminfo"):
+                if l.startswith("MemTotal"):
+                    h["mem_gb"] = round(int(l.split()[1]) / 2**20); break
+        except OSError:
+            pass
+    else:
+        h["cpu"] = platform.processor()
+    h["rustc"] = sh("rustc", "--version")
+    h["git"] = sh("git", "-C", str(ROOT), "rev-parse", "--short", "HEAD")
+    h["ci"] = bool(os.environ.get("CI"))
+    return h
+
+
+def stat(v):
+    v = sorted(v)
+    if not v:
+        return None
+    q = lambda p: v[min(len(v) - 1, round((len(v) - 1) * p))]
+    return {"n": len(v), "min": v[0], "p50": q(0.5), "p95": q(0.95), "max": v[-1], "mean": statistics.fmean(v)}
+
+
+# ----------------------------------------------------------------- steps
+
+def ensure_lib(args):
+    lib = Path(args.lib)
+    if (lib / "metadata.db").exists():
+        return lib
+    if args.profile != "smoke":
+        raise RuntimeError(f"{lib} missing; generate with tools/synth-library (see README)")
+    synth = BIN / f"synth-library{EXE}"
+    cmd = [synth, "--out", lib, "--count", args.count, "--force"]
+    ol = ROOT / "data" / "ol-sample" / "sample.jsonl"
+    if ol.exists():
+        cmd += ["--ol-sample", ol]
+    log("generating", lib)
+    subprocess.run([str(c) for c in cmd], cwd=ROOT, check=True)
+    return lib
+
+
+def step_calibre(args, R):
+    lib = ensure_lib(args)
+    runs = []
+    for _ in range(args.runs):
+        d, wall = run_json([BIN / f"calibre-bench{EXE}", "--lib", lib, "--search-iters", 10, "--sorts"])
+        d["wall_incl_exec_ms"] = wall
+        runs.append(d)
+    R["calibre"] = {"lib": str(lib), "runs": runs}
+    if args.big_lib and Path(args.big_lib, "metadata.db").exists():
+        d, wall = run_json([BIN / f"calibre-bench{EXE}", "--lib", args.big_lib, "--search-iters", 5, "--sorts"])
+        d["wall_incl_exec_ms"] = wall
+        R["calibre_big"] = d
+
+
+def step_cold(args, R):
+    if sys.platform != "darwin":
+        R["cold"] = {"skipped": "disk-image cold method is macOS-only (no sudo drop_caches in harness)"}
+        return
+    out = {}
+    for lib in filter(None, [args.lib, args.big_lib]):
+        if Path(lib, "metadata.db").exists():
+            d, _ = run_json(["sh", "bench/cold.sh", lib, args.runs], timeout=3600)
+            out[Path(lib).name] = d
+    R["cold"] = out
+
+
+def step_search(args, R):
+    lib = ensure_lib(args)
+    corpus = ROOT / "data" / "corpus"
+    body = args.body_books if corpus.is_dir() else 0
+    d, _ = run_json([BIN / f"search-bench{EXE}", "--lib", lib, "--corpus", corpus, "--work", TMP / "search",
+                     "--body-books", body, "--fts-body-books", min(body, 1000), "--iters", 20], timeout=7200)
+    R["search"] = d
+
+
+def step_pdf(args, R):
+    corpus = ROOT / "data" / "corpus"
+    pdfs = sorted(corpus.glob("*.pdf")) if corpus.is_dir() else []
+    plat = {"darwin": "mac-arm64" if platform.machine() == "arm64" else "mac-x64",
+            "win32": "win-x64"}.get(sys.platform, "linux-x64")
+    if not pdfs or not (Path(os.environ.get("PDFIUM_DIR", ROOT / "data" / "pdfium" / plat))).exists():
+        R["pdf"] = {"skipped": "no corpus PDFs or PDFium not fetched (tools/pdfium/fetch.sh)"}
+        return
+    d, _ = run_json([BIN / f"pdf-bench{EXE}", "--out-dir", TMP / "pdf", *pdfs])
+    R["pdf"] = d
+
+
+def app_bin():
+    p = BIN / f"bookshelf-app{EXE}"
+    return p if p.exists() else None
+
+
+def run_app(mode, env, timeout=180):
+    out = TMP / f"app-{mode}.json"
+    out.unlink(missing_ok=True)
+    e = {**os.environ, "BS_BENCH": mode, "BS_BENCH_OUT": str(out),
+         "BS_T0_MS": str(int(time.time() * 1000)), **{k: str(v) for k, v in env.items()}}
+    try:
+        subprocess.run([str(app_bin())], cwd=ROOT, env=e, timeout=timeout,
+                       stdout=subprocess.DEVNULL, stderr=open(TMP / f"app-{mode}.log", "a"))
+    except subprocess.TimeoutExpired:
+        return {"error": f"timeout after {timeout}s (see bench/tmp/app-{mode}.log)"}
+    if not out.exists():
+        return {"error": f"no report (see bench/tmp/app-{mode}.log)"}
+    return json.loads(out.read_text())
+
+
+def step_app(args, R, which):
+    if not app_bin():
+        R[f"app_{which}"] = {"skipped": "app not built (cd app && pnpm tauri build --no-bundle)"}
+        return
+    lib = ensure_lib(args)
+    thumbs = TMP / "thumbs-bench"
+    env = {"BS_LIB": lib, "BS_CORPUS": ROOT / "data" / "corpus", "BS_THUMBS": thumbs}
+    if which == "startup":
+        shutil.rmtree(thumbs, ignore_errors=True)
+        run_app("startup", env)  # first exec after build pays OS binary checks; also fills thumbs
+        R["app_startup"] = [run_app("startup", env) for _ in range(args.runs)]
+    elif which == "search":
+        # gap 0 keeps the run short: hidden pages (locked screen / CI) throttle over time
+        R["app_search"] = run_app("search", {**env, "BS_BENCH_PARAMS": json.dumps({"gap_ms": 0})})
+    elif which == "scroll":
+        # one speed per fresh process: hidden pages get throttled the longer they run
+        runs = [run_app("scroll", {**env, "BS_BENCH_PARAMS": json.dumps({"speeds": [sp]})}, timeout=300) for sp in (1500, 6000)]
+        ok = [r for r in runs if "scroll" in r]
+        R["app_scroll"] = {"scroll": {**ok[0]["scroll"], "runs": [x for r in ok for x in r["scroll"]["runs"]]}} if ok else runs[0]
+    elif which == "hl":
+        corpus = ROOT / "data" / "corpus"
+        if not corpus.is_dir():
+            R["app_hl"] = {"skipped": "no corpus"}
+            return
+        books = sorted(p.name for p in corpus.iterdir() if p.suffix in (".epub", ".mobi", ".azw3"))
+        ann = TMP / "ann-bench.json"
+        ann.unlink(missing_ok=True)
+        e = {**env, "BS_ANN": ann, "BS_BOOKS": ",".join(books)}
+        w = run_app("hl-write", e, timeout=600)
+        v = run_app("hl-verify", e, timeout=600)
+        # per-book open time in a fresh process each (long runs get throttled when hidden)
+        opens = {}
+        for b in books:
+            r = run_app("hl-write", {**env, "BS_ANN": TMP / "ann-open.json", "BS_BOOKS": b})
+            if r.get("results"):
+                opens[b] = r["results"][0].get("open_ms")
+        R["app_hl"] = {"write": w, "verify": v, "open_ms_fresh_process": opens}
+
+
+STEPS = {
+    "calibre": step_calibre,
+    "cold": step_cold,
+    "search": step_search,
+    "pdf": step_pdf,
+    "app-startup": lambda a, R: step_app(a, R, "startup"),
+    "app-search": lambda a, R: step_app(a, R, "search"),
+    "app-scroll": lambda a, R: step_app(a, R, "scroll"),
+    "app-hl": lambda a, R: step_app(a, R, "hl"),
+}
+
+
+# ----------------------------------------------------------------- summary
+
+def summarize(R):
+    S, notes = {}, {}
+    if R.get("cold") and isinstance(R["cold"], dict) and "skipped" not in R["cold"]:
+        for name, runs in R["cold"].items():
+            S[f"cold_lib_first_screen[{name}]"] = stat([r["first_screen_ms"] for r in runs])
+    st = [r for r in R.get("app_startup", []) if isinstance(r, dict) and "startup" in r]
+    if st:
+        e2e = stat([r["startup"]["ms_since_harness_spawn"] for r in st])
+        S["app_first_screen_e2e"] = e2e
+        S["warm_start_first_screen"] = e2e["p95"]
+        notes["warm_start_first_screen"] = f"app spawn→首屏封面解码 p95 (n={e2e['n']}); painted={st[0]['startup'].get('painted')}"
+    cold = [v["p95"] for k, v in S.items() if k.startswith("cold_lib_first_screen") and v]
+    if cold:
+        # index cold-load + measured app overhead on top of the warm index load
+        overhead = 0
+        if st:
+            overhead = statistics.median(r["startup"]["ms_since_harness_spawn"] - r["startup"]["lib_load_ms"] for r in st)
+        S["cold_start_first_screen"] = max(cold) + max(0, overhead)
+        notes["cold_start_first_screen"] = f"max cold index p95 {max(cold):.0f}ms + app overhead {overhead:.0f}ms"
+    elif st:
+        S["cold_start_first_screen"] = S["warm_start_first_screen"]
+        notes["cold_start_first_screen"] = "no cold run on this OS; = warm e2e"
+    cal = R.get("calibre")
+    if cal:
+        S["sort"] = max((v for r in cal["runs"] for v in r["sort_ms"].values()), default=None)
+        notes["sort"] = "Rust-side worst key (ICU), excl. IPC"
+        if not R.get("app_search"):
+            S["instant_search"] = max(q["p95_ms"] for r in cal["runs"] for q in r["search"])
+            notes["instant_search"] = "Rust-side only (app not run)"
+    a = R.get("app_search")
+    if a and "search" in a:
+        k = a["search"]["keystroke_to_paint_ms"]
+        S["instant_search"] = k["p95"]
+        notes["instant_search"] = f"keystroke→DOM commit p95 n={k['n']}; visibility={a['search'].get('visibility')}" + \
+            ("" if a["search"].get("visibility") == "visible" else " (paint excluded: +≤1 frame)")
+    b = R.get("search", {}).get("body", {})
+    if b.get("tantivy"):
+        S["body_search_top50"] = b["tantivy"]["worst_p95_ms"]
+        notes["body_search_top50"] = f"Tantivy+jieba, {b['tantivy'].get('books')} books, worst query p95"
+    sc = R.get("app_scroll", {}).get("scroll")
+    if sc and "runs" in sc and sc.get("mode") != "hidden-proxy":
+        S["cover_wall_fps"] = min(r["fps"] for r in sc["runs"])
+        S["cover_placeholder_p95"] = max((r.get("cover_latency_ms") or {}).get("p95", 0) for r in sc["runs"])
+        notes["cover_wall_fps"] = f"refresh {sc.get('refresh_hz', 0):.0f}Hz; dropped% " + ", ".join(f"{r['dropped_pct']:.2f}" for r in sc["runs"])
+    elif sc and sc.get("mode") == "hidden-proxy":
+        notes["cover_wall_fps"] = "页面不可见（锁屏/CI 无显示），fps 无法测；代理指标=同步主线程每帧工作 p95 " + \
+            ", ".join(f"{r['speed_px_s']}px/s:{r['step_work_ms']['p95']:.0f}ms/超16.7ms {r['over_budget_pct']:.1f}%" for r in sc["runs"])
+    elif sc:
+        notes["cover_wall_fps"] = sc.get("skipped") or sc.get("error")
+    hl = R.get("app_hl", {})
+    if hl.get("verify", {}).get("results"):
+        S["highlights_restore"] = bool(hl["verify"].get("all_ok"))
+        notes["highlights_restore"] = f"{sum(1 for r in hl['verify']['results'] if r.get('ok'))}/{len(hl['verify']['results'])} books"
+    if hl.get("open_ms_fresh_process"):
+        S["epub_open"] = max(v for v in hl["open_ms_fresh_process"].values() if v is not None)
+        notes["epub_open"] = "worst book, fetch→parse→first layout, fresh process"
+    pdf = R.get("pdf", {}).get("files")
+    if pdf:
+        S["pdf_first_page"] = max(f.get("first_page_ms", 0) for f in pdf if "error" not in f)
+        notes["pdf_first_page"] = "PDFium 1600x2200 render, worst file"
+    verdicts = []
+    for key, label, target, op in TARGETS:
+        v = S.get(key)
+        if v is None:
+            ok = None
+        elif op == "le":
+            ok = v <= target
+        elif op == "ge":
+            ok = v >= target
+        else:
+            ok = v == target
+        verdicts.append({"key": key, "target": label, "value": v, "pass": ok, "note": notes.get(key, "")})
+    return S, verdicts
+
+
+def markdown(meta, verdicts):
+    h = meta["hardware"]
+    lines = [f"# Bench {meta['profile']} — {meta['stamp']}", "",
+             f"- Machine: {h.get('cpu')} / {h.get('mem_gb')} GB / {h.get('os')} {h.get('os_version') or h.get('os_release')} / {h.get('machine')}",
+             f"- Commit {h.get('git')}, {h.get('rustc')}, CI={h.get('ci')}",
+             f"- Library: {meta['lib']}", "",
+             "| 目标 | 实测 | 结果 | 说明 |", "|---|---|---|---|"]
+    for v in verdicts:
+        val = v["value"]
+        val = "—" if val is None else (f"{val:.1f}" if isinstance(val, float) else str(val))
+        res = {True: "✅ PASS", False: "❌ FAIL", None: "⚪ 未测"}[v["pass"]]
+        lines.append(f"| {v['target']} | {val} | {res} | {v['note']} |")
+    if meta.get("errors"):
+        lines += ["", "## Errors", ""] + [f"- `{k}`: {e}" for k, e in meta["errors"].items()]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--profile", choices=["smoke", "full"], default="smoke")
+    ap.add_argument("--only", help="comma-separated steps: " + ",".join(STEPS))
+    ap.add_argument("--skip", default="")
+    ap.add_argument("--runs", type=int)
+    ap.add_argument("--lib")
+    ap.add_argument("--big-lib")
+    ap.add_argument("--count", type=int, default=2000, help="smoke: generated library size")
+    ap.add_argument("--body-books", type=int)
+    ap.add_argument("--out", default=str(ROOT / "bench" / "results"))
+    args = ap.parse_args()
+    smoke = args.profile == "smoke"
+    args.runs = args.runs or (3 if smoke else 5)
+    args.lib = args.lib or str(ROOT / ("bench/tmp/ci-lib" if smoke else "data/synth/lib-50k"))
+    args.big_lib = args.big_lib if args.big_lib is not None else (None if smoke else str(ROOT / "data/synth/lib-100k"))
+    args.body_books = args.body_books if args.body_books is not None else (200 if smoke else 5000)
+    TMP.mkdir(parents=True, exist_ok=True)
+
+    steps = args.only.split(",") if args.only else list(STEPS)
+    steps = [s for s in steps if s not in args.skip.split(",")]
+    R, errors = {}, {}
+    for s in steps:
+        try:
+            STEPS[s](args, R)
+        except Exception as e:  # record and continue: one broken step must not hide the others
+            errors[s] = str(e)[:1500]
+            log("step failed:", s, e)
+    try:
+        S, verdicts = summarize(R)
+    except Exception as e:  # never lose the raw results to a summary bug
+        S, verdicts = {}, []
+        errors["summary"] = repr(e)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    meta = {"stamp": stamp, "profile": args.profile, "lib": args.lib, "steps": steps,
+            "hardware": hardware(), "errors": errors}
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    base = out / f"{stamp}-{args.profile}-{platform.system().lower()}"
+    base.with_suffix(".json").write_text(json.dumps({"meta": meta, "summary": S, "verdicts": verdicts, "raw": R},
+                                                    ensure_ascii=False, indent=1, default=str))
+    md = markdown(meta, verdicts)
+    base.with_suffix(".md").write_text(md, encoding="utf-8")
+    print(md)
+    log("wrote", base.with_suffix(".json"), base.with_suffix(".md"))
+    sys.exit(1 if errors and os.environ.get("BENCH_STRICT") else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -8,3 +8,5 @@ dist/
 /bench/tmp/
 .DS_Store
 /app/src-tauri/gen/
+/bench/results/*
+!/bench/results/m0-reference/

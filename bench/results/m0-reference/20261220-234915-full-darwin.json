@@ -1,0 +1,7281 @@
+{
+ "meta": {
+  "stamp": "20261220-234915",
+  "profile": "full",
+  "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+  "steps": [
+   "calibre",
+   "cold",
+   "search",
+   "pdf",
+   "app-startup",
+   "app-search",
+   "app-scroll",
+   "app-hl"
+  ],
+  "hardware": {
+   "os": "Darwin",
+   "os_release": "24.6.0",
+   "machine": "arm64",
+   "python": "3.14.4",
+   "cpu_count": 10,
+   "cpu": "Apple M2 Pro",
+   "mem_gb": 32,
+   "os_version": "15.7.4",
+   "model": "Mac14,9",
+   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+   "git": "0db2456",
+   "ci": false
+  },
+  "errors": {}
+ },
+ "summary": {
+  "cold_lib_first_screen[lib-50k]": {
+   "n": 5,
+   "min": 252.443,
+   "p50": 255.210166,
+   "p95": 263.310583,
+   "max": 263.310583,
+   "mean": 257.3116496
+  },
+  "cold_lib_first_screen[lib-100k]": {
+   "n": 5,
+   "min": 374.14479099999994,
+   "p50": 380.750334,
+   "p95": 400.246,
+   "max": 400.246,
+   "mean": 384.27440839999997
+  },
+  "app_first_screen_e2e": {
+   "n": 5,
+   "min": 352,
+   "p50": 357,
+   "p95": 359,
+   "max": 359,
+   "mean": 355.6
+  },
+  "warm_start_first_screen": 359,
+  "cold_start_first_screen": 504.133958,
+  "sort": 41.718708,
+  "instant_search": 6.999999999999972,
+  "body_search_top50": 62.608,
+  "highlights_restore": true,
+  "epub_open": 257,
+  "pdf_first_page": 203.74349999999998
+ },
+ "verdicts": [
+  {
+   "key": "cold_start_first_screen",
+   "target": "冷启动至首屏封面 ≤1.0s",
+   "value": 504.133958,
+   "pass": true,
+   "note": "max cold index p95 400ms + app overhead 104ms"
+  },
+  {
+   "key": "warm_start_first_screen",
+   "target": "热启动 ≤0.4s",
+   "value": 359,
+   "pass": true,
+   "note": "app spawn→首屏封面解码 p95 (n=5); painted=False"
+  },
+  {
+   "key": "instant_search",
+   "target": "即时搜索 ≤30ms（含 IPC+渲染）",
+   "value": 6.999999999999972,
+   "pass": true,
+   "note": "keystroke→DOM commit p95 n=30; visibility=hidden (paint excluded: +≤1 frame)"
+  },
+  {
+   "key": "sort",
+   "target": "排序/筛选 ≤50ms",
+   "value": 41.718708,
+   "pass": true,
+   "note": "Rust-side worst key (ICU), excl. IPC"
+  },
+  {
+   "key": "body_search_top50",
+   "target": "正文全文检索 5000 本 top50 含摘要 ≤200ms",
+   "value": 62.608,
+   "pass": true,
+   "note": "Tantivy+jieba, 5000 books, worst query p95"
+  },
+  {
+   "key": "cover_wall_fps",
+   "target": "封面墙 60fps（掉帧 <1%）",
+   "value": null,
+   "pass": null,
+   "note": "page hidden (screen locked or window occluded): rAF paused, fps not measurable"
+  },
+  {
+   "key": "cover_placeholder_p95",
+   "target": "占位→封面 ≤100ms (p95)",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "epub_open",
+   "target": "EPUB 打开 ≤500ms",
+   "value": 257,
+   "pass": true,
+   "note": "worst book, fetch→parse→first layout, fresh process"
+  },
+  {
+   "key": "pdf_first_page",
+   "target": "PDF 首页 ≤300ms（PDFium 代测；阅读视图为 pdf.js）",
+   "value": 203.74349999999998,
+   "pass": true,
+   "note": "PDFium 1600x2200 render, worst file"
+  },
+  {
+   "key": "highlights_restore",
+   "target": "高亮重开后精确恢复",
+   "value": true,
+   "pass": true,
+   "note": "16/16 books"
+  }
+ ],
+ "raw": {
+  "calibre": {
+   "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+   "runs": [
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.499292,
+     "custom_columns": 18,
+     "first_screen_ms": 231.29170899999997,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+     "load": {
+      "assemble_ms": 7.131792,
+      "haystack_ms": 13.117792,
+      "open_ms": 7.890124999999999,
+      "per_query_ms": [
+       [
+        "books",
+        177.44575
+       ],
+       [
+        "authors",
+        131.532542
+       ],
+       [
+        "tags",
+        124.975083
+       ],
+       [
+        "series",
+        113.860458
+       ],
+       [
+        "publishers",
+        117.173292
+       ],
+       [
+        "languages",
+        106.179125
+       ],
+       [
+        "l_authors",
+        122.480541
+       ],
+       [
+        "l_tags",
+        127.55487500000001
+       ],
+       [
+        "l_series",
+        108.207292
+       ],
+       [
+        "l_publishers",
+        114.660708
+       ],
+       [
+        "l_languages",
+        148.939833
+       ],
+       [
+        "l_ratings",
+        130.223959
+       ],
+       [
+        "data",
+        129.806416
+       ],
+       [
+        "identifiers",
+        134.656541
+       ],
+       [
+        "custom",
+        161.155042
+       ],
+       [
+        "cc:read",
+        12.406749999999999
+       ],
+       [
+        "cc:mytext",
+        12.226125
+       ],
+       [
+        "cc:mytags",
+        7.889208
+       ],
+       [
+        "cc:mynames",
+        6.520708
+       ],
+       [
+        "cc:myint",
+        1.6037919999999999
+       ],
+       [
+        "cc:myfloat",
+        2.733375
+       ],
+       [
+        "cc:mydate",
+        3.320208
+       ],
+       [
+        "cc:myrating",
+        1.385917
+       ],
+       [
+        "cc:myenum",
+        4.805875
+       ],
+       [
+        "cc:myseries",
+        2.174625
+       ],
+       [
+        "cc:shelf",
+        6.483584
+       ],
+       [
+        "cc:source",
+        3.46725
+       ],
+       [
+        "cc:isbn13",
+        2.759875
+       ],
+       [
+        "cc:wordcount",
+        0.824916
+       ],
+       [
+        "cc:progress",
+        1.1646670000000001
+       ],
+       [
+        "cc:started",
+        0.907958
+       ],
+       [
+        "cc:genre",
+        2.268834
+       ],
+       [
+        "cc:lang2",
+        1.048459
+       ]
+      ],
+      "prefetch_ms": 23.259709,
+      "read_ms": 177.54375,
+      "total_ms": 228.946666
+     },
+     "load_ms_in_process": 229.759833,
+     "max_rss_mb": 113.625,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.17225,
+       "p95_ms": 2.4624159999999997,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.952583,
+       "p95_ms": 0.965833,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.676417,
+       "p95_ms": 0.688708,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.45325,
+       "p95_ms": 0.46037500000000003,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.254,
+       "p95_ms": 0.266208,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.199833,
+       "p95_ms": 0.203667,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.885625,
+       "p95_ms": 0.8982079999999999,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.219333,
+       "p95_ms": 0.22175,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.3925,
+       "p95_ms": 0.40462499999999996,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.22612500000000002,
+       "p95_ms": 0.23075,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.188917,
+       "p95_ms": 0.192125,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.169959,
+       "p95_ms": 0.174208,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.185,
+       "p95_ms": 0.18929200000000002,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.18495799999999998,
+       "p95_ms": 0.1865,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.178417,
+       "p95_ms": 0.178875,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.181625,
+       "p95_ms": 0.182542,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.176916,
+       "p95_ms": 0.177167,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.22295900000000002,
+       "p95_ms": 0.22474999999999998,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.17875000000000002,
+       "p95_ms": 0.179041,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.197625,
+       "p95_ms": 0.198875,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.21875,
+     "search_all_p95_ms": 0.965833,
+     "sort_ms": {
+      "Added": 0.835375,
+      "AuthorIcu": 11.291875,
+      "Pubdate": 1.026333,
+      "TitleIcu": 40.9455,
+      "TitleNocase": 2.239667
+     },
+     "tags": 19968,
+     "wall_incl_exec_ms": 394.26612854003906
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.015041,
+     "custom_columns": 18,
+     "first_screen_ms": 201.505791,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+     "load": {
+      "assemble_ms": 7.550583,
+      "haystack_ms": 13.40925,
+      "open_ms": 2.776958,
+      "per_query_ms": [
+       [
+        "books",
+        172.891333
+       ],
+       [
+        "authors",
+        128.00958300000002
+       ],
+       [
+        "tags",
+        117.19770799999999
+       ],
+       [
+        "series",
+        114.521917
+       ],
+       [
+        "publishers",
+        111.203125
+       ],
+       [
+        "languages",
+        93.183375
+       ],
+       [
+        "l_authors",
+        115.235958
+       ],
+       [
+        "l_tags",
+        126.965167
+       ],
+       [
+        "l_series",
+        97.626
+       ],
+       [
+        "l_publishers",
+        117.531833
+       ],
+       [
+        "l_languages",
+        144.228292
+       ],
+       [
+        "l_ratings",
+        127.316333
+       ],
+       [
+        "data",
+        124.3355
+       ],
+       [
+        "identifiers",
+        130.920292
+       ],
+       [
+        "custom",
+        155.945334
+       ],
+       [
+        "cc:read",
+        13.437332999999999
+       ],
+       [
+        "cc:mytext",
+        8.709625
+       ],
+       [
+        "cc:mytags",
+        7.623208
+       ],
+       [
+        "cc:mynames",
+        7.097583
+       ],
+       [
+        "cc:myint",
+        1.362333
+       ],
+       [
+        "cc:myfloat",
+        2.45025
+       ],
+       [
+        "cc:mydate",
+        2.344833
+       ],
+       [
+        "cc:myrating",
+        1.835542
+       ],
+       [
+        "cc:myenum",
+        7.3965000000000005
+       ],
+       [
+        "cc:myseries",
+        2.1200419999999998
+       ],
+       [
+        "cc:shelf",
+        6.430833000000001
+       ],
+       [
+        "cc:source",
+        3.5802910000000003
+       ],
+       [
+        "cc:isbn13",
+        2.804417
+       ],
+       [
+        "cc:wordcount",
+        1.0449579999999998
+       ],
+       [
+        "cc:progress",
+        1.177459
+       ],
+       [
+        "cc:started",
+        0.950125
+       ],
+       [
+        "cc:genre",
+        2.301542
+       ],
+       [
+        "cc:lang2",
+        1.0285419999999998
+       ]
+      ],
+      "prefetch_ms": 3.226083,
+      "read_ms": 173.00412500000002,
+      "total_ms": 199.971375
+     },
+     "load_ms_in_process": 200.577417,
+     "max_rss_mb": 114.09375,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.158334,
+       "p95_ms": 2.4985,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.9515,
+       "p95_ms": 0.9619160000000001,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.673458,
+       "p95_ms": 0.6882499999999999,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.453333,
+       "p95_ms": 0.459541,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.253042,
+       "p95_ms": 0.256291,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.20425000000000001,
+       "p95_ms": 0.204583,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.907667,
+       "p95_ms": 0.921125,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.2185,
+       "p95_ms": 0.221833,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.391833,
+       "p95_ms": 0.40091699999999997,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.22675,
+       "p95_ms": 0.23049999999999998,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.192375,
+       "p95_ms": 0.19262500000000002,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.173666,
+       "p95_ms": 0.174041,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.183875,
+       "p95_ms": 0.186166,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.183708,
+       "p95_ms": 0.18450000000000003,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.177875,
+       "p95_ms": 0.178542,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.180583,
+       "p95_ms": 0.19316599999999998,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.176375,
+       "p95_ms": 0.176709,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.22295900000000002,
+       "p95_ms": 0.2265,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.17891700000000002,
+       "p95_ms": 0.189792,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.19775,
+       "p95_ms": 0.19875,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.21783300000000003,
+     "search_all_p95_ms": 0.9619160000000001,
+     "sort_ms": {
+      "Added": 1.007542,
+      "AuthorIcu": 11.057166,
+      "Pubdate": 1.415542,
+      "TitleIcu": 14.460374999999999,
+      "TitleNocase": 2.422
+     },
+     "tags": 19968,
+     "wall_incl_exec_ms": 335.33787727355957
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.012167,
+     "custom_columns": 18,
+     "first_screen_ms": 207.653749,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+     "load": {
+      "assemble_ms": 8.163917,
+      "haystack_ms": 13.386417,
+      "open_ms": 2.690875,
+      "per_query_ms": [
+       [
+        "books",
+        177.88004199999997
+       ],
+       [
+        "authors",
+        126.275167
+       ],
+       [
+        "tags",
+        95.981208
+       ],
+       [
+        "series",
+        109.09016700000001
+       ],
+       [
+        "publishers",
+        114.890792
+       ],
+       [
+        "languages",
+        109.201708
+       ],
+       [
+        "l_authors",
+        123.088791
+       ],
+       [
+        "l_tags",
+        125.01158300000002
+       ],
+       [
+        "l_series",
+        102.242375
+       ],
+       [
+        "l_publishers",
+        106.685
+       ],
+       [
+        "l_languages",
+        151.81587499999998
+       ],
+       [
+        "l_ratings",
+        123.915125
+       ],
+       [
+        "data",
+        116.78491700000001
+       ],
+       [
+        "identifiers",
+        130.385625
+       ],
+       [
+        "custom",
+        158.852209
+       ],
+       [
+        "cc:read",
+        10.2905
+       ],
+       [
+        "cc:mytext",
+        9.392
+       ],
+       [
+        "cc:mytags",
+        7.445416
+       ],
+       [
+        "cc:mynames",
+        8.561167
+       ],
+       [
+        "cc:myint",
+        1.706917
+       ],
+       [
+        "cc:myfloat",
+        2.790291
+       ],
+       [
+        "cc:mydate",
+        2.612167
+       ],
+       [
+        "cc:myrating",
+        2.119291
+       ],
+       [
+        "cc:myenum",
+        6.463375
+       ],
+       [
+        "cc:myseries",
+        2.688458
+       ],
+       [
+        "cc:shelf",
+        7.064958
+       ],
+       [
+        "cc:source",
+        4.1757089999999994
+       ],
+       [
+        "cc:isbn13",
+        6.2805420000000005
+       ],
+       [
+        "cc:wordcount",
+        2.235167
+       ],
+       [
+        "cc:progress",
+        1.664542
+       ],
+       [
+        "cc:started",
+        1.078166
+       ],
+       [
+        "cc:genre",
+        2.579291
+       ],
+       [
+        "cc:lang2",
+        1.080583
+       ]
+      ],
+      "prefetch_ms": 3.9650420000000004,
+      "read_ms": 177.993291,
+      "total_ms": 206.203875
+     },
+     "load_ms_in_process": 206.698791,
+     "max_rss_mb": 106.421875,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.1375,
+       "p95_ms": 2.535333,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.949041,
+       "p95_ms": 0.956208,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.6741670000000001,
+       "p95_ms": 0.688708,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.45325,
+       "p95_ms": 0.45975,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.253292,
+       "p95_ms": 0.263625,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.204292,
+       "p95_ms": 0.204792,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.90925,
+       "p95_ms": 0.921417,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.217542,
+       "p95_ms": 0.219583,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.38875,
+       "p95_ms": 0.4015,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.22629200000000002,
+       "p95_ms": 0.230042,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.190417,
+       "p95_ms": 0.192042,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.173333,
+       "p95_ms": 0.1735,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.18312499999999998,
+       "p95_ms": 0.18450000000000003,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.18312499999999998,
+       "p95_ms": 0.183667,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.177833,
+       "p95_ms": 0.178334,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.180417,
+       "p95_ms": 0.1805,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17641600000000002,
+       "p95_ms": 0.17666700000000002,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.222833,
+       "p95_ms": 0.224625,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.179834,
+       "p95_ms": 0.18925,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.19791599999999998,
+       "p95_ms": 0.199958,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.217,
+     "search_all_p95_ms": 0.956208,
+     "sort_ms": {
+      "Added": 0.8238749999999999,
+      "AuthorIcu": 11.365667,
+      "Pubdate": 0.813833,
+      "TitleIcu": 14.661583,
+      "TitleNocase": 2.3882090000000002
+     },
+     "tags": 19968,
+     "wall_incl_exec_ms": 340.91806411743164
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.014042,
+     "custom_columns": 18,
+     "first_screen_ms": 205.64349899999996,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+     "load": {
+      "assemble_ms": 7.069459,
+      "haystack_ms": 13.09775,
+      "open_ms": 2.712625,
+      "per_query_ms": [
+       [
+        "books",
+        177.84745900000001
+       ],
+       [
+        "authors",
+        133.147333
+       ],
+       [
+        "tags",
+        131.453083
+       ],
+       [
+        "series",
+        121.92441699999999
+       ],
+       [
+        "publishers",
+        125.556792
+       ],
+       [
+        "languages",
+        102.043833
+       ],
+       [
+        "l_authors",
+        115.556709
+       ],
+       [
+        "l_tags",
+        127.04158300000002
+       ],
+       [
+        "l_series",
+        107.91425000000001
+       ],
+       [
+        "l_publishers",
+        114.91675
+       ],
+       [
+        "l_languages",
+        149.33575
+       ],
+       [
+        "l_ratings",
+        131.265042
+       ],
+       [
+        "data",
+        125.14091699999999
+       ],
+       [
+        "identifiers",
+        136.996084
+       ],
+       [
+        "custom",
+        161.297042
+       ],
+       [
+        "cc:read",
+        11.129833
+       ],
+       [
+        "cc:mytext",
+        12.448625
+       ],
+       [
+        "cc:mytags",
+        7.641583000000001
+       ],
+       [
+        "cc:mynames",
+        4.7845830000000005
+       ],
+       [
+        "cc:myint",
+        2.109958
+       ],
+       [
+        "cc:myfloat",
+        1.9576250000000002
+       ],
+       [
+        "cc:mydate",
+        2.342834
+       ],
+       [
+        "cc:myrating",
+        1.838333
+       ],
+       [
+        "cc:myenum",
+        5.698875
+       ],
+       [
+        "cc:myseries",
+        1.974375
+       ],
+       [
+        "cc:shelf",
+        6.425958
+       ],
+       [
+        "cc:source",
+        3.5885000000000002
+       ],
+       [
+        "cc:isbn13",
+        2.67325
+       ],
+       [
+        "cc:wordcount",
+        0.835125
+       ],
+       [
+        "cc:progress",
+        1.1923750000000002
+       ],
+       [
+        "cc:started",
+        0.965125
+       ],
+       [
+        "cc:genre",
+        2.337917
+       ],
+       [
+        "cc:lang2",
+        1.042
+       ]
+      ],
+      "prefetch_ms": 3.3249579999999996,
+      "read_ms": 177.953542,
+      "total_ms": 204.1615
+     },
+     "load_ms_in_process": 204.684916,
+     "max_rss_mb": 118.046875,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.27925,
+       "p95_ms": 2.695583,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.948958,
+       "p95_ms": 0.9807500000000001,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.6742910000000001,
+       "p95_ms": 0.686666,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.4515,
+       "p95_ms": 0.4595,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.25333300000000003,
+       "p95_ms": 0.256625,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.199166,
+       "p95_ms": 0.200167,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.884625,
+       "p95_ms": 0.916417,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.233333,
+       "p95_ms": 0.234416,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.41925,
+       "p95_ms": 0.43274999999999997,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.24454199999999998,
+       "p95_ms": 0.251459,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.20125,
+       "p95_ms": 0.204708,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.181791,
+       "p95_ms": 0.182166,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.192042,
+       "p95_ms": 0.199,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.191916,
+       "p95_ms": 0.192584,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.173375,
+       "p95_ms": 0.18654199999999999,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.175625,
+       "p95_ms": 0.176875,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17175,
+       "p95_ms": 0.197917,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.216917,
+       "p95_ms": 0.21937500000000001,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.174042,
+       "p95_ms": 0.17466700000000002,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.19279200000000002,
+       "p95_ms": 0.197209,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.2165,
+     "search_all_p95_ms": 0.9807500000000001,
+     "sort_ms": {
+      "Added": 0.775959,
+      "AuthorIcu": 13.021082999999999,
+      "Pubdate": 0.88575,
+      "TitleIcu": 41.718708,
+      "TitleNocase": 2.2560000000000002
+     },
+     "tags": 19968,
+     "wall_incl_exec_ms": 370.23210525512695
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.0145,
+     "custom_columns": 18,
+     "first_screen_ms": 198.28975100000002,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+     "load": {
+      "assemble_ms": 7.536791,
+      "haystack_ms": 13.039541999999999,
+      "open_ms": 2.7225,
+      "per_query_ms": [
+       [
+        "books",
+        169.529292
+       ],
+       [
+        "authors",
+        127.11649999999999
+       ],
+       [
+        "tags",
+        105.04412500000001
+       ],
+       [
+        "series",
+        102.7855
+       ],
+       [
+        "publishers",
+        118.212791
+       ],
+       [
+        "languages",
+        93.081
+       ],
+       [
+        "l_authors",
+        112.752541
+       ],
+       [
+        "l_tags",
+        123.664542
+       ],
+       [
+        "l_series",
+        104.138916
+       ],
+       [
+        "l_publishers",
+        110.317
+       ],
+       [
+        "l_languages",
+        144.42833299999998
+       ],
+       [
+        "l_ratings",
+        125.53275
+       ],
+       [
+        "data",
+        122.81825
+       ],
+       [
+        "identifiers",
+        130.68775
+       ],
+       [
+        "custom",
+        153.147542
+       ],
+       [
+        "cc:read",
+        13.603333000000001
+       ],
+       [
+        "cc:mytext",
+        10.525708999999999
+       ],
+       [
+        "cc:mytags",
+        8.041583
+       ],
+       [
+        "cc:mynames",
+        5.676375
+       ],
+       [
+        "cc:myint",
+        1.963667
+       ],
+       [
+        "cc:myfloat",
+        2.1788749999999997
+       ],
+       [
+        "cc:mydate",
+        2.9078340000000003
+       ],
+       [
+        "cc:myrating",
+        1.692417
+       ],
+       [
+        "cc:myenum",
+        6.513083
+       ],
+       [
+        "cc:myseries",
+        2.035041
+       ],
+       [
+        "cc:shelf",
+        5.820875
+       ],
+       [
+        "cc:source",
+        3.889291
+       ],
+       [
+        "cc:isbn13",
+        3.5262499999999997
+       ],
+       [
+        "cc:wordcount",
+        0.800125
+       ],
+       [
+        "cc:progress",
+        1.1444580000000002
+       ],
+       [
+        "cc:started",
+        0.942042
+       ],
+       [
+        "cc:genre",
+        2.3050420000000003
+       ],
+       [
+        "cc:lang2",
+        1.024334
+       ]
+      ],
+      "prefetch_ms": 3.487791,
+      "read_ms": 169.642042,
+      "total_ms": 196.433167
+     },
+     "load_ms_in_process": 197.30045900000002,
+     "max_rss_mb": 109.0,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.135541,
+       "p95_ms": 2.485833,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.949292,
+       "p95_ms": 0.964375,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.673917,
+       "p95_ms": 0.686959,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.453083,
+       "p95_ms": 0.459834,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.253375,
+       "p95_ms": 0.26275000000000004,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.20433300000000001,
+       "p95_ms": 0.204625,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.909917,
+       "p95_ms": 0.9207500000000001,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.217917,
+       "p95_ms": 0.225375,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.391,
+       "p95_ms": 0.402625,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.225541,
+       "p95_ms": 0.230833,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.192125,
+       "p95_ms": 0.19283399999999998,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.173333,
+       "p95_ms": 0.17375,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.183625,
+       "p95_ms": 0.184417,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.183416,
+       "p95_ms": 0.185083,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.177875,
+       "p95_ms": 0.187584,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.180583,
+       "p95_ms": 0.181041,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.176375,
+       "p95_ms": 0.176584,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.222916,
+       "p95_ms": 0.227958,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.179459,
+       "p95_ms": 0.199042,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.198042,
+       "p95_ms": 0.199833,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.217542,
+     "search_all_p95_ms": 0.964375,
+     "sort_ms": {
+      "Added": 0.8710840000000001,
+      "AuthorIcu": 10.590708000000001,
+      "Pubdate": 0.859958,
+      "TitleIcu": 14.501083,
+      "TitleNocase": 2.4207080000000003
+     },
+     "tags": 19968,
+     "wall_incl_exec_ms": 330.80506324768066
+    }
+   ]
+  },
+  "calibre_big": {
+   "authors": 77478,
+   "bench": "calibre-load",
+   "books": 100000,
+   "collator_init_ms": 0.013458000000000001,
+   "custom_columns": 18,
+   "first_screen_ms": 333.424459,
+   "first_titles": [
+    "Handbook of Bowen Family Systems Theory and Research Methods",
+    "The darknes of atheism dispelled by the light of nature",
+    "More memories, homecoming '71."
+   ],
+   "index_heap_mb": 95.10170936584473,
+   "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-100k",
+   "load": {
+    "assemble_ms": 15.285584,
+    "haystack_ms": 25.959666,
+    "open_ms": 4.930791,
+    "per_query_ms": [
+     [
+      "books",
+      239.49425
+     ],
+     [
+      "authors",
+      140.08954200000002
+     ],
+     [
+      "tags",
+      112.0055
+     ],
+     [
+      "series",
+      107.80654200000001
+     ],
+     [
+      "publishers",
+      130.78883299999998
+     ],
+     [
+      "languages",
+      96.202375
+     ],
+     [
+      "l_authors",
+      118.237833
+     ],
+     [
+      "l_tags",
+      124.409375
+     ],
+     [
+      "l_series",
+      97.79558300000001
+     ],
+     [
+      "l_publishers",
+      116.42474999999999
+     ],
+     [
+      "l_languages",
+      175.42595799999998
+     ],
+     [
+      "l_ratings",
+      134.69983299999998
+     ],
+     [
+      "data",
+      134.065292
+     ],
+     [
+      "identifiers",
+      158.870542
+     ],
+     [
+      "custom",
+      204.035459
+     ],
+     [
+      "cc:read",
+      23.957666
+     ],
+     [
+      "cc:mytext",
+      17.685792
+     ],
+     [
+      "cc:mytags",
+      11.120625
+     ],
+     [
+      "cc:mynames",
+      8.451
+     ],
+     [
+      "cc:myint",
+      2.3152500000000003
+     ],
+     [
+      "cc:myfloat",
+      3.568333
+     ],
+     [
+      "cc:mydate",
+      3.433875
+     ],
+     [
+      "cc:myrating",
+      2.862375
+     ],
+     [
+      "cc:myenum",
+      11.922709
+     ],
+     [
+      "cc:myseries",
+      4.140083
+     ],
+     [
+      "cc:shelf",
+      11.919667
+     ],
+     [
+      "cc:source",
+      5.546958999999999
+     ],
+     [
+      "cc:isbn13",
+      5.444834
+     ],
+     [
+      "cc:wordcount",
+      1.597584
+     ],
+     [
+      "cc:progress",
+      2.390333
+     ],
+     [
+      "cc:started",
+      1.89025
+     ],
+     [
+      "cc:genre",
+      4.696209
+     ],
+     [
+      "cc:lang2",
+      2.1104589999999996
+     ]
+    ],
+    "prefetch_ms": 44.973791999999996,
+    "read_ms": 239.62824999999998,
+    "total_ms": 330.784583
+   },
+   "load_ms_in_process": 331.647167,
+   "max_rss_mb": 189.28125,
+   "search": [
+    {
+     "hits": 93662,
+     "p50_ms": 4.409541,
+     "p95_ms": 5.112125000000001,
+     "q": "s"
+    },
+    {
+     "hits": 33599,
+     "p50_ms": 1.961709,
+     "p95_ms": 1.9750840000000003,
+     "q": "sh"
+    },
+    {
+     "hits": 12854,
+     "p50_ms": 1.384666,
+     "p95_ms": 1.399,
+     "q": "she"
+    },
+    {
+     "hits": 2087,
+     "p50_ms": 0.914083,
+     "p95_ms": 0.9210419999999999,
+     "q": "sher"
+    },
+    {
+     "hits": 32,
+     "p50_ms": 0.523667,
+     "p95_ms": 0.535375,
+     "q": "sherl"
+    },
+    {
+     "hits": 31,
+     "p50_ms": 0.410833,
+     "p95_ms": 0.411833,
+     "q": "sherlock"
+    },
+    {
+     "hits": 25573,
+     "p50_ms": 1.882541,
+     "p95_ms": 1.899083,
+     "q": "the"
+    },
+    {
+     "hits": 847,
+     "p50_ms": 0.455083,
+     "p95_ms": 0.457417,
+     "q": "love"
+    },
+    {
+     "hits": 1946,
+     "p50_ms": 0.82475,
+     "p95_ms": 0.844708,
+     "q": "history of"
+    },
+    {
+     "hits": 31,
+     "p50_ms": 0.468125,
+     "p95_ms": 0.472667,
+     "q": "war peace"
+    },
+    {
+     "hits": 61,
+     "p50_ms": 0.3865,
+     "p95_ms": 0.38779199999999997,
+     "q": "dickens"
+    },
+    {
+     "hits": 0,
+     "p50_ms": 0.347167,
+     "p95_ms": 0.351333,
+     "q": "zzzzqx"
+    },
+    {
+     "hits": 234,
+     "p50_ms": 0.36908399999999997,
+     "p95_ms": 0.370583,
+     "q": "红"
+    },
+    {
+     "hits": 232,
+     "p50_ms": 0.36933400000000005,
+     "p95_ms": 0.370083,
+     "q": "红楼"
+    },
+    {
+     "hits": 0,
+     "p50_ms": 0.356708,
+     "p95_ms": 0.360833,
+     "q": "红楼梦"
+    },
+    {
+     "hits": 0,
+     "p50_ms": 0.36166600000000004,
+     "p95_ms": 0.361916,
+     "q": "西游"
+    },
+    {
+     "hits": 1,
+     "p50_ms": 0.3535,
+     "p95_ms": 0.354084,
+     "q": "鲁迅"
+    },
+    {
+     "hits": 2000,
+     "p50_ms": 0.455292,
+     "p95_ms": 0.457083,
+     "q": "小说"
+    },
+    {
+     "hits": 45,
+     "p50_ms": 0.358458,
+     "p95_ms": 0.358834,
+     "q": "中国"
+    },
+    {
+     "hits": 157,
+     "p50_ms": 0.39595800000000003,
+     "p95_ms": 0.397791,
+     "q": "张"
+    }
+   ],
+   "search_all_p50_ms": 0.4535,
+   "search_all_p95_ms": 1.9750840000000003,
+   "sort_ms": {
+    "Added": 1.8301669999999999,
+    "AuthorIcu": 21.401333,
+    "Pubdate": 1.8976250000000001,
+    "TitleIcu": 27.64425,
+    "TitleNocase": 4.747999999999999
+   },
+   "tags": 32278,
+   "wall_incl_exec_ms": 515.2010917663574
+  },
+  "cold": {
+   "lib-50k": [
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.013042,
+     "custom_columns": 18,
+     "first_screen_ms": 255.210166,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-50k/lib",
+     "load": {
+      "assemble_ms": 7.930458,
+      "haystack_ms": 13.0955,
+      "open_ms": 4.972417,
+      "per_query_ms": [
+       [
+        "books",
+        176.401625
+       ],
+       [
+        "authors",
+        130.378666
+       ],
+       [
+        "tags",
+        117.601625
+       ],
+       [
+        "series",
+        118.892959
+       ],
+       [
+        "publishers",
+        129.649666
+       ],
+       [
+        "languages",
+        106.3915
+       ],
+       [
+        "l_authors",
+        125.821166
+       ],
+       [
+        "l_tags",
+        129.760333
+       ],
+       [
+        "l_series",
+        95.15354199999999
+       ],
+       [
+        "l_publishers",
+        114.278875
+       ],
+       [
+        "l_languages",
+        147.972458
+       ],
+       [
+        "l_ratings",
+        128.549833
+       ],
+       [
+        "data",
+        124.14170800000001
+       ],
+       [
+        "identifiers",
+        133.62033300000002
+       ],
+       [
+        "custom",
+        160.91825
+       ],
+       [
+        "cc:read",
+        12.30375
+       ],
+       [
+        "cc:mytext",
+        9.545708999999999
+       ],
+       [
+        "cc:mytags",
+        8.365542
+       ],
+       [
+        "cc:mynames",
+        5.224208
+       ],
+       [
+        "cc:myint",
+        1.7706659999999999
+       ],
+       [
+        "cc:myfloat",
+        2.440667
+       ],
+       [
+        "cc:mydate",
+        2.8736669999999997
+       ],
+       [
+        "cc:myrating",
+        1.508125
+       ],
+       [
+        "cc:myenum",
+        4.9622090000000005
+       ],
+       [
+        "cc:myseries",
+        2.304166
+       ],
+       [
+        "cc:shelf",
+        6.998875
+       ],
+       [
+        "cc:source",
+        3.093166
+       ],
+       [
+        "cc:isbn13",
+        2.884583
+       ],
+       [
+        "cc:wordcount",
+        0.9219999999999999
+       ],
+       [
+        "cc:progress",
+        1.171875
+       ],
+       [
+        "cc:started",
+        0.935375
+       ],
+       [
+        "cc:genre",
+        2.329708
+       ],
+       [
+        "cc:lang2",
+        1.025833
+       ]
+      ],
+      "prefetch_ms": 51.187416,
+      "read_ms": 176.504958,
+      "total_ms": 253.69350000000003
+     },
+     "load_ms_in_process": 254.22504099999998,
+     "max_rss_mb": 111.09375,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.14775,
+       "p95_ms": 2.522875,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.949209,
+       "p95_ms": 0.958,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.6813750000000001,
+       "p95_ms": 0.697167,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.45849999999999996,
+       "p95_ms": 0.461042,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.25645799999999996,
+       "p95_ms": 0.257166,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.199333,
+       "p95_ms": 0.199875,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.890833,
+       "p95_ms": 0.8983749999999999,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.221083,
+       "p95_ms": 0.227958,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.39475000000000005,
+       "p95_ms": 0.401666,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.227833,
+       "p95_ms": 0.22941699999999998,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.1875,
+       "p95_ms": 0.1885,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.16908299999999998,
+       "p95_ms": 0.169291,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.1785,
+       "p95_ms": 0.18225000000000002,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.178417,
+       "p95_ms": 0.181834,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.173292,
+       "p95_ms": 0.17375,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17575,
+       "p95_ms": 0.175791,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.171542,
+       "p95_ms": 0.171583,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.216916,
+       "p95_ms": 0.21875,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.173834,
+       "p95_ms": 0.173958,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.19266699999999998,
+       "p95_ms": 0.19333299999999998,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.216833,
+     "search_all_p95_ms": 0.958,
+     "sort_ms": {},
+     "tags": 19968,
+     "mode": "cold-dmg",
+     "run": 0,
+     "wall_incl_exec_ms": 303.8978576660156
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.016,
+     "custom_columns": 18,
+     "first_screen_ms": 253.52191599999998,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-50k/lib",
+     "load": {
+      "assemble_ms": 7.483499999999999,
+      "haystack_ms": 13.163124999999999,
+      "open_ms": 4.303999999999999,
+      "per_query_ms": [
+       [
+        "books",
+        180.137416
+       ],
+       [
+        "authors",
+        136.080916
+       ],
+       [
+        "tags",
+        127.21758399999999
+       ],
+       [
+        "series",
+        128.972084
+       ],
+       [
+        "publishers",
+        122.498125
+       ],
+       [
+        "languages",
+        103.470125
+       ],
+       [
+        "l_authors",
+        120.64304200000001
+       ],
+       [
+        "l_tags",
+        131.674958
+       ],
+       [
+        "l_series",
+        108.595042
+       ],
+       [
+        "l_publishers",
+        130.217666
+       ],
+       [
+        "l_languages",
+        152.34729199999998
+       ],
+       [
+        "l_ratings",
+        135.582708
+       ],
+       [
+        "data",
+        132.268041
+       ],
+       [
+        "identifiers",
+        139.542458
+       ],
+       [
+        "custom",
+        163.66454099999999
+       ],
+       [
+        "cc:read",
+        12.373208
+       ],
+       [
+        "cc:mytext",
+        10.470542
+       ],
+       [
+        "cc:mytags",
+        6.686916999999999
+       ],
+       [
+        "cc:mynames",
+        8.40625
+       ],
+       [
+        "cc:myint",
+        2.100166
+       ],
+       [
+        "cc:myfloat",
+        3.517042
+       ],
+       [
+        "cc:mydate",
+        2.628416
+       ],
+       [
+        "cc:myrating",
+        1.8391250000000001
+       ],
+       [
+        "cc:myenum",
+        6.7675
+       ],
+       [
+        "cc:myseries",
+        2.0682500000000004
+       ],
+       [
+        "cc:shelf",
+        5.975375
+       ],
+       [
+        "cc:source",
+        3.7771250000000003
+       ],
+       [
+        "cc:isbn13",
+        2.729208
+       ],
+       [
+        "cc:wordcount",
+        0.8187500000000001
+       ],
+       [
+        "cc:progress",
+        1.333917
+       ],
+       [
+        "cc:started",
+        0.933042
+       ],
+       [
+        "cc:genre",
+        2.3188750000000002
+       ],
+       [
+        "cc:lang2",
+        1.0286250000000001
+       ]
+      ],
+      "prefetch_ms": 46.529792,
+      "read_ms": 180.272458,
+      "total_ms": 251.757375
+     },
+     "load_ms_in_process": 252.326791,
+     "max_rss_mb": 116.921875,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.167875,
+       "p95_ms": 2.432,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.950917,
+       "p95_ms": 0.954625,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.6835,
+       "p95_ms": 0.6987500000000001,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.458875,
+       "p95_ms": 0.462166,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.258125,
+       "p95_ms": 0.25816700000000004,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.20987499999999998,
+       "p95_ms": 0.211666,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.8901669999999999,
+       "p95_ms": 0.903583,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.224792,
+       "p95_ms": 0.229459,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.39566599999999996,
+       "p95_ms": 0.411667,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.227791,
+       "p95_ms": 0.22924999999999998,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.190917,
+       "p95_ms": 0.19229100000000002,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.169166,
+       "p95_ms": 0.169583,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.17962499999999998,
+       "p95_ms": 0.181667,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.178459,
+       "p95_ms": 0.178834,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17304199999999997,
+       "p95_ms": 0.176666,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17545899999999998,
+       "p95_ms": 0.175625,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.171541,
+       "p95_ms": 0.171667,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.219166,
+       "p95_ms": 0.22249999999999998,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.177209,
+       "p95_ms": 0.177792,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.193083,
+       "p95_ms": 0.19354100000000002,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.2175,
+     "search_all_p95_ms": 0.954625,
+     "sort_ms": {},
+     "tags": 19968,
+     "mode": "cold-dmg",
+     "run": 1,
+     "wall_incl_exec_ms": 299.68786239624023
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.01225,
+     "custom_columns": 18,
+     "first_screen_ms": 262.072583,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-50k/lib",
+     "load": {
+      "assemble_ms": 6.9719999999999995,
+      "haystack_ms": 13.464083,
+      "open_ms": 6.414917,
+      "per_query_ms": [
+       [
+        "books",
+        179.578875
+       ],
+       [
+        "authors",
+        134.90949999999998
+       ],
+       [
+        "tags",
+        116.315375
+       ],
+       [
+        "series",
+        115.219791
+       ],
+       [
+        "publishers",
+        126.837417
+       ],
+       [
+        "languages",
+        101.85975
+       ],
+       [
+        "l_authors",
+        122.103666
+       ],
+       [
+        "l_tags",
+        133.000209
+       ],
+       [
+        "l_series",
+        111.907459
+       ],
+       [
+        "l_publishers",
+        116.07487499999999
+       ],
+       [
+        "l_languages",
+        152.821292
+       ],
+       [
+        "l_ratings",
+        134.08979100000002
+       ],
+       [
+        "data",
+        130.28858400000001
+       ],
+       [
+        "identifiers",
+        138.286042
+       ],
+       [
+        "custom",
+        163.55366700000002
+       ],
+       [
+        "cc:read",
+        15.513458
+       ],
+       [
+        "cc:mytext",
+        9.932459
+       ],
+       [
+        "cc:mytags",
+        4.94125
+       ],
+       [
+        "cc:mynames",
+        4.89475
+       ],
+       [
+        "cc:myint",
+        2.865667
+       ],
+       [
+        "cc:myfloat",
+        2.241459
+       ],
+       [
+        "cc:mydate",
+        1.9725419999999998
+       ],
+       [
+        "cc:myrating",
+        3.331625
+       ],
+       [
+        "cc:myenum",
+        5.262041
+       ],
+       [
+        "cc:myseries",
+        1.9983330000000001
+       ],
+       [
+        "cc:shelf",
+        6.536625
+       ],
+       [
+        "cc:source",
+        4.031417
+       ],
+       [
+        "cc:isbn13",
+        2.856375
+       ],
+       [
+        "cc:wordcount",
+        0.8520840000000001
+       ],
+       [
+        "cc:progress",
+        1.2069999999999999
+       ],
+       [
+        "cc:started",
+        0.920167
+       ],
+       [
+        "cc:genre",
+        2.318333
+       ],
+       [
+        "cc:lang2",
+        1.016917
+       ]
+      ],
+      "prefetch_ms": 53.661208,
+      "read_ms": 179.70475,
+      "total_ms": 260.221
+     },
+     "load_ms_in_process": 260.789708,
+     "max_rss_mb": 114.484375,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.1536250000000003,
+       "p95_ms": 2.4425,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.949875,
+       "p95_ms": 0.954875,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.681083,
+       "p95_ms": 0.691333,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.46091699999999997,
+       "p95_ms": 0.462667,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.255791,
+       "p95_ms": 0.257208,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.199292,
+       "p95_ms": 0.199459,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.8905420000000001,
+       "p95_ms": 0.897833,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.21845799999999999,
+       "p95_ms": 0.218916,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.395625,
+       "p95_ms": 0.398125,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.228375,
+       "p95_ms": 0.23049999999999998,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.1885,
+       "p95_ms": 0.19162500000000002,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.169209,
+       "p95_ms": 0.169917,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.179042,
+       "p95_ms": 0.180125,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.1785,
+       "p95_ms": 0.179542,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.173208,
+       "p95_ms": 0.17375,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17666700000000002,
+       "p95_ms": 0.17675,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17200000000000001,
+       "p95_ms": 0.172208,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.217667,
+       "p95_ms": 0.219167,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.174042,
+       "p95_ms": 0.174625,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.19262500000000002,
+       "p95_ms": 0.193417,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.216541,
+     "search_all_p95_ms": 0.954875,
+     "sort_ms": {},
+     "tags": 19968,
+     "mode": "cold-dmg",
+     "run": 2,
+     "wall_incl_exec_ms": 311.45215034484863
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.013917,
+     "custom_columns": 18,
+     "first_screen_ms": 263.310583,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-50k/lib",
+     "load": {
+      "assemble_ms": 7.658667,
+      "haystack_ms": 13.138416999999999,
+      "open_ms": 5.955292,
+      "per_query_ms": [
+       [
+        "books",
+        180.415208
+       ],
+       [
+        "authors",
+        135.82274999999998
+       ],
+       [
+        "tags",
+        125.98812500000001
+       ],
+       [
+        "series",
+        125.419458
+       ],
+       [
+        "publishers",
+        119.08987499999999
+       ],
+       [
+        "languages",
+        109.929084
+       ],
+       [
+        "l_authors",
+        120.190125
+       ],
+       [
+        "l_tags",
+        133.343417
+       ],
+       [
+        "l_series",
+        110.54454199999999
+       ],
+       [
+        "l_publishers",
+        111.63924999999999
+       ],
+       [
+        "l_languages",
+        153.76320900000002
+       ],
+       [
+        "l_ratings",
+        132.724125
+       ],
+       [
+        "data",
+        134.510917
+       ],
+       [
+        "identifiers",
+        138.954375
+       ],
+       [
+        "custom",
+        162.140792
+       ],
+       [
+        "cc:read",
+        13.216917
+       ],
+       [
+        "cc:mytext",
+        8.526625
+       ],
+       [
+        "cc:mytags",
+        7.293417
+       ],
+       [
+        "cc:mynames",
+        7.1076250000000005
+       ],
+       [
+        "cc:myint",
+        1.9132500000000001
+       ],
+       [
+        "cc:myfloat",
+        2.795625
+       ],
+       [
+        "cc:mydate",
+        2.325167
+       ],
+       [
+        "cc:myrating",
+        2.283875
+       ],
+       [
+        "cc:myenum",
+        7.164333
+       ],
+       [
+        "cc:myseries",
+        1.937167
+       ],
+       [
+        "cc:shelf",
+        5.807334
+       ],
+       [
+        "cc:source",
+        4.030209
+       ],
+       [
+        "cc:isbn13",
+        4.034875
+       ],
+       [
+        "cc:wordcount",
+        0.826208
+       ],
+       [
+        "cc:progress",
+        1.188833
+       ],
+       [
+        "cc:started",
+        0.9202499999999999
+       ],
+       [
+        "cc:genre",
+        2.259583
+       ],
+       [
+        "cc:lang2",
+        1.01525
+       ]
+      ],
+      "prefetch_ms": 54.504583000000004,
+      "read_ms": 180.526209,
+      "total_ms": 261.7875
+     },
+     "load_ms_in_process": 262.335458,
+     "max_rss_mb": 113.296875,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.17525,
+       "p95_ms": 2.4518750000000002,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.948083,
+       "p95_ms": 0.9495830000000001,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.6805840000000001,
+       "p95_ms": 0.6890419999999999,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.469333,
+       "p95_ms": 0.484709,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.272292,
+       "p95_ms": 0.287583,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.21275,
+       "p95_ms": 0.217416,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.973416,
+       "p95_ms": 0.983,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.24729199999999998,
+       "p95_ms": 0.26320899999999997,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.41525,
+       "p95_ms": 0.422334,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.24108300000000002,
+       "p95_ms": 0.25925,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.19633399999999998,
+       "p95_ms": 0.197417,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.182875,
+       "p95_ms": 0.18454199999999998,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.192709,
+       "p95_ms": 0.195792,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.187333,
+       "p95_ms": 0.18820800000000001,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.181125,
+       "p95_ms": 0.181208,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.18375,
+       "p95_ms": 0.189625,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.186125,
+       "p95_ms": 0.18729099999999999,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.23608400000000002,
+       "p95_ms": 0.236958,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.1875,
+       "p95_ms": 0.18812500000000001,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.207833,
+       "p95_ms": 0.209916,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.229708,
+     "search_all_p95_ms": 0.983,
+     "sort_ms": {},
+     "tags": 19968,
+     "mode": "cold-dmg",
+     "run": 3,
+     "wall_incl_exec_ms": 313.92717361450195
+    },
+    {
+     "authors": 40095,
+     "bench": "calibre-load",
+     "books": 50000,
+     "collator_init_ms": 0.012292,
+     "custom_columns": 18,
+     "first_screen_ms": 252.443,
+     "first_titles": [
+      "New World A-Coming (1943)",
+      "Maine subsurface waste water disposal rules",
+      "100 Easy Flowers and Butterflies Adult Coloring Book"
+     ],
+     "index_heap_mb": 48.43321514129639,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-50k/lib",
+     "load": {
+      "assemble_ms": 6.772291,
+      "haystack_ms": 13.076041,
+      "open_ms": 8.287792,
+      "per_query_ms": [
+       [
+        "books",
+        173.50158399999998
+       ],
+       [
+        "authors",
+        130.491083
+       ],
+       [
+        "tags",
+        111.395542
+       ],
+       [
+        "series",
+        124.770042
+       ],
+       [
+        "publishers",
+        116.466292
+       ],
+       [
+        "languages",
+        95.74495900000001
+       ],
+       [
+        "l_authors",
+        122.321708
+       ],
+       [
+        "l_tags",
+        124.742458
+       ],
+       [
+        "l_series",
+        100.742625
+       ],
+       [
+        "l_publishers",
+        114.563917
+       ],
+       [
+        "l_languages",
+        148.042
+       ],
+       [
+        "l_ratings",
+        128.604917
+       ],
+       [
+        "data",
+        127.04124999999999
+       ],
+       [
+        "identifiers",
+        133.505917
+       ],
+       [
+        "custom",
+        156.619375
+       ],
+       [
+        "cc:read",
+        10.274541
+       ],
+       [
+        "cc:mytext",
+        9.103208
+       ],
+       [
+        "cc:mytags",
+        10.74825
+       ],
+       [
+        "cc:mynames",
+        7.823208999999999
+       ],
+       [
+        "cc:myint",
+        1.767833
+       ],
+       [
+        "cc:myfloat",
+        2.741292
+       ],
+       [
+        "cc:mydate",
+        2.423792
+       ],
+       [
+        "cc:myrating",
+        1.566583
+       ],
+       [
+        "cc:myenum",
+        6.672125
+       ],
+       [
+        "cc:myseries",
+        2.058917
+       ],
+       [
+        "cc:shelf",
+        5.873457999999999
+       ],
+       [
+        "cc:source",
+        4.178958
+       ],
+       [
+        "cc:isbn13",
+        3.741458
+       ],
+       [
+        "cc:wordcount",
+        0.829708
+       ],
+       [
+        "cc:progress",
+        1.2215
+       ],
+       [
+        "cc:started",
+        0.944333
+       ],
+       [
+        "cc:genre",
+        2.2842919999999998
+       ],
+       [
+        "cc:lang2",
+        1.034666
+       ]
+      ],
+      "prefetch_ms": 49.1305,
+      "read_ms": 173.604375,
+      "total_ms": 250.885792
+     },
+     "load_ms_in_process": 251.503333,
+     "max_rss_mb": 119.296875,
+     "search": [
+      {
+       "hits": 46766,
+       "p50_ms": 2.181625,
+       "p95_ms": 2.4039170000000003,
+       "q": "s"
+      },
+      {
+       "hits": 16706,
+       "p50_ms": 0.94975,
+       "p95_ms": 0.95075,
+       "q": "sh"
+      },
+      {
+       "hits": 6403,
+       "p50_ms": 0.682458,
+       "p95_ms": 0.690542,
+       "q": "she"
+      },
+      {
+       "hits": 1074,
+       "p50_ms": 0.457125,
+       "p95_ms": 0.460625,
+       "q": "sher"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.256541,
+       "p95_ms": 0.257208,
+       "q": "sherl"
+      },
+      {
+       "hits": 13,
+       "p50_ms": 0.199542,
+       "p95_ms": 0.199875,
+       "q": "sherlock"
+      },
+      {
+       "hits": 12798,
+       "p50_ms": 0.896541,
+       "p95_ms": 0.909958,
+       "q": "the"
+      },
+      {
+       "hits": 416,
+       "p50_ms": 0.21937500000000001,
+       "p95_ms": 0.22041699999999997,
+       "q": "love"
+      },
+      {
+       "hits": 1005,
+       "p50_ms": 0.39587500000000003,
+       "p95_ms": 0.399166,
+       "q": "history of"
+      },
+      {
+       "hits": 16,
+       "p50_ms": 0.22824999999999998,
+       "p95_ms": 0.22933299999999998,
+       "q": "war peace"
+      },
+      {
+       "hits": 29,
+       "p50_ms": 0.187583,
+       "p95_ms": 0.18837500000000001,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.168458,
+       "p95_ms": 0.168625,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 104,
+       "p50_ms": 0.178166,
+       "p95_ms": 0.178875,
+       "q": "红"
+      },
+      {
+       "hits": 103,
+       "p50_ms": 0.17825,
+       "p95_ms": 0.178542,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17283300000000001,
+       "p95_ms": 0.17308300000000001,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.17525000000000002,
+       "p95_ms": 0.175375,
+       "q": "西游"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.171458,
+       "p95_ms": 0.17175,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 967,
+       "p50_ms": 0.216666,
+       "p95_ms": 0.218167,
+       "q": "小说"
+      },
+      {
+       "hits": 23,
+       "p50_ms": 0.173875,
+       "p95_ms": 0.174,
+       "q": "中国"
+      },
+      {
+       "hits": 88,
+       "p50_ms": 0.192583,
+       "p95_ms": 0.19295900000000002,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.21645799999999998,
+     "search_all_p95_ms": 0.95075,
+     "sort_ms": {},
+     "tags": 19968,
+     "mode": "cold-dmg",
+     "run": 4,
+     "wall_incl_exec_ms": 301.6550540924072
+    }
+   ],
+   "lib-100k": [
+    {
+     "authors": 77478,
+     "bench": "calibre-load",
+     "books": 100000,
+     "collator_init_ms": 0.015625,
+     "custom_columns": 18,
+     "first_screen_ms": 379.449542,
+     "first_titles": [
+      "Handbook of Bowen Family Systems Theory and Research Methods",
+      "The darknes of atheism dispelled by the light of nature",
+      "More memories, homecoming '71."
+     ],
+     "index_heap_mb": 95.10170936584473,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-100k/lib",
+     "load": {
+      "assemble_ms": 16.451708,
+      "haystack_ms": 25.764,
+      "open_ms": 4.221833,
+      "per_query_ms": [
+       [
+        "books",
+        242.439666
+       ],
+       [
+        "authors",
+        140.23629200000002
+       ],
+       [
+        "tags",
+        111.142417
+       ],
+       [
+        "series",
+        114.205917
+       ],
+       [
+        "publishers",
+        119.59325
+       ],
+       [
+        "languages",
+        96.66525
+       ],
+       [
+        "l_authors",
+        122.732542
+       ],
+       [
+        "l_tags",
+        132.50216700000001
+       ],
+       [
+        "l_series",
+        97.7205
+       ],
+       [
+        "l_publishers",
+        106.098084
+       ],
+       [
+        "l_languages",
+        177.599541
+       ],
+       [
+        "l_ratings",
+        135.017458
+       ],
+       [
+        "data",
+        125.798375
+       ],
+       [
+        "identifiers",
+        159.889958
+       ],
+       [
+        "custom",
+        206.402167
+       ],
+       [
+        "cc:read",
+        26.855166
+       ],
+       [
+        "cc:mytext",
+        18.372208
+       ],
+       [
+        "cc:mytags",
+        8.405249999999999
+       ],
+       [
+        "cc:mynames",
+        8.337375
+       ],
+       [
+        "cc:myint",
+        2.467667
+       ],
+       [
+        "cc:myfloat",
+        3.1672089999999997
+       ],
+       [
+        "cc:mydate",
+        3.379666
+       ],
+       [
+        "cc:myrating",
+        2.5982499999999997
+       ],
+       [
+        "cc:myenum",
+        12.997458
+       ],
+       [
+        "cc:myseries",
+        4.2671660000000005
+       ],
+       [
+        "cc:shelf",
+        11.920833
+       ],
+       [
+        "cc:source",
+        5.57475
+       ],
+       [
+        "cc:isbn13",
+        5.4799999999999995
+       ],
+       [
+        "cc:wordcount",
+        1.661875
+       ],
+       [
+        "cc:progress",
+        2.3606249999999998
+       ],
+       [
+        "cc:started",
+        1.8719999999999999
+       ],
+       [
+        "cc:genre",
+        4.51325
+       ],
+       [
+        "cc:lang2",
+        2.2680000000000002
+       ]
+      ],
+      "prefetch_ms": 88.16725,
+      "read_ms": 242.54983299999998,
+      "total_ms": 377.159583
+     },
+     "load_ms_in_process": 377.884,
+     "max_rss_mb": 191.171875,
+     "search": [
+      {
+       "hits": 93662,
+       "p50_ms": 4.441834,
+       "p95_ms": 5.0195,
+       "q": "s"
+      },
+      {
+       "hits": 33599,
+       "p50_ms": 1.9638749999999998,
+       "p95_ms": 1.966,
+       "q": "sh"
+      },
+      {
+       "hits": 12854,
+       "p50_ms": 1.388625,
+       "p95_ms": 1.401875,
+       "q": "she"
+      },
+      {
+       "hits": 2087,
+       "p50_ms": 0.916166,
+       "p95_ms": 0.919666,
+       "q": "sher"
+      },
+      {
+       "hits": 32,
+       "p50_ms": 0.512083,
+       "p95_ms": 0.512833,
+       "q": "sherl"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.40087500000000004,
+       "p95_ms": 0.40287500000000004,
+       "q": "sherlock"
+      },
+      {
+       "hits": 25573,
+       "p50_ms": 1.834584,
+       "p95_ms": 1.848666,
+       "q": "the"
+      },
+      {
+       "hits": 847,
+       "p50_ms": 0.442375,
+       "p95_ms": 0.4455,
+       "q": "love"
+      },
+      {
+       "hits": 1946,
+       "p50_ms": 0.808708,
+       "p95_ms": 0.814667,
+       "q": "history of"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.457,
+       "p95_ms": 0.459375,
+       "q": "war peace"
+      },
+      {
+       "hits": 61,
+       "p50_ms": 0.37720899999999996,
+       "p95_ms": 0.378042,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.338208,
+       "p95_ms": 0.342209,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 234,
+       "p50_ms": 0.369041,
+       "p95_ms": 0.373792,
+       "q": "红"
+      },
+      {
+       "hits": 232,
+       "p50_ms": 0.369625,
+       "p95_ms": 0.36975,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.356208,
+       "p95_ms": 0.357,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.384167,
+       "p95_ms": 0.418833,
+       "q": "西游"
+      },
+      {
+       "hits": 1,
+       "p50_ms": 0.354042,
+       "p95_ms": 0.35516600000000004,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 2000,
+       "p50_ms": 0.454958,
+       "p95_ms": 0.457417,
+       "q": "小说"
+      },
+      {
+       "hits": 45,
+       "p50_ms": 0.359417,
+       "p95_ms": 0.360625,
+       "q": "中国"
+      },
+      {
+       "hits": 157,
+       "p50_ms": 0.395417,
+       "p95_ms": 0.396959,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.44137499999999996,
+     "search_all_p95_ms": 1.966,
+     "sort_ms": {},
+     "tags": 32278,
+     "mode": "cold-dmg",
+     "run": 0,
+     "wall_incl_exec_ms": 470.4556465148926
+    },
+    {
+     "authors": 77478,
+     "bench": "calibre-load",
+     "books": 100000,
+     "collator_init_ms": 0.017249999999999998,
+     "custom_columns": 18,
+     "first_screen_ms": 400.246,
+     "first_titles": [
+      "Handbook of Bowen Family Systems Theory and Research Methods",
+      "The darknes of atheism dispelled by the light of nature",
+      "More memories, homecoming '71."
+     ],
+     "index_heap_mb": 95.10170936584473,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-100k/lib",
+     "load": {
+      "assemble_ms": 15.492041,
+      "haystack_ms": 28.06475,
+      "open_ms": 5.889667,
+      "per_query_ms": [
+       [
+        "books",
+        243.04975000000002
+       ],
+       [
+        "authors",
+        149.725625
+       ],
+       [
+        "tags",
+        112.48049999999999
+       ],
+       [
+        "series",
+        125.582
+       ],
+       [
+        "publishers",
+        129.797209
+       ],
+       [
+        "languages",
+        97.130042
+       ],
+       [
+        "l_authors",
+        134.269667
+       ],
+       [
+        "l_tags",
+        142.97704099999999
+       ],
+       [
+        "l_series",
+        108.347084
+       ],
+       [
+        "l_publishers",
+        125.641958
+       ],
+       [
+        "l_languages",
+        180.30308300000002
+       ],
+       [
+        "l_ratings",
+        144.372167
+       ],
+       [
+        "data",
+        140.998709
+       ],
+       [
+        "identifiers",
+        162.75441700000002
+       ],
+       [
+        "custom",
+        209.728917
+       ],
+       [
+        "cc:read",
+        25.488875
+       ],
+       [
+        "cc:mytext",
+        15.956624999999999
+       ],
+       [
+        "cc:mytags",
+        9.052249999999999
+       ],
+       [
+        "cc:mynames",
+        7.5362919999999995
+       ],
+       [
+        "cc:myint",
+        3.403
+       ],
+       [
+        "cc:myfloat",
+        3.533417
+       ],
+       [
+        "cc:mydate",
+        3.405166
+       ],
+       [
+        "cc:myrating",
+        2.923541
+       ],
+       [
+        "cc:myenum",
+        11.974250000000001
+       ],
+       [
+        "cc:myseries",
+        4.205416
+       ],
+       [
+        "cc:shelf",
+        11.503124999999999
+       ],
+       [
+        "cc:source",
+        5.649417000000001
+       ],
+       [
+        "cc:isbn13",
+        5.514749999999999
+       ],
+       [
+        "cc:wordcount",
+        1.5866660000000001
+       ],
+       [
+        "cc:progress",
+        2.4007910000000003
+       ],
+       [
+        "cc:started",
+        1.869
+       ],
+       [
+        "cc:genre",
+        4.489584
+       ],
+       [
+        "cc:lang2",
+        2.065792
+       ]
+      ],
+      "prefetch_ms": 104.872084,
+      "read_ms": 243.160167,
+      "total_ms": 397.483333
+     },
+     "load_ms_in_process": 398.480083,
+     "max_rss_mb": 192.359375,
+     "search": [
+      {
+       "hits": 93662,
+       "p50_ms": 4.4812080000000005,
+       "p95_ms": 5.670667,
+       "q": "s"
+      },
+      {
+       "hits": 33599,
+       "p50_ms": 1.975083,
+       "p95_ms": 2.021,
+       "q": "sh"
+      },
+      {
+       "hits": 12854,
+       "p50_ms": 1.390584,
+       "p95_ms": 1.4013339999999999,
+       "q": "she"
+      },
+      {
+       "hits": 2087,
+       "p50_ms": 0.9213749999999999,
+       "p95_ms": 0.940125,
+       "q": "sher"
+      },
+      {
+       "hits": 32,
+       "p50_ms": 0.511541,
+       "p95_ms": 0.521542,
+       "q": "sherl"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.40054100000000004,
+       "p95_ms": 0.400958,
+       "q": "sherlock"
+      },
+      {
+       "hits": 25573,
+       "p50_ms": 1.8355839999999999,
+       "p95_ms": 1.844542,
+       "q": "the"
+      },
+      {
+       "hits": 847,
+       "p50_ms": 0.44575000000000004,
+       "p95_ms": 0.447125,
+       "q": "love"
+      },
+      {
+       "hits": 1946,
+       "p50_ms": 0.8023750000000001,
+       "p95_ms": 0.806333,
+       "q": "history of"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.45795800000000003,
+       "p95_ms": 0.460333,
+       "q": "war peace"
+      },
+      {
+       "hits": 61,
+       "p50_ms": 0.383833,
+       "p95_ms": 0.383916,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.339542,
+       "p95_ms": 0.34008299999999997,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 234,
+       "p50_ms": 0.366041,
+       "p95_ms": 0.36675,
+       "q": "红"
+      },
+      {
+       "hits": 232,
+       "p50_ms": 0.36174999999999996,
+       "p95_ms": 0.3725,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.35325,
+       "p95_ms": 0.35354199999999997,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.357667,
+       "p95_ms": 0.35820799999999997,
+       "q": "西游"
+      },
+      {
+       "hits": 1,
+       "p50_ms": 0.3525,
+       "p95_ms": 0.360625,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 2000,
+       "p50_ms": 0.449792,
+       "p95_ms": 0.46099999999999997,
+       "q": "小说"
+      },
+      {
+       "hits": 45,
+       "p50_ms": 0.35,
+       "p95_ms": 0.352708,
+       "q": "中国"
+      },
+      {
+       "hits": 157,
+       "p50_ms": 0.392833,
+       "p95_ms": 0.393,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.44225,
+     "search_all_p95_ms": 2.021,
+     "sort_ms": {},
+     "tags": 32278,
+     "mode": "cold-dmg",
+     "run": 1,
+     "wall_incl_exec_ms": 494.779109954834
+    },
+    {
+     "authors": 77478,
+     "bench": "calibre-load",
+     "books": 100000,
+     "collator_init_ms": 0.0145,
+     "custom_columns": 18,
+     "first_screen_ms": 374.14479099999994,
+     "first_titles": [
+      "Handbook of Bowen Family Systems Theory and Research Methods",
+      "The darknes of atheism dispelled by the light of nature",
+      "More memories, homecoming '71."
+     ],
+     "index_heap_mb": 95.10170936584473,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-100k/lib",
+     "load": {
+      "assemble_ms": 14.774875,
+      "haystack_ms": 26.322875,
+      "open_ms": 5.410833,
+      "per_query_ms": [
+       [
+        "books",
+        237.194083
+       ],
+       [
+        "authors",
+        141.301083
+       ],
+       [
+        "tags",
+        100.52674999999999
+       ],
+       [
+        "series",
+        113.302083
+       ],
+       [
+        "publishers",
+        126.35458299999999
+       ],
+       [
+        "languages",
+        92.630292
+       ],
+       [
+        "l_authors",
+        118.56875
+       ],
+       [
+        "l_tags",
+        135.704417
+       ],
+       [
+        "l_series",
+        106.626
+       ],
+       [
+        "l_publishers",
+        129.25775000000002
+       ],
+       [
+        "l_languages",
+        175.08320799999998
+       ],
+       [
+        "l_ratings",
+        135.95820799999998
+       ],
+       [
+        "data",
+        130.57037499999998
+       ],
+       [
+        "identifiers",
+        159.979708
+       ],
+       [
+        "custom",
+        205.21920799999998
+       ],
+       [
+        "cc:read",
+        22.008583
+       ],
+       [
+        "cc:mytext",
+        19.413792
+       ],
+       [
+        "cc:mytags",
+        9.356417
+       ],
+       [
+        "cc:mynames",
+        8.979125
+       ],
+       [
+        "cc:myint",
+        2.508791
+       ],
+       [
+        "cc:myfloat",
+        3.384959
+       ],
+       [
+        "cc:mydate",
+        2.940833
+       ],
+       [
+        "cc:myrating",
+        2.919625
+       ],
+       [
+        "cc:myenum",
+        12.147458
+       ],
+       [
+        "cc:myseries",
+        3.683375
+       ],
+       [
+        "cc:shelf",
+        12.152417
+       ],
+       [
+        "cc:source",
+        5.9319999999999995
+       ],
+       [
+        "cc:isbn13",
+        5.715709
+       ],
+       [
+        "cc:wordcount",
+        1.597792
+       ],
+       [
+        "cc:progress",
+        2.3159579999999997
+       ],
+       [
+        "cc:started",
+        1.8627500000000001
+       ],
+       [
+        "cc:genre",
+        4.49375
+       ],
+       [
+        "cc:lang2",
+        2.0717079999999997
+       ]
+      ],
+      "prefetch_ms": 87.72666699999999,
+      "read_ms": 237.302708,
+      "total_ms": 371.545458
+     },
+     "load_ms_in_process": 372.37058299999995,
+     "max_rss_mb": 183.609375,
+     "search": [
+      {
+       "hits": 93662,
+       "p50_ms": 4.460834,
+       "p95_ms": 4.6205,
+       "q": "s"
+      },
+      {
+       "hits": 33599,
+       "p50_ms": 1.97,
+       "p95_ms": 1.976875,
+       "q": "sh"
+      },
+      {
+       "hits": 12854,
+       "p50_ms": 1.393,
+       "p95_ms": 1.408208,
+       "q": "she"
+      },
+      {
+       "hits": 2087,
+       "p50_ms": 0.922917,
+       "p95_ms": 0.931125,
+       "q": "sher"
+      },
+      {
+       "hits": 32,
+       "p50_ms": 0.514125,
+       "p95_ms": 0.514583,
+       "q": "sherl"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.400667,
+       "p95_ms": 0.402,
+       "q": "sherlock"
+      },
+      {
+       "hits": 25573,
+       "p50_ms": 1.837625,
+       "p95_ms": 1.850625,
+       "q": "the"
+      },
+      {
+       "hits": 847,
+       "p50_ms": 0.441625,
+       "p95_ms": 0.445042,
+       "q": "love"
+      },
+      {
+       "hits": 1946,
+       "p50_ms": 0.803125,
+       "p95_ms": 0.807792,
+       "q": "history of"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.458125,
+       "p95_ms": 0.45975,
+       "q": "war peace"
+      },
+      {
+       "hits": 61,
+       "p50_ms": 0.376583,
+       "p95_ms": 0.37929199999999996,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.34045800000000004,
+       "p95_ms": 0.346333,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 234,
+       "p50_ms": 0.369625,
+       "p95_ms": 0.372459,
+       "q": "红"
+      },
+      {
+       "hits": 232,
+       "p50_ms": 0.37024999999999997,
+       "p95_ms": 0.370292,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.35750000000000004,
+       "p95_ms": 0.358667,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.361583,
+       "p95_ms": 0.362125,
+       "q": "西游"
+      },
+      {
+       "hits": 1,
+       "p50_ms": 0.352292,
+       "p95_ms": 0.352792,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 2000,
+       "p50_ms": 0.45433300000000004,
+       "p95_ms": 0.455625,
+       "q": "小说"
+      },
+      {
+       "hits": 45,
+       "p50_ms": 0.35783400000000004,
+       "p95_ms": 0.36125,
+       "q": "中国"
+      },
+      {
+       "hits": 157,
+       "p50_ms": 0.39545800000000003,
+       "p95_ms": 0.404,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.44158400000000003,
+     "search_all_p95_ms": 1.976875,
+     "sort_ms": {},
+     "tags": 32278,
+     "mode": "cold-dmg",
+     "run": 2,
+     "wall_incl_exec_ms": 467.731237411499
+    },
+    {
+     "authors": 77478,
+     "bench": "calibre-load",
+     "books": 100000,
+     "collator_init_ms": 0.012917,
+     "custom_columns": 18,
+     "first_screen_ms": 380.750334,
+     "first_titles": [
+      "Handbook of Bowen Family Systems Theory and Research Methods",
+      "The darknes of atheism dispelled by the light of nature",
+      "More memories, homecoming '71."
+     ],
+     "index_heap_mb": 95.10170936584473,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-100k/lib",
+     "load": {
+      "assemble_ms": 15.295791,
+      "haystack_ms": 26.349041,
+      "open_ms": 7.2431659999999995,
+      "per_query_ms": [
+       [
+        "books",
+        235.007208
+       ],
+       [
+        "authors",
+        141.57945899999999
+       ],
+       [
+        "tags",
+        111.947042
+       ],
+       [
+        "series",
+        106.207458
+       ],
+       [
+        "publishers",
+        115.498292
+       ],
+       [
+        "languages",
+        91.562958
+       ],
+       [
+        "l_authors",
+        115.920042
+       ],
+       [
+        "l_tags",
+        121.141959
+       ],
+       [
+        "l_series",
+        97.59329199999999
+       ],
+       [
+        "l_publishers",
+        121.943333
+       ],
+       [
+        "l_languages",
+        172.336041
+       ],
+       [
+        "l_ratings",
+        133.34275000000002
+       ],
+       [
+        "data",
+        127.63416699999999
+       ],
+       [
+        "identifiers",
+        157.295958
+       ],
+       [
+        "custom",
+        204.54412499999998
+       ],
+       [
+        "cc:read",
+        26.096792
+       ],
+       [
+        "cc:mytext",
+        16.147125
+       ],
+       [
+        "cc:mytags",
+        8.974957999999999
+       ],
+       [
+        "cc:mynames",
+        6.6685
+       ],
+       [
+        "cc:myint",
+        2.46225
+       ],
+       [
+        "cc:myfloat",
+        3.4507499999999998
+       ],
+       [
+        "cc:mydate",
+        3.2720420000000003
+       ],
+       [
+        "cc:myrating",
+        2.397291
+       ],
+       [
+        "cc:myenum",
+        12.842084
+       ],
+       [
+        "cc:myseries",
+        4.2863750000000005
+       ],
+       [
+        "cc:shelf",
+        10.586875000000001
+       ],
+       [
+        "cc:source",
+        5.5567910000000005
+       ],
+       [
+        "cc:isbn13",
+        5.518167
+       ],
+       [
+        "cc:wordcount",
+        1.615583
+       ],
+       [
+        "cc:progress",
+        2.336167
+       ],
+       [
+        "cc:started",
+        1.897833
+       ],
+       [
+        "cc:genre",
+        4.568834
+       ],
+       [
+        "cc:lang2",
+        2.065084
+       ]
+      ],
+      "prefetch_ms": 94.19862499999999,
+      "read_ms": 235.10649999999998,
+      "total_ms": 378.198416
+     },
+     "load_ms_in_process": 379.124167,
+     "max_rss_mb": 183.765625,
+     "search": [
+      {
+       "hits": 93662,
+       "p50_ms": 4.516208,
+       "p95_ms": 4.672,
+       "q": "s"
+      },
+      {
+       "hits": 33599,
+       "p50_ms": 1.9745840000000001,
+       "p95_ms": 1.978667,
+       "q": "sh"
+      },
+      {
+       "hits": 12854,
+       "p50_ms": 1.388333,
+       "p95_ms": 1.414458,
+       "q": "she"
+      },
+      {
+       "hits": 2087,
+       "p50_ms": 0.918125,
+       "p95_ms": 0.920958,
+       "q": "sher"
+      },
+      {
+       "hits": 32,
+       "p50_ms": 0.514958,
+       "p95_ms": 0.5225409999999999,
+       "q": "sherl"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.40287500000000004,
+       "p95_ms": 0.403167,
+       "q": "sherlock"
+      },
+      {
+       "hits": 25573,
+       "p50_ms": 1.871708,
+       "p95_ms": 1.873833,
+       "q": "the"
+      },
+      {
+       "hits": 847,
+       "p50_ms": 0.448125,
+       "p95_ms": 0.450125,
+       "q": "love"
+      },
+      {
+       "hits": 1946,
+       "p50_ms": 0.8148749999999999,
+       "p95_ms": 0.820084,
+       "q": "history of"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.465208,
+       "p95_ms": 0.46791699999999997,
+       "q": "war peace"
+      },
+      {
+       "hits": 61,
+       "p50_ms": 0.377958,
+       "p95_ms": 0.384416,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.34883400000000003,
+       "p95_ms": 0.3495,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 234,
+       "p50_ms": 0.370958,
+       "p95_ms": 0.37270800000000004,
+       "q": "红"
+      },
+      {
+       "hits": 232,
+       "p50_ms": 0.37020899999999995,
+       "p95_ms": 0.379,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.35729099999999997,
+       "p95_ms": 0.36208300000000004,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.362459,
+       "p95_ms": 0.363292,
+       "q": "西游"
+      },
+      {
+       "hits": 1,
+       "p50_ms": 0.357458,
+       "p95_ms": 0.36583299999999996,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 2000,
+       "p50_ms": 0.459792,
+       "p95_ms": 0.466541,
+       "q": "小说"
+      },
+      {
+       "hits": 45,
+       "p50_ms": 0.36275,
+       "p95_ms": 0.36416600000000005,
+       "q": "中国"
+      },
+      {
+       "hits": 157,
+       "p50_ms": 0.397417,
+       "p95_ms": 0.400084,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.44291699999999995,
+     "search_all_p95_ms": 1.978667,
+     "sort_ms": {},
+     "tags": 32278,
+     "mode": "cold-dmg",
+     "run": 3,
+     "wall_incl_exec_ms": 474.30872917175293
+    },
+    {
+     "authors": 77478,
+     "bench": "calibre-load",
+     "books": 100000,
+     "collator_init_ms": 0.016042,
+     "custom_columns": 18,
+     "first_screen_ms": 386.781375,
+     "first_titles": [
+      "Handbook of Bowen Family Systems Theory and Research Methods",
+      "The darknes of atheism dispelled by the light of nature",
+      "More memories, homecoming '71."
+     ],
+     "index_heap_mb": 95.10170936584473,
+     "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/bench/tmp/mnt-lib-100k/lib",
+     "load": {
+      "assemble_ms": 16.01425,
+      "haystack_ms": 26.237959,
+      "open_ms": 8.521125,
+      "per_query_ms": [
+       [
+        "books",
+        237.852084
+       ],
+       [
+        "authors",
+        142.878417
+       ],
+       [
+        "tags",
+        119.653667
+       ],
+       [
+        "series",
+        103.736458
+       ],
+       [
+        "publishers",
+        129.66679200000002
+       ],
+       [
+        "languages",
+        91.996667
+       ],
+       [
+        "l_authors",
+        124.1995
+       ],
+       [
+        "l_tags",
+        137.458291
+       ],
+       [
+        "l_series",
+        99.071791
+       ],
+       [
+        "l_publishers",
+        115.896667
+       ],
+       [
+        "l_languages",
+        176.06829199999999
+       ],
+       [
+        "l_ratings",
+        137.714334
+       ],
+       [
+        "data",
+        133.53183299999998
+       ],
+       [
+        "identifiers",
+        158.131583
+       ],
+       [
+        "custom",
+        206.30779199999998
+       ],
+       [
+        "cc:read",
+        23.776208
+       ],
+       [
+        "cc:mytext",
+        13.599333999999999
+       ],
+       [
+        "cc:mytags",
+        11.274375
+       ],
+       [
+        "cc:mynames",
+        9.767709
+       ],
+       [
+        "cc:myint",
+        3.053917
+       ],
+       [
+        "cc:myfloat",
+        3.365375
+       ],
+       [
+        "cc:mydate",
+        2.96275
+       ],
+       [
+        "cc:myrating",
+        2.724875
+       ],
+       [
+        "cc:myenum",
+        12.572625
+       ],
+       [
+        "cc:myseries",
+        4.645417
+       ],
+       [
+        "cc:shelf",
+        11.297667
+       ],
+       [
+        "cc:source",
+        5.599959
+       ],
+       [
+        "cc:isbn13",
+        5.487541
+       ],
+       [
+        "cc:wordcount",
+        1.6160409999999998
+       ],
+       [
+        "cc:progress",
+        2.309541
+       ],
+       [
+        "cc:started",
+        1.898083
+       ],
+       [
+        "cc:genre",
+        4.509666
+       ],
+       [
+        "cc:lang2",
+        2.051625
+       ]
+      ],
+      "prefetch_ms": 95.581791,
+      "read_ms": 237.96166699999998,
+      "total_ms": 384.321417
+     },
+     "load_ms_in_process": 385.201791,
+     "max_rss_mb": 179.03125,
+     "search": [
+      {
+       "hits": 93662,
+       "p50_ms": 4.521208,
+       "p95_ms": 4.708375,
+       "q": "s"
+      },
+      {
+       "hits": 33599,
+       "p50_ms": 1.9932919999999998,
+       "p95_ms": 2.051416,
+       "q": "sh"
+      },
+      {
+       "hits": 12854,
+       "p50_ms": 1.389792,
+       "p95_ms": 1.402042,
+       "q": "she"
+      },
+      {
+       "hits": 2087,
+       "p50_ms": 0.925292,
+       "p95_ms": 0.925416,
+       "q": "sher"
+      },
+      {
+       "hits": 32,
+       "p50_ms": 0.518792,
+       "p95_ms": 0.523542,
+       "q": "sherl"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.401333,
+       "p95_ms": 0.40220799999999995,
+       "q": "sherlock"
+      },
+      {
+       "hits": 25573,
+       "p50_ms": 1.8478329999999998,
+       "p95_ms": 1.8628749999999998,
+       "q": "the"
+      },
+      {
+       "hits": 847,
+       "p50_ms": 0.456,
+       "p95_ms": 0.461792,
+       "q": "love"
+      },
+      {
+       "hits": 1946,
+       "p50_ms": 0.811125,
+       "p95_ms": 0.832542,
+       "q": "history of"
+      },
+      {
+       "hits": 31,
+       "p50_ms": 0.465791,
+       "p95_ms": 0.476167,
+       "q": "war peace"
+      },
+      {
+       "hits": 61,
+       "p50_ms": 0.3805,
+       "p95_ms": 0.39037499999999997,
+       "q": "dickens"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.35175,
+       "p95_ms": 0.351833,
+       "q": "zzzzqx"
+      },
+      {
+       "hits": 234,
+       "p50_ms": 0.372125,
+       "p95_ms": 0.37883300000000003,
+       "q": "红"
+      },
+      {
+       "hits": 232,
+       "p50_ms": 0.371625,
+       "p95_ms": 0.373458,
+       "q": "红楼"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.358875,
+       "p95_ms": 0.36362500000000003,
+       "q": "红楼梦"
+      },
+      {
+       "hits": 0,
+       "p50_ms": 0.362833,
+       "p95_ms": 0.362958,
+       "q": "西游"
+      },
+      {
+       "hits": 1,
+       "p50_ms": 0.35474999999999995,
+       "p95_ms": 0.354917,
+       "q": "鲁迅"
+      },
+      {
+       "hits": 2000,
+       "p50_ms": 0.456916,
+       "p95_ms": 0.458584,
+       "q": "小说"
+      },
+      {
+       "hits": 45,
+       "p50_ms": 0.360125,
+       "p95_ms": 0.361875,
+       "q": "中国"
+      },
+      {
+       "hits": 157,
+       "p50_ms": 0.395834,
+       "p95_ms": 0.39837500000000003,
+       "q": "张"
+      }
+     ],
+     "search_all_p50_ms": 0.446875,
+     "search_all_p95_ms": 2.051416,
+     "sort_ms": {},
+     "tags": 32278,
+     "mode": "cold-dmg",
+     "run": 4,
+     "wall_incl_exec_ms": 479.9032211303711
+    }
+   ]
+  },
+  "search": {
+   "bench": "search",
+   "body": {
+    "extract_ms": 62.227959,
+    "fts5_trigram": {
+     "books": 1000,
+     "build_ms": 12235.606042000001,
+     "chunks": 7787,
+     "index_mb": 379.4296875,
+     "text_mb": 118.88667869567871,
+     "worst_p95_ms": 112.215666
+    },
+    "pool_books": {
+     "en": 7,
+     "zh": 4
+    },
+    "queries": [
+     {
+      "fts5_trigram": {
+       "first_ms": 18.807416,
+       "hits": 2105,
+       "path": "match",
+       "sample": "…THE FOLIO [WHALE]; I…",
+       "stats": {
+        "max_ms": 17.644208000000003,
+        "p50_ms": 17.494833,
+        "p95_ms": 17.644208000000003
+       }
+      },
+      "q": "whale",
+      "tantivy": {
+       "books_in_top50": 50,
+       "first_ms": 42.703875000000004,
+       "hits": 10087,
+       "sample": "include the following chapters:—I. The Sperm <b>Whale</b>; II. the Right <b>Whale</b>; III. the Fin-Back <b>Whale</b>; I",
+       "stats": {
+        "max_ms": 31.97675,
+        "p50_ms": 27.102959,
+        "p95_ms": 31.97675
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.220917,
+        "p50_ms": 0.200167,
+        "p95_ms": 0.220917
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 21.502416999999998,
+       "hits": 1494,
+       "path": "match",
+       "sample": "…The [White] [Whale] sw…",
+       "stats": {
+        "max_ms": 20.549166,
+        "p50_ms": 20.532834,
+        "p95_ms": 20.549166
+       }
+      },
+      "q": "white whale",
+      "tantivy": {
+       "books_in_top50": 48,
+       "first_ms": 46.200958,
+       "hits": 7064,
+       "sample": "yet—they are your <b>white</b> squalls, they. <b>White</b> squalls? <b>white</b> <b>whale</b>, shirr! shirr! Here have I",
+       "stats": {
+        "max_ms": 37.96145799999999,
+        "p50_ms": 29.915209,
+        "p95_ms": 37.96145799999999
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.352541,
+        "p50_ms": 0.338333,
+        "p95_ms": 0.352541
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 19.636083,
+       "hits": 3679,
+       "path": "match",
+       "sample": "…By [Elizabeth]’s ins…",
+       "stats": {
+        "max_ms": 19.27825,
+        "p50_ms": 19.252541,
+        "p95_ms": 19.27825
+       }
+      },
+      "q": "elizabeth",
+      "tantivy": {
+       "books_in_top50": 49,
+       "first_ms": 43.739374999999995,
+       "hits": 18325,
+       "sample": "perfectly unknown to them, even inferior to what <b>Elizabeth</b> felt.\nShe entered the room with an air more than usual",
+       "stats": {
+        "max_ms": 36.85875,
+        "p50_ms": 28.111791,
+        "p95_ms": 36.85875
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.292375,
+        "p50_ms": 0.281375,
+        "p95_ms": 0.292375
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 16.839834,
+       "hits": 517,
+       "path": "match",
+       "sample": "…Family [pride], and …",
+       "stats": {
+        "max_ms": 14.144041,
+        "p50_ms": 14.050333,
+        "p95_ms": 14.144041
+       }
+      },
+      "q": "darcy pride",
+      "tantivy": {
+       "books_in_top50": 50,
+       "first_ms": 43.3615,
+       "hits": 2551,
+       "sample": "replied Wickham; “for almost all his actions may be traced to <b>pride</b>; and <b>pride</b> has often been his best fri",
+       "stats": {
+        "max_ms": 36.984167,
+        "p50_ms": 27.797375,
+        "p95_ms": 36.984167
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.32275000000000004,
+        "p50_ms": 0.30079100000000003,
+        "p95_ms": 0.32275000000000004
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 19.740917,
+       "hits": 2617,
+       "path": "match",
+       "sample": "…s of [monster]s now …",
+       "stats": {
+        "max_ms": 19.166791999999997,
+        "p50_ms": 19.089917,
+        "p95_ms": 19.166791999999997
+       }
+      },
+      "q": "monster",
+      "tantivy": {
+       "books_in_top50": 49,
+       "first_ms": 35.267167,
+       "hits": 12513,
+       "sample": "me shiver, that the creature whom I had left in my apartment might still be there, alive, and walking about. I dreaded t",
+       "stats": {
+        "max_ms": 23.296042,
+        "p50_ms": 23.188541999999998,
+        "p95_ms": 23.296042
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.194959,
+        "p50_ms": 0.183667,
+        "p95_ms": 0.194959
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 19.717125,
+       "hits": 863,
+       "path": "match",
+       "sample": "…[Sherlock] [Holmes] st…",
+       "stats": {
+        "max_ms": 16.329292,
+        "p50_ms": 16.29675,
+        "p95_ms": 16.329292
+       }
+      },
+      "q": "sherlock holmes",
+      "tantivy": {
+       "books_in_top50": 50,
+       "first_ms": 42.000583,
+       "hits": 4580,
+       "sample": "watched us with a sardonic eye as we stepped from the brougham.\n“Mr. <b>Sherlock</b> <b>Holmes</b>, I believe?” said she",
+       "stats": {
+        "max_ms": 36.534209,
+        "p50_ms": 35.811833,
+        "p95_ms": 36.534209
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.329042,
+        "p50_ms": 0.319875,
+        "p95_ms": 0.329042
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 59.679458999999994,
+       "hits": 6941,
+       "path": "match",
+       "sample": "…[The]re [the]y lay in …",
+       "stats": {
+        "max_ms": 53.789792000000006,
+        "p50_ms": 53.336833999999996,
+        "p95_ms": 53.789792000000006
+       }
+      },
+      "q": "the",
+      "tantivy": {
+       "books_in_top50": 50,
+       "first_ms": 45.178792,
+       "hits": 34738,
+       "sample": "precisely <b>the</b> same time.\nRemoving <b>the</b> fire-board from <b>the</b> front of <b>the</b> try-works, <b>the</b>",
+       "stats": {
+        "max_ms": 30.648000000000003,
+        "p50_ms": 30.10925,
+        "p95_ms": 30.648000000000003
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.3325,
+        "p50_ms": 0.321416,
+        "p95_ms": 0.3325
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 2.691125,
+       "hits": 1,
+       "path": "match",
+       "sample": "…The [luminous] [carto]…",
+       "stats": {
+        "max_ms": 2.29225,
+        "p50_ms": 2.274042,
+        "p95_ms": 2.29225
+       }
+      },
+      "q": "luminous cartography",
+      "tantivy": {
+       "books_in_top50": 2,
+       "first_ms": 2.485417,
+       "hits": 2,
+       "sample": "reserved to discover so astonishing a secret.\nThe <b>luminous</b> <b>cartography</b> of forgotten libraries was folded i",
+       "stats": {
+        "max_ms": 1.184667,
+        "p50_ms": 1.1775,
+        "p95_ms": 1.184667
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.011375,
+        "p50_ms": 0.01025,
+        "p95_ms": 0.011375
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 8.510083,
+       "hits": 19,
+       "path": "match",
+       "sample": "…of [quicksilver], or…",
+       "stats": {
+        "max_ms": 5.292083000000001,
+        "p50_ms": 5.2655,
+        "p95_ms": 5.292083000000001
+       }
+      },
+      "q": "quicksilver",
+      "tantivy": {
+       "books_in_top50": 49,
+       "first_ms": 46.900917,
+       "hits": 82,
+       "sample": "common soul in him, he had a subtle something that somehow anomalously did its duty. What that was, whether essence of <",
+       "stats": {
+        "max_ms": 36.262833,
+        "p50_ms": 36.163042,
+        "p95_ms": 36.262833
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.17754199999999998,
+        "p50_ms": 0.166708,
+        "p95_ms": 0.17754199999999998
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 107.423542,
+       "hits": 50,
+       "path": "like-scan",
+       "sample": "第三一回 豬八戒義激猴王 孫行者智降妖怪\n義結孔懷，法歸本性。金順木馴成正果，心猿木母合丹元。共登極樂世界，同來 不二法門。經乃修行之總徑，佛配自己之元神。兄和",
+       "stats": {
+        "max_ms": 23.585292,
+        "p50_ms": 22.108708,
+        "p95_ms": 23.585292
+       }
+      },
+      "q": "悟空",
+      "tantivy": {
+       "books_in_top50": 36,
+       "first_ms": 49.912375000000004,
+       "hits": 965,
+       "sample": "正當『悟』字。與你起個法名叫做 『孫<b>悟空</b>』，好麼？」猴王笑道：「好！好！好！自今就叫做孫<b>悟空</b>也。」正是： 鴻",
+       "stats": {
+        "max_ms": 38.812166000000005,
+        "p50_ms": 36.210874999999994,
+        "p95_ms": 38.812166000000005
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.734208,
+        "p50_ms": 0.721333,
+        "p95_ms": 0.734208
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 14.723833,
+       "hits": 108,
+       "path": "match",
+       "sample": "…遍。老君道：「[孫悟空]還去誘他出來，我…",
+       "stats": {
+        "max_ms": 10.407541,
+        "p50_ms": 10.406666999999999,
+        "p95_ms": 10.407541
+       }
+      },
+      "q": "孫悟空",
+      "tantivy": {
+       "books_in_top50": 44,
+       "first_ms": 44.626542,
+       "hits": 566,
+       "sample": "好！自今就叫做<b>孫</b><b>悟空</b>也。」正是： 鴻濛初闢原無姓，打破頑空須<b>悟空</b>。 畢竟不知向後修些甚麼道果，且聽下回分解",
+       "stats": {
+        "max_ms": 62.608,
+        "p50_ms": 34.758834,
+        "p95_ms": 62.608
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.7707080000000001,
+        "p50_ms": 0.758375,
+        "p95_ms": 0.7707080000000001
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 0.030167,
+       "hits": 0,
+       "path": "match",
+       "sample": null,
+       "stats": {
+        "max_ms": 0.024542,
+        "p50_ms": 0.023167,
+        "p95_ms": 0.024542
+       }
+      },
+      "q": "孙悟空",
+      "tantivy": {
+       "books_in_top50": 0,
+       "first_ms": 0.010583,
+       "hits": 0,
+       "sample": null,
+       "stats": {
+        "max_ms": 0.003791,
+        "p50_ms": 0.003166,
+        "p95_ms": 0.003791
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.003208,
+        "p50_ms": 0.0027080000000000003,
+        "p95_ms": 0.003208
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 7.821708,
+       "hits": 50,
+       "path": "like-scan",
+       "sample": "眼見已是兩個月光景． 這日賈珍在鐵檻寺作完佛事，晚間回家時，因与他 姨妹久別， 竟要去探望探望．先命小廝去打听賈璉在与不在，小廝回來說不在． 賈珍歡喜，將左右一",
+       "stats": {
+        "max_ms": 7.125625,
+        "p50_ms": 6.885583,
+        "p95_ms": 7.125625
+       }
+      },
+      "q": "寶玉",
+      "tantivy": {
+       "books_in_top50": 45,
+       "first_ms": 48.19,
+       "hits": 3136,
+       "sample": "至此，不肯多言．獨有薛姨媽看見<b>寶玉</b>這般光景，心里懊悔，只得 草草完事． 到家， <b>寶玉</b>越加沉重，次日連起坐都不能",
+       "stats": {
+        "max_ms": 44.599542,
+        "p50_ms": 36.720458,
+        "p95_ms": 44.599542
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.9172089999999999,
+        "p50_ms": 0.90525,
+        "p95_ms": 0.9172089999999999
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 338.605917,
+       "hits": 0,
+       "path": "like-scan",
+       "sample": null,
+       "stats": {
+        "max_ms": 112.215666,
+        "p50_ms": 111.123542,
+        "p95_ms": 112.215666
+       }
+      },
+      "q": "宝玉",
+      "tantivy": {
+       "books_in_top50": 0,
+       "first_ms": 0.006583,
+       "hits": 0,
+       "sample": null,
+       "stats": {
+        "max_ms": 0.002208,
+        "p50_ms": 0.001667,
+        "p95_ms": 0.002208
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.001625,
+        "p50_ms": 0.0014169999999999999,
+        "p95_ms": 0.001625
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 105.85066599999999,
+       "hits": 7,
+       "path": "like-scan",
+       "sample": "且不說八戒打諢亂纏。卻表行者縱祥雲離了蓬萊，又早到方丈仙山，這山真好去\n處。有詩為證。詩曰：\n方丈巍峨別是天，太元宮府會神仙。\n紫臺光照三清路，花木香浮五色煙。",
+       "stats": {
+        "max_ms": 107.934542,
+        "p50_ms": 106.178209,
+        "p95_ms": 107.934542
+       }
+      },
+      "q": "狂人",
+      "tantivy": {
+       "books_in_top50": 31,
+       "first_ms": 31.205375,
+       "hits": 31,
+       "sample": "藏器《本草拾遺》中以人肉醫治癆的記\n載，並表示了異議。這里說李時珍的書“明明寫著人肉可以煎吃”，當是“<b>狂人</b>",
+       "stats": {
+        "max_ms": 22.970625000000002,
+        "p50_ms": 22.838125,
+        "p95_ms": 22.970625000000002
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.557917,
+        "p50_ms": 0.546625,
+        "p95_ms": 0.557917
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 5.610042,
+       "hits": 50,
+       "path": "like-scan",
+       "sample": "眼見已是兩個月光景． 這日賈珍在鐵檻寺作完佛事，晚間回家時，因与他 姨妹久別， 竟要去探望探望．先命小廝去打听賈璉在与不在，小廝回來說不在． 賈珍歡喜，將左右一",
+       "stats": {
+        "max_ms": 5.012416,
+        "p50_ms": 5.003541,
+        "p95_ms": 5.012416
+       }
+      },
+      "q": "道",
+      "tantivy": {
+       "books_in_top50": 50,
+       "first_ms": 56.921791,
+       "hits": 4842,
+       "sample": "我學些甚麼<b>道</b>？」悟空<b>道</b>：「但憑尊師教誨，只是有些道氣 兒，弟子便就學了。」\n祖師<b>道</b>：「『<b>道</b>』字門中有三百六十",
+       "stats": {
+        "max_ms": 39.417834,
+        "p50_ms": 36.041,
+        "p95_ms": 39.417834
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.875792,
+        "p50_ms": 0.869291,
+        "p95_ms": 0.875792
+       }
+      }
+     },
+     {
+      "fts5_trigram": {
+       "first_ms": 0.083875,
+       "hits": 0,
+       "path": "match",
+       "sample": null,
+       "stats": {
+        "max_ms": 0.030459,
+        "p50_ms": 0.025084,
+        "p95_ms": 0.030459
+       }
+      },
+      "q": "发光的地图",
+      "tantivy": {
+       "books_in_top50": 1,
+       "first_ms": 2.1337499999999996,
+       "hits": 1,
+       "sample": "<b>发光</b><b>的</b><b>地图</b>。\n外面小螺和香菱，芳官，蕊官，藕官，□官等四五個人，都滿園中頑了一回， 大家采了些花草來兜著",
+       "stats": {
+        "max_ms": 0.5940420000000001,
+        "p50_ms": 0.543042,
+        "p95_ms": 0.5940420000000001
+       },
+       "stats_no_snippet": {
+        "max_ms": 0.018040999999999998,
+        "p50_ms": 0.0165,
+        "p95_ms": 0.018040999999999998
+       }
+      }
+     }
+    ],
+    "sources": [
+     {
+      "chars": 914670,
+      "file": "pg24264-images-3.epub",
+      "zh": true
+     },
+     {
+      "chars": 438232,
+      "file": "pg84-images-3.epub",
+      "zh": false
+     },
+     {
+      "chars": 563036,
+      "file": "se-sherlock-holmes.epub",
+      "zh": false
+     },
+     {
+      "chars": 440152,
+      "file": "se-frankenstein.epub",
+      "zh": false
+     },
+     {
+      "chars": 101649,
+      "file": "pg27166-images.epub",
+      "zh": true
+     },
+     {
+      "chars": 1236195,
+      "file": "pg2701-images.epub",
+      "zh": false
+     },
+     {
+      "chars": 759080,
+      "file": "pg23962-images-3.epub",
+      "zh": true
+     },
+     {
+      "chars": 732960,
+      "file": "pg1342-images-3.epub",
+      "zh": false
+     },
+     {
+      "chars": 151592,
+      "file": "se-alice-tenniel.epub",
+      "zh": false
+     },
+     {
+      "chars": 26214,
+      "file": "pg7337-images-3.epub",
+      "zh": true
+     },
+     {
+      "chars": 162527,
+      "file": "pg11-images-3.epub",
+      "zh": false
+     }
+    ],
+    "tantivy": {
+     "add_ms": 3112.943666,
+     "books": 5000,
+     "build_ms": 8647.027541,
+     "chunks": 38837,
+     "index_mb": 639.6167516708374,
+     "segments": 1,
+     "text_mb": 594.4892148971558,
+     "worst_p95_ms": 62.608
+    }
+   },
+   "meta": {
+    "books": 50000,
+    "engines": {
+     "fts5-trigram": {
+      "build_ms": 823.373333,
+      "bytes": 28401664
+     },
+     "fts5-unicode61": {
+      "build_ms": 240.259917,
+      "bytes": 14553088
+     },
+     "tantivy-jieba": {
+      "build_ms": 652.493375,
+      "bytes": 4749465
+     }
+    },
+    "queries": [
+     {
+      "fts5-trigram": {
+       "first_ms": 7.486375,
+       "hits": 46766,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 7.527334,
+        "p50_ms": 7.402917,
+        "p95_ms": 7.522125
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 7.8822920000000005,
+       "hits": 32836,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 7.791125,
+        "p50_ms": 7.718,
+        "p95_ms": 7.77325
+       }
+      },
+      "memory": {
+       "first_ms": 2.501417,
+       "hits": 46766,
+       "stats": {
+        "max_ms": 2.4228330000000002,
+        "p50_ms": 2.2727910000000002,
+        "p95_ms": 2.394625
+       }
+      },
+      "q": "s",
+      "tantivy-jieba": {
+       "first_ms": 5.872083,
+       "hits": 33198,
+       "stats": {
+        "max_ms": 5.089791,
+        "p50_ms": 4.298459,
+        "p95_ms": 4.446875
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 11.652375,
+       "hits": 16706,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 11.962584,
+        "p50_ms": 11.540792,
+        "p95_ms": 11.677792
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 1.009125,
+       "hits": 5695,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.9404170000000001,
+        "p50_ms": 0.9169999999999999,
+        "p95_ms": 0.9342079999999999
+       }
+      },
+      "memory": {
+       "first_ms": 1.257333,
+       "hits": 16706,
+       "stats": {
+        "max_ms": 0.983667,
+        "p50_ms": 0.942041,
+        "p95_ms": 0.966125
+       }
+      },
+      "q": "sh",
+      "tantivy-jieba": {
+       "first_ms": 1.820542,
+       "hits": 5834,
+       "stats": {
+        "max_ms": 1.071208,
+        "p50_ms": 1.009917,
+        "p95_ms": 1.0395
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.29854200000000003,
+       "hits": 6403,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.261667,
+        "p50_ms": 0.245334,
+        "p95_ms": 0.250083
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.22145800000000002,
+       "hits": 2054,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.203625,
+        "p50_ms": 0.19229100000000002,
+        "p95_ms": 0.199167
+       }
+      },
+      "memory": {
+       "first_ms": 0.713125,
+       "hits": 6403,
+       "stats": {
+        "max_ms": 0.7010000000000001,
+        "p50_ms": 0.673083,
+        "p95_ms": 0.699958
+       }
+      },
+      "q": "she",
+      "tantivy-jieba": {
+       "first_ms": 0.443125,
+       "hits": 2057,
+       "stats": {
+        "max_ms": 0.722708,
+        "p50_ms": 0.6615,
+        "p95_ms": 0.6816669999999999
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.27383399999999997,
+       "hits": 1074,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.263625,
+        "p50_ms": 0.247208,
+        "p95_ms": 0.251042
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.039167,
+       "hits": 111,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.040375,
+        "p50_ms": 0.0295,
+        "p95_ms": 0.032916999999999995
+       }
+      },
+      "memory": {
+       "first_ms": 0.472417,
+       "hits": 1074,
+       "stats": {
+        "max_ms": 0.517541,
+        "p50_ms": 0.448708,
+        "p95_ms": 0.492667
+       }
+      },
+      "q": "sher",
+      "tantivy-jieba": {
+       "first_ms": 0.3135,
+       "hits": 111,
+       "stats": {
+        "max_ms": 0.308709,
+        "p50_ms": 0.293333,
+        "p95_ms": 0.3025
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.15920800000000002,
+       "hits": 13,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.16699999999999998,
+        "p50_ms": 0.144958,
+        "p95_ms": 0.15325000000000003
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.022875,
+       "hits": 13,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.02075,
+        "p50_ms": 0.019834,
+        "p95_ms": 0.02025
+       }
+      },
+      "memory": {
+       "first_ms": 0.251958,
+       "hits": 13,
+       "stats": {
+        "max_ms": 0.25220899999999996,
+        "p50_ms": 0.2455,
+        "p95_ms": 0.251291
+       }
+      },
+      "q": "sherl",
+      "tantivy-jieba": {
+       "first_ms": 0.297875,
+       "hits": 13,
+       "stats": {
+        "max_ms": 0.30816699999999997,
+        "p50_ms": 0.282959,
+        "p95_ms": 0.30650000000000005
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.158375,
+       "hits": 13,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.146375,
+        "p50_ms": 0.137584,
+        "p95_ms": 0.143959
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.022042,
+       "hits": 13,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.020707999999999997,
+        "p50_ms": 0.020083,
+        "p95_ms": 0.020375
+       }
+      },
+      "memory": {
+       "first_ms": 0.190833,
+       "hits": 13,
+       "stats": {
+        "max_ms": 0.19370800000000002,
+        "p50_ms": 0.185958,
+        "p95_ms": 0.1895
+       }
+      },
+      "q": "sherlock",
+      "tantivy-jieba": {
+       "first_ms": 0.291708,
+       "hits": 13,
+       "stats": {
+        "max_ms": 0.294,
+        "p50_ms": 0.286375,
+        "p95_ms": 0.29300000000000004
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.48604200000000003,
+       "hits": 12798,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.4975,
+        "p50_ms": 0.48604200000000003,
+        "p95_ms": 0.491167
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.863625,
+       "hits": 10797,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.865875,
+        "p50_ms": 0.8350000000000001,
+        "p95_ms": 0.8499580000000001
+       }
+      },
+      "memory": {
+       "first_ms": 0.92475,
+       "hits": 12798,
+       "stats": {
+        "max_ms": 0.926083,
+        "p50_ms": 0.8941669999999999,
+        "p95_ms": 0.920041
+       }
+      },
+      "q": "the",
+      "tantivy-jieba": {
+       "first_ms": 0.838125,
+       "hits": 10725,
+       "stats": {
+        "max_ms": 0.871791,
+        "p50_ms": 0.800542,
+        "p95_ms": 0.85975
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.085459,
+       "hits": 416,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.072417,
+        "p50_ms": 0.07025,
+        "p95_ms": 0.07133300000000001
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.056499999999999995,
+       "hits": 354,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.055791999999999994,
+        "p50_ms": 0.044625,
+        "p95_ms": 0.047208
+       }
+      },
+      "memory": {
+       "first_ms": 0.216667,
+       "hits": 416,
+       "stats": {
+        "max_ms": 0.223667,
+        "p50_ms": 0.20654199999999998,
+        "p95_ms": 0.21000000000000002
+       }
+      },
+      "q": "love",
+      "tantivy-jieba": {
+       "first_ms": 0.315208,
+       "hits": 354,
+       "stats": {
+        "max_ms": 0.301917,
+        "p50_ms": 0.298375,
+        "p95_ms": 0.30124999999999996
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 3.3516660000000003,
+       "hits": 1005,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 2.9147079999999996,
+        "p50_ms": 2.821166,
+        "p95_ms": 2.848625
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.732375,
+       "hits": 957,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.720958,
+        "p50_ms": 0.6970000000000001,
+        "p95_ms": 0.7104159999999999
+       }
+      },
+      "memory": {
+       "first_ms": 0.396833,
+       "hits": 1005,
+       "stats": {
+        "max_ms": 0.395,
+        "p50_ms": 0.386416,
+        "p95_ms": 0.394792
+       }
+      },
+      "q": "history of",
+      "tantivy-jieba": {
+       "first_ms": 0.440333,
+       "hits": 955,
+       "stats": {
+        "max_ms": 0.407833,
+        "p50_ms": 0.39649999999999996,
+        "p95_ms": 0.404
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.101583,
+       "hits": 16,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.087667,
+        "p50_ms": 0.08383299999999999,
+        "p95_ms": 0.08600000000000001
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.108875,
+       "hits": 12,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.101917,
+        "p50_ms": 0.08562499999999999,
+        "p95_ms": 0.09691699999999999
+       }
+      },
+      "memory": {
+       "first_ms": 0.232375,
+       "hits": 16,
+       "stats": {
+        "max_ms": 0.2215,
+        "p50_ms": 0.215125,
+        "p95_ms": 0.218125
+       }
+      },
+      "q": "war peace",
+      "tantivy-jieba": {
+       "first_ms": 0.30975,
+       "hits": 10,
+       "stats": {
+        "max_ms": 0.309375,
+        "p50_ms": 0.286916,
+        "p95_ms": 0.291291
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.110458,
+       "hits": 29,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.102084,
+        "p50_ms": 0.094167,
+        "p95_ms": 0.098542
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.027083000000000003,
+       "hits": 29,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.02275,
+        "p50_ms": 0.021375,
+        "p95_ms": 0.022041
+       }
+      },
+      "memory": {
+       "first_ms": 0.18437499999999998,
+       "hits": 29,
+       "stats": {
+        "max_ms": 0.178083,
+        "p50_ms": 0.176792,
+        "p95_ms": 0.177791
+       }
+      },
+      "q": "dickens",
+      "tantivy-jieba": {
+       "first_ms": 0.30312500000000003,
+       "hits": 29,
+       "stats": {
+        "max_ms": 0.293708,
+        "p50_ms": 0.289125,
+        "p95_ms": 0.29145899999999997
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.012333,
+       "hits": 0,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.008708,
+        "p50_ms": 0.00775,
+        "p95_ms": 0.008167
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.020916,
+       "hits": 0,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.019458,
+        "p50_ms": 0.018709,
+        "p95_ms": 0.019084
+       }
+      },
+      "memory": {
+       "first_ms": 0.159833,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.17425000000000002,
+        "p50_ms": 0.158541,
+        "p95_ms": 0.168125
+       }
+      },
+      "q": "zzzzqx",
+      "tantivy-jieba": {
+       "first_ms": 0.293416,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.287708,
+        "p50_ms": 0.287,
+        "p95_ms": 0.287625
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 9.467208,
+       "hits": 104,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 9.430958,
+        "p50_ms": 9.181583,
+        "p95_ms": 9.399583
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.052333000000000005,
+       "hits": 104,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.031708,
+        "p50_ms": 0.027958,
+        "p95_ms": 0.029875000000000002
+       }
+      },
+      "memory": {
+       "first_ms": 0.192209,
+       "hits": 104,
+       "stats": {
+        "max_ms": 0.183959,
+        "p50_ms": 0.183166,
+        "p95_ms": 0.183833
+       }
+      },
+      "q": "红",
+      "tantivy-jieba": {
+       "first_ms": 0.31604099999999996,
+       "hits": 104,
+       "stats": {
+        "max_ms": 0.291625,
+        "p50_ms": 0.28925,
+        "p95_ms": 0.291375
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 9.383916000000001,
+       "hits": 103,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 9.389,
+        "p50_ms": 9.150042000000001,
+        "p95_ms": 9.199
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.041582999999999995,
+       "hits": 103,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.031167,
+        "p50_ms": 0.028125,
+        "p95_ms": 0.029875000000000002
+       }
+      },
+      "memory": {
+       "first_ms": 0.189708,
+       "hits": 103,
+       "stats": {
+        "max_ms": 0.17075,
+        "p50_ms": 0.16799999999999998,
+        "p95_ms": 0.169667
+       }
+      },
+      "q": "红楼",
+      "tantivy-jieba": {
+       "first_ms": 0.29145899999999997,
+       "hits": 103,
+       "stats": {
+        "max_ms": 0.315,
+        "p50_ms": 0.28212499999999996,
+        "p95_ms": 0.312875
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 0.039292,
+       "hits": 0,
+       "path": "match",
+       "stats": {
+        "max_ms": 0.01,
+        "p50_ms": 0.006292,
+        "p95_ms": 0.009959
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.026209,
+       "hits": 0,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.022667000000000003,
+        "p50_ms": 0.0185,
+        "p95_ms": 0.0195
+       }
+      },
+      "memory": {
+       "first_ms": 0.16816699999999998,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.178125,
+        "p50_ms": 0.159417,
+        "p95_ms": 0.1665
+       }
+      },
+      "q": "红楼梦",
+      "tantivy-jieba": {
+       "first_ms": 0.305417,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.289875,
+        "p50_ms": 0.281583,
+        "p95_ms": 0.288792
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 9.233709,
+       "hits": 0,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 10.317375,
+        "p50_ms": 9.155333,
+        "p95_ms": 9.737625
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.05450000000000001,
+       "hits": 0,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.026458,
+        "p50_ms": 0.019792,
+        "p95_ms": 0.022208000000000002
+       }
+      },
+      "memory": {
+       "first_ms": 0.162209,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.169834,
+        "p50_ms": 0.16075,
+        "p95_ms": 0.169583
+       }
+      },
+      "q": "西游",
+      "tantivy-jieba": {
+       "first_ms": 0.332,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.304792,
+        "p50_ms": 0.287042,
+        "p95_ms": 0.300375
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 10.029708,
+       "hits": 0,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 10.118208,
+        "p50_ms": 9.227416,
+        "p95_ms": 10.046875
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.0405,
+       "hits": 0,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.021124999999999998,
+        "p50_ms": 0.018458,
+        "p95_ms": 0.019584
+       }
+      },
+      "memory": {
+       "first_ms": 0.19991599999999998,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.216833,
+        "p50_ms": 0.169833,
+        "p95_ms": 0.190292
+       }
+      },
+      "q": "鲁迅",
+      "tantivy-jieba": {
+       "first_ms": 0.318666,
+       "hits": 0,
+       "stats": {
+        "max_ms": 0.344042,
+        "p50_ms": 0.27570900000000004,
+        "p95_ms": 0.339
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 9.526916,
+       "hits": 967,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 10.06325,
+        "p50_ms": 9.213334,
+        "p95_ms": 9.764791
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.10258300000000001,
+       "hits": 967,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.07133300000000001,
+        "p50_ms": 0.067583,
+        "p95_ms": 0.06899999999999999
+       }
+      },
+      "memory": {
+       "first_ms": 0.22791599999999998,
+       "hits": 967,
+       "stats": {
+        "max_ms": 0.224375,
+        "p50_ms": 0.208042,
+        "p95_ms": 0.218167
+       }
+      },
+      "q": "小说",
+      "tantivy-jieba": {
+       "first_ms": 0.388834,
+       "hits": 967,
+       "stats": {
+        "max_ms": 0.35308300000000004,
+        "p50_ms": 0.33349999999999996,
+        "p95_ms": 0.349667
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 9.34225,
+       "hits": 23,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 9.264542,
+        "p50_ms": 9.174625,
+        "p95_ms": 9.235375000000001
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.039208,
+       "hits": 14,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.023708,
+        "p50_ms": 0.020667,
+        "p95_ms": 0.022125
+       }
+      },
+      "memory": {
+       "first_ms": 0.188042,
+       "hits": 23,
+       "stats": {
+        "max_ms": 0.166083,
+        "p50_ms": 0.16470800000000002,
+        "p95_ms": 0.165792
+       }
+      },
+      "q": "中国",
+      "tantivy-jieba": {
+       "first_ms": 0.314833,
+       "hits": 23,
+       "stats": {
+        "max_ms": 0.295209,
+        "p50_ms": 0.282667,
+        "p95_ms": 0.288041
+       }
+      }
+     },
+     {
+      "fts5-trigram": {
+       "first_ms": 9.400583000000001,
+       "hits": 88,
+       "path": "like-scan",
+       "stats": {
+        "max_ms": 9.333792,
+        "p50_ms": 9.138874999999999,
+        "p95_ms": 9.319749999999999
+       }
+      },
+      "fts5-unicode61": {
+       "first_ms": 0.049375,
+       "hits": 88,
+       "path": "prefix",
+       "stats": {
+        "max_ms": 0.03125,
+        "p50_ms": 0.027041000000000003,
+        "p95_ms": 0.029249999999999998
+       }
+      },
+      "memory": {
+       "first_ms": 0.21520799999999998,
+       "hits": 88,
+       "stats": {
+        "max_ms": 0.212834,
+        "p50_ms": 0.196625,
+        "p95_ms": 0.200292
+       }
+      },
+      "q": "张",
+      "tantivy-jieba": {
+       "first_ms": 0.312125,
+       "hits": 88,
+       "stats": {
+        "max_ms": 0.292625,
+        "p50_ms": 0.28870799999999996,
+        "p95_ms": 0.292334
+       }
+      }
+     }
+    ],
+    "worst_p95_ms": {
+     "fts5-trigram": 11.677792,
+     "fts5-unicode61": 7.77325,
+     "memory": 2.394625,
+     "tantivy-jieba": 4.446875
+    }
+   }
+  },
+  "pdf": {
+   "bench": "pdf",
+   "files": [
+    {
+     "bytes": 13464105,
+     "chars": 177147,
+     "cjk_chars": 0,
+     "cover_bytes": 45957,
+     "cover_ms": 58.621584,
+     "file": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/corpus/alicesadventures88carr.pdf",
+     "first_page_ms": 203.74349999999998,
+     "first_page_px": [
+      1543,
+      2200
+     ],
+     "jump_ms": [
+      234.97062499999998,
+      183.589875,
+      153.41175
+     ],
+     "needles": [
+      {
+       "found": false,
+       "needle": "luminous cartography of forgotten libraries"
+      },
+      {
+       "found": false,
+       "needle": "被遗忘的图书馆里发光的地图"
+      }
+     ],
+     "open_ms": 2.319,
+     "pages": 226,
+     "text_head": "W^Mmm~^f%.-^\"W^ \\^^.11^ 1Vx:I- ^ilf^\\ ,^- •^l- \"^ > ^^'y\\C.w(^ . -.SJlf\" W ... ^",
+     "text_ms": 98.465417,
+     "text_ms_per_page": 0.435687685840708
+    },
+    {
+     "bytes": 70683326,
+     "chars": 23599,
+     "cjk_chars": 0,
+     "cover_bytes": 88178,
+     "cover_ms": 51.12975,
+     "file": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/corpus/little-nemo-1905-1914.pdf",
+     "first_page_ms": 117.243708,
+     "first_page_px": [
+      1600,
+      2192
+     ],
+     "jump_ms": [
+      140.667292,
+      140.37608400000002,
+      115.220542
+     ],
+     "needles": [
+      {
+       "found": false,
+       "needle": "luminous cartography of forgotten libraries"
+      },
+      {
+       "found": false,
+       "needle": "被遗忘的图书馆里发光的地图"
+      }
+     ],
+     "open_ms": 1.812042,
+     "pages": 421,
+     "text_head": "WHES HF AVOKF-C55H1S FIRST T^'-jflT WAVIO K< Ff-'j?-', T!'.t V\"ENlJ1 P'TCdY-''-1",
+     "text_ms": 113.767709,
+     "text_ms_per_page": 0.27023208788598574
+    },
+    {
+     "bytes": 10565401,
+     "chars": 39703,
+     "cjk_chars": 8747,
+     "cover_bytes": 48714,
+     "cover_ms": 36.564167000000005,
+     "file": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/corpus/nlc-jingdian-shiwen-v9-text.pdf",
+     "first_page_ms": 102.84725,
+     "first_page_px": [
+      1566,
+      2200
+     ],
+     "jump_ms": [
+      105.26295900000001,
+      77.464792,
+      101.096458
+     ],
+     "needles": [
+      {
+       "found": false,
+       "needle": "luminous cartography of forgotten libraries"
+      },
+      {
+       "found": false,
+       "needle": "被遗忘的图书馆里发光的地图"
+      }
+     ],
+     "open_ms": 0.697625,
+     "pages": 67,
+     "text_head": "Eee 一 - &t 这 人 运 1 测 和 特 全 人 Lo 涉 人 三 二 : 也 ， 》 | 汪 2 有 3 由 工 \"和 礼 \\ 夏 光 太 - 儿 工",
+     "text_ms": 51.460875,
+     "text_ms_per_page": 0.7680727611940299
+    },
+    {
+     "bytes": 2263,
+     "chars": 310,
+     "cjk_chars": 47,
+     "cover_bytes": 10524,
+     "cover_ms": 12.226249999999999,
+     "file": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/corpus/synth-bilingual-text.pdf",
+     "first_page_ms": 2.468042,
+     "first_page_px": [
+      1600,
+      2071
+     ],
+     "jump_ms": [
+      2.3492919999999997,
+      1.908583,
+      1.738583
+     ],
+     "needles": [
+      {
+       "found": true,
+       "needle": "luminous cartography of forgotten libraries"
+      },
+      {
+       "found": true,
+       "needle": "被遗忘的图书馆里发光的地图"
+      }
+     ],
+     "open_ms": 0.21745799999999998,
+     "pages": 3,
+     "text_head": "Bookshelf synthetic PDF, page 1The quick brown fox jumps over the lazy dog.书架合成测",
+     "text_ms": 0.192833,
+     "text_ms_per_page": 0.06427766666666666
+    }
+   ],
+   "pdfium_bind_ms": 6.894875
+  },
+  "app_startup": [
+   {
+    "bench": "startup",
+    "dpr": 2,
+    "startup": {
+     "covers_on_first_screen": 24,
+     "js_until_decoded_ms": 33.999999999999986,
+     "js_until_tiles_in_dom_ms": 22.999999999999982,
+     "lib_load_ms": 253.11204199999997,
+     "lib_ready_since_rust_main": 254.165283203125,
+     "ms_since_harness_spawn": 357,
+     "ms_since_navigation_start": 107,
+     "ms_since_rust_main": 351.004150390625,
+     "painted": false,
+     "visibility": "hidden"
+    },
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    "viewport": [
+     1280,
+     832
+    ]
+   },
+   {
+    "bench": "startup",
+    "dpr": 2,
+    "startup": {
+     "covers_on_first_screen": 24,
+     "js_until_decoded_ms": 32.999999999999986,
+     "js_until_tiles_in_dom_ms": 21.999999999999982,
+     "lib_load_ms": 248.305625,
+     "lib_ready_since_rust_main": 249.581787109375,
+     "ms_since_harness_spawn": 359,
+     "ms_since_navigation_start": 106,
+     "ms_since_rust_main": 352.968994140625,
+     "painted": false,
+     "visibility": "hidden"
+    },
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    "viewport": [
+     1280,
+     832
+    ]
+   },
+   {
+    "bench": "startup",
+    "dpr": 2,
+    "startup": {
+     "covers_on_first_screen": 24,
+     "js_until_decoded_ms": 32,
+     "js_until_tiles_in_dom_ms": 21,
+     "lib_load_ms": 251.056208,
+     "lib_ready_since_rust_main": 252.0849609375,
+     "ms_since_harness_spawn": 353,
+     "ms_since_navigation_start": 107,
+     "ms_since_rust_main": 346.990966796875,
+     "painted": false,
+     "visibility": "hidden"
+    },
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    "viewport": [
+     1280,
+     832
+    ]
+   },
+   {
+    "bench": "startup",
+    "dpr": 2,
+    "startup": {
+     "covers_on_first_screen": 24,
+     "js_until_decoded_ms": 32.999999999999986,
+     "js_until_tiles_in_dom_ms": 22.999999999999982,
+     "lib_load_ms": 256.7105,
+     "lib_ready_since_rust_main": 257.776123046875,
+     "ms_since_harness_spawn": 352,
+     "ms_since_navigation_start": 106,
+     "ms_since_rust_main": 346.953125,
+     "painted": false,
+     "visibility": "hidden"
+    },
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    "viewport": [
+     1280,
+     832
+    ]
+   },
+   {
+    "bench": "startup",
+    "dpr": 2,
+    "startup": {
+     "covers_on_first_screen": 24,
+     "js_until_decoded_ms": 32,
+     "js_until_tiles_in_dom_ms": 24,
+     "lib_load_ms": 239.56975,
+     "lib_ready_since_rust_main": 240.72900390625,
+     "ms_since_harness_spawn": 357,
+     "ms_since_navigation_start": 106,
+     "ms_since_rust_main": 351.2119140625,
+     "painted": false,
+     "visibility": "hidden"
+    },
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    "viewport": [
+     1280,
+     832
+    ]
+   }
+  ],
+  "app_search": {
+   "bench": "search",
+   "dpr": 2,
+   "search": {
+    "keystroke_to_paint_ms": {
+     "max": 8,
+     "mean": 3.566666666666668,
+     "n": 30,
+     "p50": 3,
+     "p95": 6.999999999999972,
+     "p99": 8
+    },
+    "per_query": [
+     {
+      "query": "sherlock",
+      "steps": [
+       {
+        "ms": 6,
+        "painted": false,
+        "q": "s",
+        "rust_ms": 2.913167,
+        "total": 46766
+       },
+       {
+        "ms": 8,
+        "painted": false,
+        "q": "sh",
+        "rust_ms": 1.470083,
+        "total": 16706
+       },
+       {
+        "ms": 6,
+        "painted": false,
+        "q": "she",
+        "rust_ms": 0.971125,
+        "total": 6403
+       },
+       {
+        "ms": 3.0000000000000284,
+        "painted": false,
+        "q": "sher",
+        "rust_ms": 0.6875,
+        "total": 1074
+       },
+       {
+        "ms": 5,
+        "painted": false,
+        "q": "sherl",
+        "rust_ms": 0.52475,
+        "total": 13
+       },
+       {
+        "ms": 2,
+        "painted": false,
+        "q": "sherlo",
+        "rust_ms": 0.377375,
+        "total": 13
+       },
+       {
+        "ms": 1,
+        "painted": false,
+        "q": "sherloc",
+        "rust_ms": 0.269542,
+        "total": 13
+       },
+       {
+        "ms": 2,
+        "painted": false,
+        "q": "sherlock",
+        "rust_ms": 0.24716700000000005,
+        "total": 13
+       }
+      ]
+     },
+     {
+      "query": "dickens",
+      "steps": [
+       {
+        "ms": 5,
+        "painted": false,
+        "q": "d",
+        "rust_ms": 2.689584,
+        "total": 42013
+       },
+       {
+        "ms": 6.999999999999972,
+        "painted": false,
+        "q": "di",
+        "rust_ms": 1.2811249999999998,
+        "total": 13336
+       },
+       {
+        "ms": 3,
+        "painted": false,
+        "q": "dic",
+        "rust_ms": 0.618584,
+        "total": 1629
+       },
+       {
+        "ms": 2,
+        "painted": false,
+        "q": "dick",
+        "rust_ms": 0.300625,
+        "total": 106
+       },
+       {
+        "ms": 3,
+        "painted": false,
+        "q": "dicke",
+        "rust_ms": 0.240209,
+        "total": 36
+       },
+       {
+        "ms": 2,
+        "painted": false,
+        "q": "dicken",
+        "rust_ms": 0.282542,
+        "total": 30
+       },
+       {
+        "ms": 2.0000000000000284,
+        "painted": false,
+        "q": "dickens",
+        "rust_ms": 0.320666,
+        "total": 29
+       }
+      ]
+     },
+     {
+      "query": "history of",
+      "steps": [
+       {
+        "ms": 5,
+        "painted": false,
+        "q": "h",
+        "rust_ms": 2.878917,
+        "total": 42629
+       },
+       {
+        "ms": 4,
+        "painted": false,
+        "q": "hi",
+        "rust_ms": 1.4317920000000002,
+        "total": 18234
+       },
+       {
+        "ms": 3,
+        "painted": false,
+        "q": "his",
+        "rust_ms": 0.7436250000000001,
+        "total": 4589
+       },
+       {
+        "ms": 3,
+        "painted": false,
+        "q": "hist",
+        "rust_ms": 1.082208,
+        "total": 3923
+       },
+       {
+        "ms": 2.0000000000000284,
+        "painted": false,
+        "q": "histo",
+        "rust_ms": 0.944584,
+        "total": 3820
+       },
+       {
+        "ms": 1.9999999999999716,
+        "painted": false,
+        "q": "histor",
+        "rust_ms": 0.554292,
+        "total": 3692
+       },
+       {
+        "ms": 6,
+        "painted": false,
+        "q": "history",
+        "rust_ms": 0.5655410000000001,
+        "total": 3119
+       },
+       {
+        "ms": 2,
+        "painted": false,
+        "q": "history ",
+        "rust_ms": 0.077667,
+        "total": 3119
+       },
+       {
+        "ms": 3,
+        "painted": false,
+        "q": "history o",
+        "rust_ms": 0.5460419999999999,
+        "total": 3119
+       },
+       {
+        "ms": 4,
+        "painted": false,
+        "q": "history of",
+        "rust_ms": 0.678292,
+        "total": 1005
+       }
+      ]
+     },
+     {
+      "query": "红楼",
+      "steps": [
+       {
+        "ms": 3,
+        "painted": false,
+        "q": "红",
+        "rust_ms": 0.311625,
+        "total": 104
+       },
+       {
+        "ms": 2,
+        "painted": false,
+        "q": "红楼",
+        "rust_ms": 0.274834,
+        "total": 103
+       }
+      ]
+     },
+     {
+      "query": "小说",
+      "steps": [
+       {
+        "ms": 4,
+        "painted": false,
+        "q": "小",
+        "rust_ms": 0.431875,
+        "total": 1068
+       },
+       {
+        "ms": 3,
+        "painted": false,
+        "q": "小说",
+        "rust_ms": 0.363625,
+        "total": 967
+       }
+      ]
+     },
+     {
+      "query": "张",
+      "steps": [
+       {
+        "ms": 4,
+        "painted": false,
+        "q": "张",
+        "rust_ms": 0.297791,
+        "total": 88
+       }
+      ]
+     }
+    ],
+    "visibility": "hidden"
+   },
+   "startup": {
+    "covers_on_first_screen": 24,
+    "js_until_decoded_ms": 35,
+    "js_until_tiles_in_dom_ms": 24,
+    "lib_load_ms": 251.504625,
+    "lib_ready_since_rust_main": 252.64111328125,
+    "ms_since_harness_spawn": 354,
+    "ms_since_navigation_start": 110,
+    "ms_since_rust_main": 348.340087890625,
+    "painted": false,
+    "visibility": "hidden"
+   },
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "viewport": [
+    1280,
+    832
+   ]
+  },
+  "app_scroll": {
+   "bench": "scroll",
+   "dpr": 2,
+   "scroll": {
+    "skipped": "page hidden (screen locked or window occluded): rAF paused, fps not measurable"
+   },
+   "startup": {
+    "covers_on_first_screen": 24,
+    "js_until_decoded_ms": 30,
+    "js_until_tiles_in_dom_ms": 22,
+    "lib_load_ms": 238.455958,
+    "lib_ready_since_rust_main": 239.57080078125,
+    "ms_since_harness_spawn": 361,
+    "ms_since_navigation_start": 106,
+    "ms_since_rust_main": 353.826904296875,
+    "painted": false,
+    "visibility": "hidden"
+   },
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "viewport": [
+    1280,
+    832
+   ]
+  },
+  "app_hl": {
+   "write": {
+    "bench": "hl-write",
+    "results": [
+     {
+      "book": "derived-xiyouji-vertical.epub",
+      "bytes": 1086893,
+      "cfi": "epubcfi(/6/14!/4,/260[id01520]/1:3,/262[id01521]/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "師奉旨意，即出靈霄寶殿，對行者道：「大聖呵，玉帝寬恩，言天宮無神\n思凡，著你挑選",
+      "exact_len": 334,
+      "fetch_ms": 5,
+      "index": 6,
+      "layout_ms": 12,
+      "open_ms": 34,
+      "parse_ms": 17,
+      "sections": 13,
+      "vertical": "vertical-rl"
+     },
+     {
+      "book": "pg11-images-3.epub",
+      "bytes": 189251,
+      "cfi": "epubcfi(/6/16!/4/2[pgepubid00008],/80/1:3,/82/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "ile the Duchess sang the second verse of",
+      "exact_len": 189,
+      "fetch_ms": 0,
+      "index": 7,
+      "layout_ms": 7,
+      "open_ms": 12,
+      "parse_ms": 5,
+      "sections": 15,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg11-images-kf8.mobi",
+      "bytes": 255536,
+      "cfi": "epubcfi(/6/20!/4/2[pgepubid00008],/80/1:3,/82/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "ile the Duchess sang the second verse of",
+      "exact_len": 189,
+      "fetch_ms": 1,
+      "index": 9,
+      "layout_ms": 6,
+      "open_ms": 18,
+      "parse_ms": 11,
+      "sections": 19,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg11-images.epub",
+      "bytes": 187953,
+      "cfi": "epubcfi(/6/14!/4/2[pgepubid00007]/56,/65:3,/67:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "t you balanced an eel on the end of your",
+      "exact_len": 56,
+      "fetch_ms": 1,
+      "index": 6,
+      "layout_ms": 5,
+      "open_ms": 10,
+      "parse_ms": 4,
+      "sections": 14,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg11.mobi",
+      "bytes": 190274,
+      "cfi": "epubcfi(/6/18!/4,/82/1:3,/84/2/2/2/2/2/2/2/2/2/2/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "ile the Duchess sang the second verse of",
+      "exact_len": 188,
+      "fetch_ms": 0,
+      "index": 8,
+      "layout_ms": 6.999999999999943,
+      "open_ms": 24,
+      "parse_ms": 17.000000000000057,
+      "sections": 19,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg1342-images-3.epub",
+      "bytes": 24864480,
+      "cfi": "epubcfi(/6/10!/4,/340/1:3,/342/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": " of this answer Lydia heard not a word. ",
+      "exact_len": 146,
+      "fetch_ms": 19,
+      "index": 4,
+      "layout_ms": 7,
+      "open_ms": 49,
+      "parse_ms": 23,
+      "sections": 9,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg23962-images-3.epub",
+      "bytes": 1098552,
+      "cfi": "epubcfi(/6/14!/4,/260[id01520]/1:3,/262[id01521]/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "師奉旨意，即出靈霄寶殿，對行者道：「大聖呵，玉帝寬恩，言天宮無神\n思凡，著你挑選",
+      "exact_len": 334,
+      "fetch_ms": 2,
+      "index": 6,
+      "layout_ms": 6,
+      "open_ms": 12,
+      "parse_ms": 4,
+      "sections": 13,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg24264-images-3.epub",
+      "bytes": 1228855,
+      "cfi": "epubcfi(/6/14!/4,/140[id00163]/1:3,/142[id00164]/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "几個家中二等管事人．賈□，賈□，賈珩，賈瓔，賈菖，賈菱等各有執事．\n尤氏不能回家",
+      "exact_len": 93,
+      "fetch_ms": 1,
+      "index": 6,
+      "layout_ms": 8,
+      "open_ms": 13,
+      "parse_ms": 4,
+      "sections": 13,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg25297-images-kf8.mobi",
+      "bytes": 136053,
+      "cfi": "epubcfi(/6/4!/4/2[pg-header]/6[pg-machine-header]/12,/2/1:3,/4/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "er information and formats: www.gutenb",
+      "exact_len": 38,
+      "fetch_ms": 0,
+      "index": 1,
+      "layout_ms": 5,
+      "open_ms": 9,
+      "parse_ms": 4,
+      "sections": 4,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg2701-images.epub",
+      "bytes": 722877,
+      "cfi": "epubcfi(/6/28!/4,/94/1:3,/96/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "    Then again, there is an imposing qua",
+      "exact_len": 871,
+      "fetch_ms": 1,
+      "index": 13,
+      "layout_ms": 6,
+      "open_ms": 14,
+      "parse_ms": 7,
+      "sections": 28,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg27166-images.epub",
+      "bytes": 190353,
+      "cfi": "epubcfi(/6/12!/4,/356[id01594]/1:3,/358[id01595]/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": " 向是“深惡而痛絕之”的。殊不料這卻使百里聞名的舉人老爺有這樣怕，于是他未\n\n ",
+      "exact_len": 49,
+      "fetch_ms": 0,
+      "index": 5,
+      "layout_ms": 5,
+      "open_ms": 9,
+      "parse_ms": 4,
+      "sections": 10,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg7337-images-3.epub",
+      "bytes": 79402,
+      "cfi": "epubcfi(/6/4!/4,/148[id00072]/1:3,/152[id00074]/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "，天下往。往而不害，安平太。樂與餌，過客止。道之出口，淡乎\n其無味。視之不足見，",
+      "exact_len": 71,
+      "fetch_ms": 1,
+      "index": 1,
+      "layout_ms": 6,
+      "open_ms": 11,
+      "parse_ms": 4,
+      "sections": 3,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "pg84-images-3.epub",
+      "bytes": 440216,
+      "cfi": "epubcfi(/6/34!/4/2[pgepubid00016],/14/1:3,/16/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": " I said this I suddenly beheld the figur",
+      "exact_len": 981,
+      "fetch_ms": 1,
+      "index": 16,
+      "layout_ms": 6,
+      "open_ms": 11,
+      "parse_ms": 4,
+      "sections": 32,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "se-alice-tenniel.epub",
+      "bytes": 14926651,
+      "cfi": "epubcfi(/6/22!/4/2[chapter-6]/86/2,/2/1:3,/6/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "speak severely to my boy,\n\t\t\t\t\t\n\t\t\t\t\tI b",
+      "exact_len": 47,
+      "fetch_ms": 10,
+      "index": 10,
+      "layout_ms": 98.99999999999989,
+      "open_ms": 123,
+      "parse_ms": 14.000000000000114,
+      "sections": 20,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "se-frankenstein.epub",
+      "bytes": 690489,
+      "cfi": "epubcfi(/6/40!/4/2[chapter-9],/20/1:3,/22/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "istened to this discourse with the extre",
+      "exact_len": 770,
+      "fetch_ms": 1,
+      "index": 19,
+      "layout_ms": 41,
+      "open_ms": 47,
+      "parse_ms": 5,
+      "sections": 38,
+      "vertical": "horizontal-tb"
+     },
+     {
+      "book": "se-sherlock-holmes.epub",
+      "bytes": 1511538,
+      "cfi": "epubcfi(/6/16!/4/2[the-man-with-the-twisted-lip],/196/1:3,/202/1:10)",
+      "cross_element": true,
+      "drawn": true,
+      "exact_head": "u think that he is dead?”\n\t\t\t“I do.”\n\t\t\t",
+      "exact_len": 65,
+      "fetch_ms": 3,
+      "index": 7,
+      "layout_ms": 2487,
+      "open_ms": 2512,
+      "parse_ms": 22,
+      "sections": 16,
+      "vertical": "horizontal-tb"
+     }
+    ],
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+   },
+   "verify": {
+    "all_ok": true,
+    "bench": "hl-verify",
+    "results": [
+     {
+      "book": "derived-xiyouji-vertical.epub",
+      "client_rects": 9,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 6,
+      "index_saved": 6,
+      "ok": true,
+      "open_ms": 37,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg11-images-3.epub",
+      "client_rects": 5,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 7,
+      "index_saved": 7,
+      "ok": true,
+      "open_ms": 12,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg11-images-kf8.mobi",
+      "client_rects": 5,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 9,
+      "index_saved": 9,
+      "ok": true,
+      "open_ms": 17,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg11-images.epub",
+      "client_rects": 3,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 6,
+      "index_saved": 6,
+      "ok": true,
+      "open_ms": 10,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg11.mobi",
+      "client_rects": 5,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 8,
+      "index_saved": 8,
+      "ok": true,
+      "open_ms": 22,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg1342-images-3.epub",
+      "client_rects": 4,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 4,
+      "index_saved": 4,
+      "ok": true,
+      "open_ms": 44,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg23962-images-3.epub",
+      "client_rects": 16,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 6,
+      "index_saved": 6,
+      "ok": true,
+      "open_ms": 11.999999999999943,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg24264-images-3.epub",
+      "client_rects": 5,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 6,
+      "index_saved": 6,
+      "ok": true,
+      "open_ms": 10,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg25297-images-kf8.mobi",
+      "client_rects": 3,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 1,
+      "index_saved": 1,
+      "ok": true,
+      "open_ms": 11,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg2701-images.epub",
+      "client_rects": 25,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 13,
+      "index_saved": 13,
+      "ok": true,
+      "open_ms": 14,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg27166-images.epub",
+      "client_rects": 3,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 5,
+      "index_saved": 5,
+      "ok": true,
+      "open_ms": 9,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg7337-images-3.epub",
+      "client_rects": 6,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 1,
+      "index_saved": 1,
+      "ok": true,
+      "open_ms": 10.999999999999886,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "pg84-images-3.epub",
+      "client_rects": 20,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 16,
+      "index_saved": 16,
+      "ok": true,
+      "open_ms": 10,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "se-alice-tenniel.epub",
+      "client_rects": 2,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 10,
+      "index_saved": 10,
+      "ok": true,
+      "open_ms": 119,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "se-frankenstein.epub",
+      "client_rects": 16,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 19,
+      "index_saved": 19,
+      "ok": true,
+      "open_ms": 45,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     },
+     {
+      "book": "se-sherlock-holmes.epub",
+      "client_rects": 6,
+      "drawn": true,
+      "exact_match": true,
+      "index_resolved": 7,
+      "index_saved": 7,
+      "ok": true,
+      "open_ms": 3905,
+      "position_resolves": true,
+      "prefix_match": true,
+      "quote_unique_in_section": true,
+      "suffix_match": true
+     }
+    ],
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+   },
+   "open_ms_fresh_process": {
+    "derived-xiyouji-vertical.epub": 30,
+    "pg11-images-3.epub": 29,
+    "pg11-images-kf8.mobi": 29,
+    "pg11-images.epub": 33,
+    "pg11.mobi": 34,
+    "pg1342-images-3.epub": 80,
+    "pg23962-images-3.epub": 35,
+    "pg24264-images-3.epub": 46.000000000000014,
+    "pg25297-images-kf8.mobi": 30.999999999999993,
+    "pg2701-images.epub": 39,
+    "pg27166-images.epub": 28,
+    "pg7337-images-3.epub": 30,
+    "pg84-images-3.epub": 38,
+    "se-alice-tenniel.epub": 154,
+    "se-frankenstein.epub": 71,
+    "se-sherlock-holmes.epub": 257
+   }
+  }
+ }
+}

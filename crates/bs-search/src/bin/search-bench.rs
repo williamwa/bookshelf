@@ -120,6 +120,11 @@ fn main() -> Result<()> {
     }
 
     // ------------------------------------------------ body
+    if body_books == 0 || !corpus.is_dir() {
+        out.insert("body".into(), json!({"skipped": "no corpus or --body-books 0"}));
+        println!("{}", serde_json::to_string_pretty(&Value::Object(out))?);
+        return Ok(());
+    }
     let t = Instant::now();
     let mut texts = Vec::new();
     let mut sources = Vec::new();
