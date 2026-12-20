@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "tools/synth-library",
     "crates/bs-calibre",
+    "crates/bs-search",
 ]
 
 [workspace.package]

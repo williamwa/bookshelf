@@ -593,6 +593,11 @@ impl Library {
         out
     }
 
+    /// The searchable text of one row (folded), fields separated by spaces.
+    pub fn haystack_text(&self, row: usize) -> String {
+        self.haystack.get(row).trim_end_matches('\u{1e}').replace('\u{1f}', " ")
+    }
+
     /// Lazy per-book long text (not part of the startup index).
     pub fn comments(&self, row: usize) -> Result<Option<String>> {
         let c = open_ro(&self.root.join("metadata.db"))?;
