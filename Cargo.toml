@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "tools/synth-library",
+]
+
+[workspace.package]
+edition = "2021"
+license = "GPL-3.0-or-later"
+version = "0.0.1"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+rusqlite = { version = "0.37", features = ["bundled", "functions"] }
+rand = "0.8"
+rand_chacha = "0.3"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+
+[profile.release]
+debug = 1
+
+[profile.bench-fast]
+inherits = "release"
+debug = 0
