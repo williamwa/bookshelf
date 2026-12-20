@@ -119,7 +119,7 @@ def ensure_lib(args):
         raise RuntimeError(f"{lib} missing; generate with tools/synth-library (see README)")
     synth = BIN / f"synth-library{EXE}"
     cmd = [synth, "--out", lib, "--count", args.count, "--force"]
-    ol = ROOT / "data" / "ol-sample" / "sample.jsonl"
+    ol = ROOT / "data" / "ol" / "sample-100k.jsonl"
     if ol.exists():
         cmd += ["--ol-sample", ol]
     log("generating", lib)
