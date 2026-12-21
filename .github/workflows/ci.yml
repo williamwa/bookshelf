@@ -12,6 +12,7 @@ name: ci
 
 on:
   push:
+    branches: [main]        # PR branches are covered by pull_request (avoids double runs)
   pull_request:
   workflow_dispatch:
 
@@ -51,7 +52,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14          # arm64
+          - os: macos-15          # arm64 (macos-14 label rejected for this account)
             pdfium: mac-arm64
           - os: windows-2022      # WebView2 preinstalled
             pdfium: win-x64

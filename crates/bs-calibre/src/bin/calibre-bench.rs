@@ -23,11 +23,40 @@ fn pctl(v: &mut [f64], p: f64) -> f64 {
     v[i]
 }
 
+#[cfg(unix)]
 fn max_rss_bytes() -> u64 {
     let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
     unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut ru) };
     let v = ru.ru_maxrss as u64;
     if cfg!(target_os = "macos") { v } else { v * 1024 }
+}
+
+/// Peak working set (Windows equivalent of max RSS), via kernel32 directly to
+/// avoid a windows-sys dependency for one call.
+#[cfg(windows)]
+fn max_rss_bytes() -> u64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(process: isize, counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
+    }
+    let mut c = ProcessMemoryCounters { cb: std::mem::size_of::<ProcessMemoryCounters>() as u32, ..Default::default() };
+    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
+    if ok != 0 { c.peak_working_set_size as u64 } else { 0 }
 }
 
 fn main() -> Result<()> {
