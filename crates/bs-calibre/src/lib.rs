@@ -612,6 +612,31 @@ impl Library {
             .ok())
     }
 
+    /// Format files of one book from Calibre's `data` table:
+    /// (FORMAT, absolute path, uncompressed size). Lazy, not part of the index.
+    pub fn format_files(&self, row: usize) -> Result<Vec<(String, PathBuf, u64)>> {
+        let c = open_ro(&self.db)?;
+        let mut st = c.prepare("SELECT format, name, uncompressed_size FROM data WHERE book=? ORDER BY format")?;
+        let dir = self.root.join(self.path.get(row));
+        let v = st
+            .query_map([self.ids[row]], |r| {
+                let f: String = r.get(0)?;
+                let n: String = r.get(1)?;
+                let sz: i64 = r.get(2).unwrap_or(0);
+                Ok((f.to_uppercase(), dir.join(format!("{n}.{}", f.to_lowercase())), sz.max(0) as u64))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    }
+
+    /// Raw Calibre date strings (timestamp, pubdate, last_modified) for display.
+    pub fn raw_dates(&self, row: usize) -> Result<(String, String, String)> {
+        let c = open_ro(&self.db)?;
+        Ok(c.query_row("SELECT timestamp, pubdate, last_modified FROM books WHERE id=?", [self.ids[row]], |r| {
+            Ok((r.get(0).unwrap_or_default(), r.get(1).unwrap_or_default(), r.get(2).unwrap_or_default()))
+        })?)
+    }
+
     pub fn cover_path(&self, row: usize) -> Option<PathBuf> {
         self.has_cover[row].then(|| self.root.join(self.path.get(row)).join("cover.jpg"))
     }

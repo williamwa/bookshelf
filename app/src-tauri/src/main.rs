@@ -146,6 +146,106 @@ struct WindowResp {
     rust_ms: f64,
 }
 
+#[derive(Serialize)]
+struct FormatDto {
+    fmt: String,
+    size: u64,
+}
+
+/// Full metadata of one book for the book page / inspector.
+#[derive(Serialize)]
+struct BookDetail {
+    id: i64,
+    title: String,
+    sort: String,
+    authors: Vec<String>,
+    author_sort: String,
+    series: Option<String>,
+    series_index: f64,
+    tags: Vec<String>,
+    publisher: Option<String>,
+    pubdate: String,
+    timestamp: String,
+    last_modified: String,
+    languages: Vec<String>,
+    formats: Vec<FormatDto>,
+    rating: u8,
+    identifiers: std::collections::BTreeMap<String, String>,
+    comments: Option<String>,
+    path: String,
+    has_cover: bool,
+    v: i64,
+}
+
+fn dict_opt(d: &bs_calibre::Dict, i: u32) -> Option<String> {
+    (i != bs_calibre::NONE).then(|| d.name.get(i as usize).to_string())
+}
+
+#[tauri::command]
+async fn book_detail(state: tauri::State<'_, Arc<AppState>>, id: i64) -> Result<BookDetail, String> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let l = st.wait_lib()?;
+        let lib = &l.lib;
+        let r = lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
+        let names = |links: &bs_calibre::Links, d: &bs_calibre::Dict| -> Vec<String> {
+            links.of(r).iter().map(|&i| d.name.get(i as usize).to_string()).collect()
+        };
+        let (timestamp, pubdate, last_modified) = lib.raw_dates(r).map_err(|e| e.to_string())?;
+        let formats = lib
+            .format_files(r)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|(fmt, p, sz)| FormatDto { size: std::fs::metadata(&p).map(|m| m.len()).unwrap_or(sz), fmt })
+            .collect();
+        Ok(BookDetail {
+            id,
+            title: lib.title.get(r).to_string(),
+            sort: lib.sort.get(r).to_string(),
+            authors: names(&lib.authors, &lib.dict_authors),
+            author_sort: lib.author_sort.get(r).to_string(),
+            series: dict_opt(&lib.dict_series, lib.series[r]),
+            series_index: lib.series_index[r],
+            tags: names(&lib.tags, &lib.dict_tags),
+            publisher: dict_opt(&lib.dict_publishers, lib.publisher[r]),
+            pubdate,
+            timestamp,
+            last_modified,
+            languages: names(&lib.languages, &lib.dict_languages),
+            formats,
+            rating: lib.rating[r],
+            identifiers: lib.identifiers.iter().filter(|x| x.0 as usize == r).map(|x| (x.1.clone(), x.2.clone())).collect(),
+            comments: lib.comments(r).map_err(|e| e.to_string())?,
+            path: lib.path.get(r).to_string(),
+            has_cover: lib.has_cover[r],
+            v: lib.last_modified[r],
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// `bookfile://localhost/<id>/<fmt>` → raw bytes of that format file from the
+/// attached Calibre library (read-only).
+fn book_file(state: &AppState, path: &str) -> Result<(&'static str, Vec<u8>), String> {
+    let mut it = path.trim_matches('/').splitn(2, '/');
+    let id: i64 = it.next().unwrap_or("").parse().map_err(|_| "bad id".to_string())?;
+    let fmt = it.next().ok_or("no format")?.to_uppercase();
+    let l = state.wait_lib()?;
+    let r = l.lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
+    let files = l.lib.format_files(r).map_err(|e| e.to_string())?;
+    let (_, p, _) = files.into_iter().find(|f| f.0 == fmt).ok_or_else(|| format!("book {id} has no {fmt}"))?;
+    let ctype = match fmt.as_str() {
+        "EPUB" | "KEPUB" => "application/epub+zip",
+        "PDF" => "application/pdf",
+        "TXT" => "text/plain; charset=utf-8",
+        "CBZ" | "ZIP" => "application/zip",
+        "FB2" => "application/x-fictionbook+xml",
+        _ => "application/octet-stream",
+    };
+    std::fs::read(&p).map(|b| (ctype, b)).map_err(|e| format!("{}: {e}", p.display()))
+}
+
 fn sort_key(s: &str) -> Key {
     match s {
         "title" => Key::TitleIcu,
@@ -506,7 +606,18 @@ fn main() {
                 });
             });
         })
-        .invoke_handler(tauri::generate_handler![lib_window, bench_config, bench_report, bench_log, ann_save, ann_load])
+        .register_asynchronous_uri_scheme_protocol("bookfile", move |ctx, req, responder| {
+            let app = ctx.app_handle().clone();
+            let path = pct_decode(req.uri().path());
+            std::thread::spawn(move || {
+                let st = app.state::<Arc<AppState>>();
+                responder.respond(match book_file(&st, &path) {
+                    Ok((ct, b)) => respond(StatusCode::OK, ct, b, false),
+                    Err(e) => respond(StatusCode::NOT_FOUND, "text/plain", e.into_bytes(), false),
+                });
+            });
+        })
+        .invoke_handler(tauri::generate_handler![lib_window, book_detail, bench_config, bench_report, bench_log, ann_save, ann_load])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
