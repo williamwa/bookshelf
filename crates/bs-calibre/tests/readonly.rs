@@ -179,6 +179,11 @@ fn first_page_matches_full_added_sort() {
     let go = fast.iter().find(|r| r.id == 3).unwrap();
     assert_eq!(go.authors, "Terry Pratchett & Neil Gaiman");
     assert_eq!(fast.iter().find(|r| r.id == 4).unwrap().authors, "曹雪芹 & 高鶚");
+    // same cover-URL version as the full index serves later
+    for r in &fast {
+        let row = lib.ids.binary_search(&r.id).unwrap();
+        assert_eq!(r.last_modified, lib.last_modified[row], "book {}", r.id);
+    }
     let n2 = first_page(&a.connect().unwrap(), 2).unwrap();
     assert_eq!(n2.len(), 2);
 }

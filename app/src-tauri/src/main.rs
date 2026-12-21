@@ -133,6 +133,9 @@ struct RowDto {
     title: String,
     authors: String,
     cover: bool,
+    /// Cover URL version (`last_modified`): `cover://` responses are cached
+    /// as immutable, so a changed cover needs a new URL.
+    v: i64,
 }
 
 #[derive(Serialize)]
@@ -168,7 +171,7 @@ async fn lib_window(
         if state.loaded.get().is_none() && offset < f.rows.len() && (offset + limit <= f.rows.len() || f.rows.len() == f.total) {
             let rows = f.rows[offset..(offset + limit).min(f.rows.len())]
                 .iter()
-                .map(|r| RowDto { id: r.id, title: r.title.clone(), authors: r.authors.clone(), cover: r.has_cover })
+                .map(|r| RowDto { id: r.id, title: r.title.clone(), authors: r.authors.clone(), cover: r.has_cover, v: r.last_modified })
                 .collect();
             state.fast_windows.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             state.first_served.set(());
@@ -212,7 +215,7 @@ async fn lib_window(
         .iter()
         .map(|&r| {
             let r = r as usize;
-            RowDto { id: lib.ids[r], title: lib.title.get(r).to_string(), authors: authors_of(lib, r), cover: lib.has_cover[r] }
+            RowDto { id: lib.ids[r], title: lib.title.get(r).to_string(), authors: authors_of(lib, r), cover: lib.has_cover[r], v: lib.last_modified[r] }
         })
         .collect();
     Ok(WindowResp { total, offset, rows, rust_ms: t.elapsed().as_secs_f64() * 1000.0 })
@@ -311,8 +314,11 @@ fn cover_source(state: &AppState, f: &Fast, id: i64) -> Result<(String, PathBuf)
 fn thumb_for(state: &AppState, id: i64) -> Result<Vec<u8>, String> {
     let f = state.wait_fast()?;
     let (uuid, src) = cover_source(state, &f, id)?;
-    // Thumbnails live in our sidecar, never in the Calibre library.
-    let cache = f.thumbs.join(format!("{uuid}-{THUMB_W}.jpg"));
+    // Thumbnails live in our sidecar, never in the Calibre library. Keyed by
+    // the cover file's mtime+size too, so a replaced cover gets a new thumb.
+    let md = std::fs::metadata(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+    let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    let cache = f.thumbs.join(format!("{uuid}-{THUMB_W}-{mtime:x}-{:x}.jpg", md.len()));
     if let Ok(b) = std::fs::read(&cache) {
         return Ok(b);
     }

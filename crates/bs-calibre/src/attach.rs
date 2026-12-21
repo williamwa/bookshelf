@@ -317,6 +317,8 @@ pub struct FirstRow {
     pub has_cover: bool,
     pub path: String,
     pub uuid: String,
+    /// `books.last_modified` as [`crate::parse_ts`] (same value as `Library::last_modified`).
+    pub last_modified: i64,
 }
 
 /// The first `n` books in "recently added" order with one indexed query, so the
@@ -329,7 +331,8 @@ pub fn first_page(c: &Connection, n: usize) -> Result<Vec<FirstRow>> {
         "SELECT b.id, b.title, b.has_cover, b.path, b.uuid, \
            (SELECT group_concat(name, ' & ') FROM \
               (SELECT a.name FROM books_authors_link l JOIN authors a ON a.id = l.author \
-               WHERE l.book = b.id ORDER BY l.id)) \
+               WHERE l.book = b.id ORDER BY l.id)), \
+           b.last_modified \
          FROM books b \
          ORDER BY CASE WHEN length(b.timestamp) >= 19 THEN substr(b.timestamp, 1, 19) END DESC NULLS LAST, b.id \
          LIMIT ?",
@@ -343,6 +346,7 @@ pub fn first_page(c: &Connection, n: usize) -> Result<Vec<FirstRow>> {
                 path: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
                 uuid: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
                 authors: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                last_modified: crate::parse_ts(&r.get::<_, Option<String>>(6)?.unwrap_or_default()),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

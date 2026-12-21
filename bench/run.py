@@ -435,6 +435,8 @@ def main():
     args.big_lib = args.big_lib if args.big_lib is not None else (None if smoke else str(ROOT / "data/synth/lib-100k"))
     args.body_books = args.body_books if args.body_books is not None else (200 if smoke else 5000)
     TMP.mkdir(parents=True, exist_ok=True)
+    # Spotlight indexing the library copies made here used ~2.5 cores during app runs
+    (TMP / ".metadata_never_index").touch()
 
     steps = args.only.split(",") if args.only else list(STEPS)
     steps = [s for s in steps if s not in args.skip.split(",")]

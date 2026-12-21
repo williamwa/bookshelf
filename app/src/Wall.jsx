@@ -10,7 +10,8 @@ const PAGE = 240
 // Per-tile "placeholder → real cover" latency, recorded while a bench runs.
 export const coverLatency = { on: false, samples: [] }
 
-const coverUrl = id => convertFileSrc(String(id), 'cover')
+// ?v= changes when the book changes: cover:// responses are cached immutable
+const coverUrl = book => `${convertFileSrc(String(book.id), 'cover')}?v=${book.v}`
 
 function Tile({ book, showCover }) {
   const mounted = useRef(performance.now())
@@ -23,7 +24,7 @@ function Tile({ book, showCover }) {
         {book.cover && showCover && (
           <img
             className="cv"
-            src={coverUrl(book.id)}
+            src={coverUrl(book)}
             decoding="async"
             alt=""
             onLoad={() => coverLatency.on && coverLatency.samples.push(performance.now() - mounted.current)}
