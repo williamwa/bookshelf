@@ -1,4 +1,9 @@
-//! Bookshelf M0 spike shell.
+//! Bookshelf desktop shell.
+//!
+//! Startup (M1): the Calibre library is attached read-only
+//! ([`bs_calibre::attach`]); the first screen is served from one SQL query
+//! while the full in-memory index loads; a watcher reloads the index when
+//! Calibre writes to the library and emits `library-changed`.
 //!
 //! * `cover://localhost/<book id>` — thumbnail protocol (async, thread pool,
 //!   on-disk thumbnail cache, `Cache-Control: immutable`).
@@ -9,13 +14,15 @@
 //! Environment (all optional; used by bench/run.py):
 //!   BS_LIB        Calibre library dir           (default data/synth/lib-50k)
 //!   BS_CORPUS     corpus dir for book://         (default data/corpus)
-//!   BS_THUMBS     thumbnail cache dir            (default <tmp>/bookshelf-m0-thumbs)
+//!   BS_DATA_DIR   Bookshelf data dir (sidecars)  (default: platform app-data dir)
+//!   BS_THUMBS     thumbnail cache dir            (default <sidecar>/thumbs)
 //!   BS_BENCH      bench mode: startup|scroll|search|hl-write|hl-verify
 //!   BS_BENCH_OUT  where bench_report writes JSON
 //!   BS_T0_MS      harness spawn time (unix ms) for end-to-end cold start
 //!   BS_ANN        annotation store file          (default <tmp>/bookshelf-m0-ann.json)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{sort::Key, Library};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -23,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::http::{header, Response, StatusCode};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 fn env_path(k: &str, default: impl Into<PathBuf>) -> PathBuf {
     std::env::var_os(k).map(PathBuf::from).unwrap_or_else(|| default.into())
@@ -34,23 +41,74 @@ fn now_ms() -> f64 {
 }
 
 struct Loaded {
+    /// Bumped on every reload; a [`View`] built for another generation is stale.
+    gen: u64,
     lib: Arc<Library>,
+    added: Arc<Vec<u32>>,
     load_ms: f64,
     ready_at_ms: f64,
 }
 
+/// Rows shown before the full index is ready (default view: recently added).
+struct Fast {
+    att: Attached,
+    rows: Vec<FirstRow>,
+    total: usize,
+    thumbs: PathBuf,
+    ready_at_ms: f64,
+}
+
+/// Rows the fast path serves; matches the UI's first page so the first
+/// screen never waits for the full index.
+const FAST_ROWS: usize = 240;
+
+/// A value set once (or replaced) by a background thread, awaited by commands.
+struct Slot<T> {
+    v: Mutex<Option<T>>,
+    cv: Condvar,
+}
+
+impl<T: Clone> Slot<T> {
+    fn new() -> Self {
+        Self { v: Mutex::new(None), cv: Condvar::new() }
+    }
+    fn set(&self, t: T) {
+        *self.v.lock().unwrap() = Some(t);
+        self.cv.notify_all();
+    }
+    fn get(&self) -> Option<T> {
+        self.v.lock().unwrap().clone()
+    }
+    fn wait_timeout(&self, d: std::time::Duration) {
+        let g = self.v.lock().unwrap();
+        let _ = self.cv.wait_timeout_while(g, d, |v| v.is_none()).unwrap();
+    }
+    fn wait(&self) -> T {
+        let mut g = self.v.lock().unwrap();
+        while g.is_none() {
+            g = self.cv.wait(g).unwrap();
+        }
+        g.clone().unwrap()
+    }
+}
+
 #[derive(Default)]
 struct View {
+    gen: u64,
     sorts: HashMap<String, Arc<Vec<u32>>>,
     key: (String, String),
     rows: Arc<Vec<u32>>,
 }
 
 struct AppState {
-    loaded: Mutex<Option<Result<Arc<Loaded>, String>>>,
-    cv: Condvar,
+    fast: Slot<Result<Arc<Fast>, String>>,
+    loaded: Slot<Result<Arc<Loaded>, String>>,
     view: Mutex<View>,
-    thumbs: PathBuf,
+    /// Windows served by the fast path (bench diagnostics).
+    fast_windows: std::sync::atomic::AtomicUsize,
+    /// Set once the first screen has been served from the fast path; the
+    /// full index load waits for it so it doesn't compete with WebView boot.
+    first_served: Slot<()>,
     corpus: PathBuf,
     ann: PathBuf,
     main_ms: f64,
@@ -58,12 +116,15 @@ struct AppState {
 
 impl AppState {
     fn wait_lib(&self) -> Result<Arc<Loaded>, String> {
-        let mut g = self.loaded.lock().unwrap();
-        while g.is_none() {
-            g = self.cv.wait(g).unwrap();
-        }
-        g.as_ref().unwrap().clone()
+        self.loaded.wait()
     }
+    fn wait_fast(&self) -> Result<Arc<Fast>, String> {
+        self.fast.wait()
+    }
+}
+
+fn authors_of(lib: &Library, r: usize) -> String {
+    lib.authors.of(r).iter().map(|&a| lib.dict_authors.name.get(a as usize)).collect::<Vec<_>>().join(" & ")
 }
 
 #[derive(Serialize)]
@@ -101,9 +162,29 @@ async fn lib_window(
     limit: usize,
 ) -> Result<WindowResp, String> {
     let t = Instant::now();
+    // Fast path: default view, index still loading, window inside the first rows.
+    if state.loaded.get().is_none() && sort == "added" && query.trim().is_empty() {
+        let f = state.wait_fast()?;
+        if state.loaded.get().is_none() && offset < f.rows.len() && (offset + limit <= f.rows.len() || f.rows.len() == f.total) {
+            let rows = f.rows[offset..(offset + limit).min(f.rows.len())]
+                .iter()
+                .map(|r| RowDto { id: r.id, title: r.title.clone(), authors: r.authors.clone(), cover: r.has_cover })
+                .collect();
+            state.fast_windows.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            state.first_served.set(());
+            return Ok(WindowResp { total: f.total, offset, rows, rust_ms: t.elapsed().as_secs_f64() * 1000.0 });
+        }
+    }
+    state.wait_lib()?;
+    let mut v = state.view.lock().unwrap();
+    // Read the index under the view lock so a concurrent reload can't pair
+    // an old index with a new view (or the reverse).
     let l = state.wait_lib()?;
     let lib = &l.lib;
-    let mut v = state.view.lock().unwrap();
+    if v.gen != l.gen {
+        *v = View { gen: l.gen, ..View::default() };
+        v.sorts.insert("added".into(), l.added.clone());
+    }
     let key = (sort.clone(), query.trim().to_string());
     if v.key != key || v.rows.is_empty() {
         let perm = match v.sorts.get(&sort) {
@@ -131,14 +212,7 @@ async fn lib_window(
         .iter()
         .map(|&r| {
             let r = r as usize;
-            let authors = lib
-                .authors
-                .of(r)
-                .iter()
-                .map(|&a| lib.dict_authors.name.get(a as usize))
-                .collect::<Vec<_>>()
-                .join(" & ");
-            RowDto { id: lib.ids[r], title: lib.title.get(r).to_string(), authors, cover: lib.has_cover[r] }
+            RowDto { id: lib.ids[r], title: lib.title.get(r).to_string(), authors: authors_of(lib, r), cover: lib.has_cover[r] }
         })
         .collect();
     Ok(WindowResp { total, offset, rows, rust_ms: t.elapsed().as_secs_f64() * 1000.0 })
@@ -146,10 +220,13 @@ async fn lib_window(
 
 #[tauri::command]
 fn bench_config(state: tauri::State<'_, Arc<AppState>>) -> serde_json::Value {
-    let l = state.loaded.lock().unwrap();
-    let (load_ms, ready_at) = match l.as_ref() {
+    let (load_ms, ready_at) = match state.loaded.get() {
         Some(Ok(x)) => (x.load_ms, x.ready_at_ms),
         _ => (-1.0, -1.0),
+    };
+    let (fast_at, access) = match state.fast.get() {
+        Some(Ok(f)) => (f.ready_at_ms, serde_json::to_value(&f.att.access).unwrap_or_default()),
+        _ => (-1.0, serde_json::Value::Null),
     };
     serde_json::json!({
         "mode": std::env::var("BS_BENCH").unwrap_or_default(),
@@ -157,6 +234,9 @@ fn bench_config(state: tauri::State<'_, Arc<AppState>>) -> serde_json::Value {
         "main_ms": state.main_ms,
         "lib_load_ms": load_ms,
         "lib_ready_at_ms": ready_at,
+        "fast_ready_at_ms": fast_at,
+        "access": access,
+        "fast_windows": state.fast_windows.load(std::sync::atomic::Ordering::Relaxed),
         "os": std::env::consts::OS,
         "books": std::env::var("BS_BOOKS").unwrap_or_default(),
         "params": std::env::var("BS_BENCH_PARAMS").ok().and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()),
@@ -211,15 +291,31 @@ fn respond(status: StatusCode, ctype: &str, body: Vec<u8>, immutable: bool) -> R
 
 const THUMB_W: u32 = 280; // 2x a 140 css px tile
 
-fn thumb_for(state: &AppState, id: i64) -> Result<Vec<u8>, String> {
+/// (book uuid, cover file) for `id`, from the full index or, while it loads,
+/// from the fast first-screen rows.
+fn cover_source(state: &AppState, f: &Fast, id: i64) -> Result<(String, PathBuf), String> {
+    if state.loaded.get().is_none() {
+        if let Some(r) = f.rows.iter().find(|r| r.id == id) {
+            if !r.has_cover {
+                return Err("no cover".into());
+            }
+            return Ok((r.uuid.clone(), f.att.root.join(&r.path).join("cover.jpg")));
+        }
+    }
     let l = state.wait_lib()?;
     let lib = &l.lib;
     let row = lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
-    let cache = state.thumbs.join(format!("{}-{THUMB_W}.jpg", lib.uuid.get(row)));
+    Ok((lib.uuid.get(row).to_string(), lib.cover_path(row).ok_or("no cover")?))
+}
+
+fn thumb_for(state: &AppState, id: i64) -> Result<Vec<u8>, String> {
+    let f = state.wait_fast()?;
+    let (uuid, src) = cover_source(state, &f, id)?;
+    // Thumbnails live in our sidecar, never in the Calibre library.
+    let cache = f.thumbs.join(format!("{uuid}-{THUMB_W}.jpg"));
     if let Ok(b) = std::fs::read(&cache) {
         return Ok(b);
     }
-    let src = lib.cover_path(row).ok_or("no cover")?;
     let img = image::open(&src).map_err(|e| format!("{}: {e}", src.display()))?;
     let h = (img.height() as f64 * THUMB_W as f64 / img.width() as f64).round() as u32;
     let t = img.thumbnail(THUMB_W, h).to_rgb8();
@@ -258,16 +354,85 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Attach read-only and fetch the first screen with one query.
+fn attach_fast(lib_dir: &Path) -> Result<Fast, String> {
+    let e = |e: anyhow::Error| format!("{e:#}");
+    let data_dir = bs_calibre::attach::default_data_dir();
+    let att = Attached::attach(lib_dir, &data_dir).map_err(e)?;
+    let c = att.connect().map_err(e)?;
+    let rows = first_page(&c, FAST_ROWS).map_err(e)?;
+    let total: i64 = c.query_row("SELECT count(*) FROM books", [], |r| r.get(0)).map_err(|x| x.to_string())?;
+    let thumbs = std::env::var_os("BS_THUMBS").map(PathBuf::from).unwrap_or_else(|| att.sidecar.join("thumbs"));
+    std::fs::create_dir_all(&thumbs).map_err(|x| format!("{}: {x}", thumbs.display()))?;
+    if std::env::var_os("BS_BENCH").is_some() {
+        eprintln!("[lib] attached {:?} uuid {}, first {} rows", att.access, att.library_uuid, rows.len());
+    }
+    Ok(Fast { att, rows, total: total as usize, thumbs, ready_at_ms: now_ms() })
+}
+
+/// Build the full index and warm the default sort.
+fn load_full(gen: u64, att: &Attached) -> Result<Arc<Loaded>, String> {
+    // Bench knob: emulate a slower machine / bigger library to exercise the
+    // fast first-screen path (only honoured in bench mode).
+    if gen == 1 && std::env::var_os("BS_BENCH").is_some() {
+        if let Some(ms) = std::env::var("BS_BENCH_SLOW_INDEX_MS").ok().and_then(|v| v.parse().ok()) {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
+    }
+    let t = Instant::now();
+    let lib = Library::open_attached(att).map_err(|e| format!("{e:#}"))?;
+    let load_ms = t.elapsed().as_secs_f64() * 1000.0;
+    if std::env::var_os("BS_BENCH").is_some() {
+        eprintln!("[lib] load {load_ms:.1}ms timings {:?}", lib.timings);
+    }
+    let coll = bs_calibre::sort::collator("zh");
+    let added = Arc::new(lib.sorted(Key::Added, &coll));
+    Ok(Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() }))
+}
+
+/// Poll the library's database files (three stats) and reload when Calibre
+/// writes. The UI refetches its window on `library-changed`.
+fn spawn_watcher(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let st = app.state::<Arc<AppState>>().inner().clone();
+        let Ok(f) = st.wait_fast() else { return };
+        let _ = st.wait_lib();
+        let mut att = f.att.clone();
+        let mut gen = 1;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            if !att.changed() {
+                continue;
+            }
+            // let Calibre finish its burst of writes before re-reading
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            match att.reattach() {
+                Ok(a) => match load_full(gen + 1, &a) {
+                    Ok(l) => {
+                        gen += 1;
+                        let n = l.lib.len();
+                        eprintln!("[lib] library changed: reloaded {n} books ({:?}) in {:.0}ms", a.access, l.load_ms);
+                        st.loaded.set(Ok(l));
+                        att = a;
+                        let _ = app.emit("library-changed", n);
+                    }
+                    Err(e) => eprintln!("[lib] reload failed: {e}"),
+                },
+                Err(e) => eprintln!("[lib] reattach failed: {e:#}"),
+            }
+        }
+    });
+}
+
 fn main() {
     let t_main = now_ms();
     let lib_dir = env_path("BS_LIB", "data/synth/lib-50k");
-    let thumbs = env_path("BS_THUMBS", std::env::temp_dir().join("bookshelf-m0-thumbs"));
-    let _ = std::fs::create_dir_all(&thumbs);
     let state = Arc::new(AppState {
-        loaded: Mutex::new(None),
-        cv: Condvar::new(),
+        fast: Slot::new(),
+        loaded: Slot::new(),
         view: Mutex::new(View::default()),
-        thumbs,
+        fast_windows: Default::default(),
+        first_served: Slot::new(),
         corpus: env_path("BS_CORPUS", "data/corpus"),
         ann: env_path("BS_ANN", std::env::temp_dir().join("bookshelf-m0-ann.json")),
         main_ms: t_main,
@@ -276,21 +441,21 @@ fn main() {
     // two overlap (starting it in `setup` cost ~165ms of serial WebView boot).
     {
         let st = state.clone();
-        std::thread::spawn(move || {
-            let t = Instant::now();
-            let r = Library::open(&lib_dir).map_err(|e| format!("{e:#}"));
-            let load_ms = t.elapsed().as_secs_f64() * 1000.0;
-            if let Ok(lib) = &r {
-                if std::env::var_os("BS_BENCH").is_some() {
-                    eprintln!("[lib] load {load_ms:.1}ms timings {:?}", lib.timings);
-                }
-                // warm the default sort so the first window is instant
-                let coll = bs_calibre::sort::collator("zh");
-                st.view.lock().unwrap().sorts.insert("added".into(), Arc::new(lib.sorted(Key::Added, &coll)));
+        std::thread::spawn(move || match attach_fast(&lib_dir) {
+            Ok(f) => {
+                let att = f.att.clone();
+                st.fast.set(Ok(Arc::new(f)));
+                // Building the index uses every core; doing it while the
+                // WebView boots delayed the first screen ~30ms (M1 measurement).
+                // The first screen doesn't need it, so start once that's served.
+                st.first_served.wait_timeout(std::time::Duration::from_secs(1));
+                st.loaded.set(load_full(1, &att));
             }
-            *st.loaded.lock().unwrap() =
-                Some(r.map(|lib| Arc::new(Loaded { lib: Arc::new(lib), load_ms, ready_at_ms: now_ms() })));
-            st.cv.notify_all();
+            Err(e) => {
+                eprintln!("[lib] attach failed: {e}");
+                st.fast.set(Err(e.clone()));
+                st.loaded.set(Err(e));
+            }
         });
     }
     let pool = Arc::new(rayon::ThreadPoolBuilder::new().num_threads(6).thread_name(|i| format!("cover-{i}")).build().unwrap());
@@ -308,6 +473,7 @@ fn main() {
                 let _ = w.show();
                 let _ = w.set_focus();
             }
+            spawn_watcher(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("cover", move |ctx, req, responder| {

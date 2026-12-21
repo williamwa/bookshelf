@@ -74,8 +74,15 @@ fn main() -> Result<()> {
         }
     }
 
+    // M1 fast path: first screen from one SQL query, before the full index.
+    let t = Instant::now();
+    let fast = bs_calibre::attach::first_page(&bs_calibre::open_ro(&lib_path.join("metadata.db"))?, 100)?;
+    let fast_first_page_ms = t.elapsed().as_secs_f64() * 1000.0;
+    let fast_ids: Vec<i64> = fast.iter().map(|r| r.id).collect();
+
     let lib = Library::open(&lib_path)?;
-    let load_ms = proc_t0.elapsed().as_secs_f64() * 1000.0;
+    // excludes the fast-path query above so the number stays comparable to M0
+    let load_ms = proc_t0.elapsed().as_secs_f64() * 1000.0 - fast_first_page_ms;
     // "first screen ready": the default view sorted by date added, first 60 rows
     let t = Instant::now();
     let coll = bs_calibre::sort::collator("zh");
@@ -84,6 +91,7 @@ fn main() -> Result<()> {
     let added = lib.sorted(Key::Added, &coll);
     let first: Vec<_> = added.iter().take(60).map(|&r| lib.title.get(r as usize).to_string()).collect();
     let first_screen_ms = load_ms + collator_ms + t.elapsed().as_secs_f64() * 1000.0;
+    let fast_matches_full = added.iter().take(fast_ids.len()).map(|&r| lib.ids[r as usize]).eq(fast_ids.iter().copied());
 
     let mut sort_ms = serde_json::Map::new();
     if sorts {
@@ -121,6 +129,8 @@ fn main() -> Result<()> {
         "load_ms_in_process": load_ms,
         "collator_init_ms": collator_ms,
         "first_screen_ms": first_screen_ms,
+        "fast_first_page_ms": fast_first_page_ms,
+        "fast_first_page_matches_full_sort": fast_matches_full,
         "first_titles": &first[..3.min(first.len())],
         "sort_ms": sort_ms,
         "search": search,

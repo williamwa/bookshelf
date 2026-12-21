@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { nextPaint, runScrollBench, runSearchBench, stats } from './bench.js'
 
 const TILE_W = 140, GAP = 16, ROW_H = 210 + 38 + GAP
@@ -87,6 +88,18 @@ export function Wall({ cfg }) {
     scrollRef.current?.scrollTo({ top: 0 })
   }, [sort, query, loadPage])
 
+  // Calibre changed the library and the backend reloaded: refetch the pages we
+  // hold, in place (old rows stay on screen until the new ones arrive).
+  useEffect(() => {
+    const un = listen('library-changed', () => {
+      gen.current += 1
+      inflight.current = new Set()
+      const held = [...pages.current.keys()]
+      for (const p of held.length ? held : [0]) loadPage(p, gen.current)
+    })
+    return () => { un.then(f => f()) }
+  }, [loadPage])
+
   const items = v.getVirtualItems()
   // ensure pages for visible rows
   useEffect(() => {
@@ -133,6 +146,8 @@ export function Wall({ cfg }) {
         report.scroll = await runScrollBench(scrollRef.current, coverLatency, cfg.params ?? {})
       } else if (cfg.mode === 'search') {
         report.search = await runSearchBench(typeChar, cfg.params ?? {})
+      } else if (cfg.mode === 'reload') {
+        report.reload = await reloadProbe(cfg.params?.expect)
       }
       await invoke('bench_report', { report, exit: !(cfg.params?.stay) })
     })()
@@ -171,6 +186,23 @@ export function Wall({ cfg }) {
 }
 
 // Wait until the first screen of covers has painted; report timings.
+// The harness writes a book into the library after 'ready-for-write'; wait for
+// the backend's library-changed event and for that title to reach the wall.
+function reloadProbe(expect) {
+  return new Promise(resolve => {
+    let tEvent = null
+    const done = r => { mo.disconnect(); clearTimeout(to); resolve(r) }
+    const check = () => {
+      const first = document.querySelector('.tile .cap')?.firstChild?.textContent
+      if (tEvent !== null && first === expect) done({ ok: true, first, event_to_dom_ms: performance.now() - tEvent, books: document.querySelector('.meta')?.textContent })
+    }
+    const mo = new MutationObserver(check)
+    mo.observe(document.body, { subtree: true, childList: true, characterData: true })
+    const to = setTimeout(() => done({ ok: false, first: document.querySelector('.tile .cap')?.firstChild?.textContent, got_event: tEvent !== null }), 20000)
+    listen('library-changed', () => { tEvent = performance.now(); check() }).then(() => blog('ready-for-write'))
+  })
+}
+
 // Event-driven (MutationObserver), not polled: hidden pages get timer throttling.
 async function firstScreen(cfg) {
   const t = performance.now()
@@ -200,7 +232,10 @@ async function firstScreen(cfg) {
     ms_since_rust_main: now - cfg.main_ms,
     ms_since_navigation_start: performance.now(),
     lib_load_ms: c2.lib_load_ms,
-    lib_ready_since_rust_main: c2.lib_ready_at_ms - cfg.main_ms,
+    lib_ready_since_rust_main: (c2.lib_ready_at_ms < 0 ? null : c2.lib_ready_at_ms - cfg.main_ms),
+    fast_ready_since_rust_main: (c2.fast_ready_at_ms < 0 ? null : c2.fast_ready_at_ms - cfg.main_ms),
+    fast_windows: c2.fast_windows,
+    access: c2.access,
     js_until_tiles_in_dom_ms: domAt - t,
     js_until_decoded_ms: decPerf - t,
   }

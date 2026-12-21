@@ -211,11 +211,15 @@ def step_app(args, R, which):
         return
     lib = ensure_lib(args)
     thumbs = TMP / "thumbs-bench"
-    env = {"BS_LIB": lib, "BS_CORPUS": ROOT / "data" / "corpus", "BS_THUMBS": thumbs}
+    # BS_DATA_DIR keeps attach sidecars (snapshots) out of the real app-data dir
+    env = {"BS_LIB": lib, "BS_CORPUS": ROOT / "data" / "corpus", "BS_THUMBS": thumbs, "BS_DATA_DIR": TMP / "data"}
     if which == "startup":
         shutil.rmtree(thumbs, ignore_errors=True)
         run_app("startup", env)  # first exec after build pays OS binary checks; also fills thumbs
         R["app_startup"] = [run_app("startup", env) for _ in range(args.runs)]
+        # Index held back 600ms (≈ a slow machine / 200k books): the first
+        # screen must come from the attach fast path, not wait for the index.
+        R["app_startup_slow_index"] = [run_app("startup", {**env, "BS_BENCH_SLOW_INDEX_MS": "600"}) for _ in range(args.runs)]
     elif which == "search":
         # gap 0 keeps the run short: hidden pages (locked screen / CI) throttle over time
         R["app_search"] = run_app("search", {**env, "BS_BENCH_PARAMS": json.dumps({"gap_ms": 120})})
@@ -244,6 +248,60 @@ def step_app(args, R, which):
         R["app_hl"] = {"write": w, "verify": v, "open_ms_fresh_process": opens}
 
 
+def calibre_insert(db, title, wal):
+    """Write a book the way Calibre does (its SQL functions stubbed)."""
+    import sqlite3
+    import uuid
+    c = sqlite3.connect(db)
+    c.create_function("title_sort", 1, lambda s: s)
+    c.create_function("uuid4", 0, lambda: str(uuid.uuid4()))
+    c.create_function("books_list_filter", 1, lambda x: 1)
+    if wal:
+        c.execute("PRAGMA journal_mode=WAL")
+    c.execute("INSERT INTO books(title, timestamp, path, has_cover) VALUES (?, '2099-01-01 00:00:00+00:00', 'x/y', 0)", (title,))
+    c.commit()
+    c.close()
+
+
+def step_reload(args, R):
+    """Calibre writes while the app is open → app reloads → wall shows the book.
+    Runs on a throwaway copy of the small CI library (never the user's)."""
+    if not app_bin():
+        R["app_reload"] = {"skipped": "app not built"}
+        return
+    src = Path(ensure_lib(argparse.Namespace(**{**vars(args), "profile": "smoke", "lib": str(TMP / "ci-lib")})))
+    out = {}
+    for wal in (False, True):
+        work = TMP / "reload"
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.copytree(src, work / "lib")
+        title = f"Reload probe {'WAL' if wal else 'rollback'}"
+        res = TMP / "app-reload.json"
+        res.unlink(missing_ok=True)
+        log = TMP / "app-reload.log"
+        e = {**os.environ, "BS_BENCH": "reload", "BS_BENCH_OUT": str(res), "BS_T0_MS": str(int(time.time() * 1000)),
+             "BS_LIB": str(work / "lib"), "BS_DATA_DIR": str(work / "data"), "BS_CORPUS": str(ROOT / "data" / "corpus"),
+             "BS_BENCH_PARAMS": json.dumps({"expect": title})}
+        with open(log, "w", encoding="utf-8") as lf:
+            p = subprocess.Popen([str(app_bin())], cwd=ROOT, env=e, stdout=subprocess.DEVNULL, stderr=lf)
+        t = time.time()
+        while "ready-for-write" not in log.read_text(encoding="utf-8", errors="replace"):
+            if time.time() - t > 60 or p.poll() is not None:
+                break
+            time.sleep(0.05)
+        t_write = time.time()
+        calibre_insert(work / "lib" / "metadata.db", title, wal)
+        try:
+            p.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        r = json.loads(res.read_text(encoding="utf-8")).get("reload") if res.exists() else {"ok": False, "error": "no report"}
+        r["write_to_report_s"] = round(time.time() - t_write, 2)
+        r["log"] = [l for l in log.read_text(encoding="utf-8", errors="replace").splitlines() if l.startswith("[lib]")]
+        out["wal" if wal else "rollback"] = r
+    R["app_reload"] = out
+
+
 STEPS = {
     "calibre": step_calibre,
     "cold": step_cold,
@@ -253,6 +311,7 @@ STEPS = {
     "app-search": lambda a, R: step_app(a, R, "search"),
     "app-scroll": lambda a, R: step_app(a, R, "scroll"),
     "app-hl": lambda a, R: step_app(a, R, "hl"),
+    "app-reload": lambda a, R: step_reload(a, R),
 }
 
 
@@ -269,6 +328,13 @@ def summarize(R):
         S["app_first_screen_e2e"] = e2e
         S["warm_start_first_screen"] = e2e["p95"]
         notes["warm_start_first_screen"] = f"app spawn→首屏封面解码 p95 (n={e2e['n']}); painted={st[0]['startup'].get('painted')}"
+    if isinstance(R.get("app_reload"), dict) and "skipped" not in R["app_reload"]:
+        S["app_reload_ok"] = all(v.get("ok") for v in R["app_reload"].values())
+        S["app_reload_write_to_ui_s"] = max(v.get("write_to_report_s", -1) for v in R["app_reload"].values())
+    slow = [r for r in R.get("app_startup_slow_index", []) if isinstance(r, dict) and "startup" in r]
+    if slow:
+        S["app_first_screen_e2e_slow_index"] = stat([r["startup"]["ms_since_harness_spawn"] for r in slow])
+        S["app_first_screen_slow_index_fast_path_used"] = all(r["startup"].get("fast_windows", 0) > 0 for r in slow)
     cold = [v["p95"] for k, v in S.items() if k.startswith("cold_lib_first_screen") and v]
     if cold:
         # index cold-load + measured app overhead on top of the warm index load

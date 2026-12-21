@@ -1,9 +1,11 @@
-//! M0 spike ①: attach a Calibre library **read-only** and build an in-memory
-//! index good enough to drive the cover wall, sorting and instant search.
+//! Attach a Calibre library **read-only** and build an in-memory index that
+//! drives the cover wall, sorting and instant search.
 //!
-//! Design notes (see docs/M0-REPORT.md):
-//! * `metadata.db` is opened with `mode=ro` (never `immutable=1`: Calibre may be
-//!   writing concurrently, and immutable would let SQLite skip locking).
+//! Design notes (see docs/M0-REPORT.md and [`attach`]):
+//! * Use [`attach::Attached::attach`] to decide *which* database to read (the
+//!   library's own `metadata.db`, read-only, or a recovered snapshot when a
+//!   direct read could touch the library directory), then
+//!   [`Library::open_attached`]. Never `immutable=1`: Calibre may be writing.
 //! * Each table is read on its own connection in parallel; results are stitched
 //!   into a struct-of-arrays index keyed by a dense `u32` row number.
 //! * Long text (comments, `comments`-type custom columns, annotations) is *not*
@@ -12,7 +14,7 @@
 //!   SIMD `memmem`), which is the same semantics as Calibre's default search.
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -101,6 +103,8 @@ pub const NONE: u32 = u32::MAX;
 
 pub struct Library {
     pub root: PathBuf,
+    /// The database the index was read from (see [`attach::Attached::db`]).
+    pub db: PathBuf,
     // books, struct-of-arrays, row = position in `ids` (ascending id)
     pub ids: Vec<i64>,
     pub title: StrCol,
@@ -163,17 +167,7 @@ pub fn parse_ts(s: &str) -> i64 {
     ((((y * 12 + mo) * 31 + d) * 24 + h) * 60 + mi) * 60 + se
 }
 
-pub fn open_ro(db: &Path) -> Result<Connection> {
-    let uri = format!("file:{}?mode=ro", db.display());
-    let c = Connection::open_with_flags(
-        uri,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .with_context(|| format!("open {}", db.display()))?;
-    // Bigger page cache helps the first full scans; harmless for ro.
-    c.execute_batch("PRAGMA cache_size=-65536; PRAGMA temp_store=MEMORY;")?;
-    Ok(c)
-}
+pub use attach::open_ro;
 
 struct BookRows {
     ids: Vec<i64>,
@@ -281,10 +275,21 @@ impl Library {
         self.ids.is_empty()
     }
 
-    /// Open `root/metadata.db` read-only and build the full in-memory index.
+    /// Open `root/metadata.db` read-only (direct, no snapshot fallback) and
+    /// build the full in-memory index. Benches use this; the app uses
+    /// [`Library::open_attached`].
     pub fn open(root: &Path) -> Result<Self> {
+        Self::load(root, &root.join("metadata.db"))
+    }
+
+    pub fn open_attached(a: &attach::Attached) -> Result<Self> {
+        Self::load(&a.root, &a.db)
+    }
+
+    /// Build the index from database `db`; book folders resolve under `root`.
+    pub fn load(root: &Path, db: &Path) -> Result<Self> {
         let t0 = Instant::now();
-        let db = root.join("metadata.db");
+        let db = db.to_path_buf();
         // Probe once so errors (missing file, not a Calibre db) surface cleanly.
         let probe = open_ro(&db)?;
         let uv: i64 = probe.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -490,6 +495,7 @@ impl Library {
 
         let mut lib = Library {
             root: root.to_path_buf(),
+            db: db.clone(),
             ids: b.ids,
             title: b.title,
             sort: b.sort,
@@ -600,7 +606,7 @@ impl Library {
 
     /// Lazy per-book long text (not part of the startup index).
     pub fn comments(&self, row: usize) -> Result<Option<String>> {
-        let c = open_ro(&self.root.join("metadata.db"))?;
+        let c = open_ro(&self.db)?;
         Ok(c
             .query_row("SELECT text FROM comments WHERE book=?", [self.ids[row]], |r| r.get(0))
             .ok())
@@ -665,6 +671,7 @@ pub fn fold(s: &str) -> String {
     }
 }
 
+pub mod attach;
 pub mod sort;
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 [package]
 name = "bs-calibre"
-description = "Read-only Calibre library attach + in-memory index (M0 spike 1)"
+description = "Read-only Calibre library attach + in-memory index"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -16,3 +16,7 @@ icu_collator = "2"
 icu_locale = "2"
 rayon.workspace = true
 libc = "0.2"
+
+[dev-dependencies]
+sha2 = "0.11"
+tempfile = "3"
