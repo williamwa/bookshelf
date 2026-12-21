@@ -1,5 +1,7 @@
 # Bookshelf 功能设计
 
+> 2026-12-21 注：文档已重组，索引见 [docs/README.md](README.md)。原 `DESIGN.md` 已拆分（架构见 [architecture.md](architecture.md)，选型见 [adr/](adr/README.md)，路线图见 [roadmap.md](roadmap.md)）。本文 §7 的第一版范围已在 [requirements.md](requirements.md) 中收紧（待 William 确认），§10 的决定逐项复核见 [ADR-0023](adr/0023-product-ui-batch-review.md)。本文内容未改动。
+>
 > 范围：产品与交互层的功能设计。系统架构、技术选型、路线图见 `docs/DESIGN.md`（另行编写）。界面与交互细节见 `docs/UI.md`。与 Calibre 的逐项对照见 `docs/calibre-feature-checklist.md`。
 > 原则：先总体，再细节。本文先定概念模型和信息架构，再按用户任务展开功能，最后划定第一版范围。
 
