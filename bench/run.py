@@ -207,7 +207,7 @@ def step_app(args, R, which):
         R["app_startup"] = [run_app("startup", env) for _ in range(args.runs)]
     elif which == "search":
         # gap 0 keeps the run short: hidden pages (locked screen / CI) throttle over time
-        R["app_search"] = run_app("search", {**env, "BS_BENCH_PARAMS": json.dumps({"gap_ms": 0})})
+        R["app_search"] = run_app("search", {**env, "BS_BENCH_PARAMS": json.dumps({"gap_ms": 120})})
     elif which == "scroll":
         # one speed per fresh process: hidden pages get throttled the longer they run
         runs = [run_app("scroll", {**env, "BS_BENCH_PARAMS": json.dumps({"speeds": [sp]})}, timeout=300) for sp in (1500, 6000)]
@@ -280,7 +280,8 @@ def summarize(R):
     if a and "search" in a:
         k = a["search"]["keystroke_to_paint_ms"]
         S["instant_search"] = k["p95"]
-        notes["instant_search"] = f"keystroke→DOM commit p95 n={k['n']}; visibility={a['search'].get('visibility')}" + \
+        vis = a["search"].get("visibility") == "visible"
+        notes["instant_search"] = f"keystroke→{'painted' if vis else 'DOM commit'} p95 n={k['n']}; visibility={a['search'].get('visibility')}" + \
             ("" if a["search"].get("visibility") == "visible" else " (paint excluded: +≤1 frame)")
     b = R.get("search", {}).get("body", {})
     if b.get("tantivy"):

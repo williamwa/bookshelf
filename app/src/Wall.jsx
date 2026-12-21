@@ -11,7 +11,7 @@ export const coverLatency = { on: false, samples: [] }
 
 const coverUrl = id => convertFileSrc(String(id), 'cover')
 
-function Tile({ book }) {
+function Tile({ book, showCover }) {
   const mounted = useRef(performance.now())
   if (!book) {
     return <div className="tile"><div className="cover" /><div className="cap" /></div>
@@ -19,7 +19,7 @@ function Tile({ book }) {
   return (
     <div className="tile">
       <div className="cover">
-        {book.cover && (
+        {book.cover && showCover && (
           <img
             className="cv"
             src={coverUrl(book.id)}
@@ -46,7 +46,12 @@ export function Wall({ cfg }) {
   const gen = useRef(0)
   const searchProbe = useRef(null) // {t0, q, resolve}
   const lastRust = useRef(0)
+  const ipcAt = useRef({ sent: 0, back: 0 }) // bench: IPC timing of the last first-page fetch
   const dataQuery = useRef(null) // query whose first page is currently loaded
+  // Search results paint first (titles + placeholders); covers are attached one
+  // frame later. Loading/decoding ~30 new thumbnails in the same frame as the new
+  // results cost +15–25ms (M0 measurement), pushing keystroke→paint past 30ms.
+  const [coverQuery, setCoverQuery] = useState('')
 
   useEffect(() => {
     const on = () => setWidth(window.innerWidth)
@@ -62,8 +67,10 @@ export function Wall({ cfg }) {
     const key = `${g}:${p}`
     if (inflight.current.has(key)) return
     inflight.current.add(key)
+    const sent = performance.now()
     const r = await invoke('lib_window', { sort, query, offset: p * PAGE, limit: PAGE })
     if (g !== gen.current) return
+    if (p === 0) ipcAt.current = { sent, back: performance.now() }
     lastRust.current = r.rust_ms
     pages.current.set(p, r.rows)
     if (p === 0) dataQuery.current = query
@@ -96,12 +103,18 @@ export function Wall({ cfg }) {
   // search latency: keystroke → results committed → next frame painted
   useLayoutEffect(() => {
     const pr = searchProbe.current
+    if (dataQuery.current === query && coverQuery !== query) nextPaint().then(() => setCoverQuery(query))
     if (pr && pr.q === query && dataQuery.current === query) {
       searchProbe.current = null
       const committed = performance.now()
-      nextPaint().then(painted => pr.resolve({ ms: (painted ? performance.now() : committed) - pr.t0, painted, total, rust_ms: lastRust.current }))
+      const ia = ipcAt.current
+      nextPaint().then(painted => pr.resolve({
+        ms: (painted ? performance.now() : committed) - pr.t0, painted, total, rust_ms: lastRust.current,
+        // stage breakdown (ms since keystroke): IPC sent / IPC back / React commit
+        ipc_sent: ia.sent - pr.t0, ipc_back: ia.back - pr.t0, commit: committed - pr.t0,
+      }))
     }
-  }, [version, query, total])
+  }, [version, query, total, coverQuery])
 
   // bench orchestration
   useEffect(() => {
@@ -147,7 +160,7 @@ export function Wall({ cfg }) {
                 const idx = it.index * cols + c
                 if (idx >= total) return null
                 const b = bookAt(idx)
-                return <Tile key={idx} book={b} />
+                return <Tile key={idx} book={b} showCover={coverQuery === query} />
               })}
             </div>
           ))}

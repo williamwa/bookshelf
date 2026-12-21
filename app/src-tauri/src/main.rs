@@ -281,6 +281,9 @@ fn main() {
             let r = Library::open(&lib_dir).map_err(|e| format!("{e:#}"));
             let load_ms = t.elapsed().as_secs_f64() * 1000.0;
             if let Ok(lib) = &r {
+                if std::env::var_os("BS_BENCH").is_some() {
+                    eprintln!("[lib] load {load_ms:.1}ms timings {:?}", lib.timings);
+                }
                 // warm the default sort so the first window is instant
                 let coll = bs_calibre::sort::collator("zh");
                 st.view.lock().unwrap().sorts.insert("added".into(), Arc::new(lib.sorted(Key::Added, &coll)));
