@@ -1,0 +1,154 @@
+{
+ "meta": {
+  "stamp": "20261221-000944",
+  "profile": "full",
+  "lib": "/Users/william/orca/workspaces/bookshelf/m0-spikes/data/synth/lib-50k",
+  "steps": [
+   "app-scroll"
+  ],
+  "hardware": {
+   "os": "Darwin",
+   "os_release": "24.6.0",
+   "machine": "arm64",
+   "python": "3.14.4",
+   "cpu_count": 10,
+   "cpu": "Apple M2 Pro",
+   "mem_gb": 32,
+   "os_version": "15.7.4",
+   "model": "Mac14,9",
+   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+   "git": "0db2456",
+   "ci": false
+  },
+  "errors": {}
+ },
+ "summary": {},
+ "verdicts": [
+  {
+   "key": "cold_start_first_screen",
+   "target": "冷启动至首屏封面 ≤1.0s",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "warm_start_first_screen",
+   "target": "热启动 ≤0.4s",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "instant_search",
+   "target": "即时搜索 ≤30ms（含 IPC+渲染）",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "sort",
+   "target": "排序/筛选 ≤50ms",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "body_search_top50",
+   "target": "正文全文检索 5000 本 top50 含摘要 ≤200ms",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "cover_wall_fps",
+   "target": "封面墙 60fps（掉帧 <1%）",
+   "value": null,
+   "pass": null,
+   "note": "页面不可见（锁屏/CI 无显示），fps 无法测；代理指标=同步主线程每帧工作 p95 1500px/s:1ms/超16.7ms 0.0%, 6000px/s:2ms/超16.7ms 0.0%"
+  },
+  {
+   "key": "cover_placeholder_p95",
+   "target": "占位→封面 ≤100ms (p95)",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "epub_open",
+   "target": "EPUB 打开 ≤500ms",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "pdf_first_page",
+   "target": "PDF 首页 ≤300ms（PDFium 代测；阅读视图为 pdf.js）",
+   "value": null,
+   "pass": null,
+   "note": ""
+  },
+  {
+   "key": "highlights_restore",
+   "target": "高亮重开后精确恢复",
+   "value": null,
+   "pass": null,
+   "note": ""
+  }
+ ],
+ "raw": {
+  "app_scroll": {
+   "scroll": {
+    "mode": "hidden-proxy",
+    "note": "synchronous main-thread work per simulated 60Hz frame (scroll→virtualizer→React commit→layout); paint/raster/composite/image decode NOT included",
+    "runs": [
+     {
+      "cover_latency_le_100ms_pct": 100,
+      "cover_latency_ms": {
+       "max": 4.999999999999972,
+       "mean": 2.345029239766081,
+       "n": 171,
+       "p50": 2,
+       "p95": 4.999999999999972,
+       "p99": 4.999999999999972
+      },
+      "covers_loaded": 171,
+      "over_budget_pct": 0,
+      "speed_px_s": 1500,
+      "step_work_ms": {
+       "max": 2.9999999999999716,
+       "mean": 0.2333333333333329,
+       "n": 240,
+       "p50": 0,
+       "p95": 1,
+       "p99": 2
+      },
+      "steps": 240
+     },
+     {
+      "cover_latency_le_100ms_pct": 100,
+      "cover_latency_ms": {
+       "max": 8.000000000000057,
+       "mean": 2.3244444444444436,
+       "n": 675,
+       "p50": 2,
+       "p95": 5.000000000000028,
+       "p99": 7
+      },
+      "covers_loaded": 675,
+      "over_budget_pct": 0,
+      "speed_px_s": 6000,
+      "step_work_ms": {
+       "max": 5,
+       "mean": 0.5208333333333335,
+       "n": 240,
+       "p50": 0,
+       "p95": 2,
+       "p99": 2.0000000000000284
+      },
+      "steps": 240
+     }
+    ]
+   }
+  }
+ }
+}

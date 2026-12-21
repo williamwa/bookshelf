@@ -1,0 +1,265 @@
+# corpus-core manifest (M0 subset). See docs/DESIGN.md §9.
+#
+# Every entry records where the file comes from, how it is fetched, its licence
+# and its sha256. Files themselves are NOT committed; run `python3 -I tools/corpus/fetch.py`
+# to download/derive them into data/corpus/ (gitignored).
+#
+# Fetch methods:
+#   rsync   – Project Gutenberg official rsync mirror (aleph.gutenberg.org::gutenberg-epub), no site crawling
+#   ia      – Internet Archive download API (https://archive.org/download/<item>/<file>); only items
+#             whose copyright status was checked (pre-1930 US publication or explicit PD determination)
+#   se-git  – Standard Ebooks GitHub source repo at a pinned commit; we zip `src/` into an EPUB3
+#             ourselves (equivalent to an unpolished `se build`; the SE output is CC0)
+#   derive  – produced locally from another corpus entry by fetch.py (self-made sample, ours)
+#   synth   – generated from scratch by fetch.py (self-made sample, ours)
+#
+# sha256: recorded at fetch time (2026-12-20). PG regenerates its ebooks periodically, so a
+# mismatch on a PG file is reported as a warning ("upstream changed"); `fetch.py --update-hashes`
+# rewrites the recorded hashes after a human has looked at the change.
+
+[[file]]
+id = "pg11-epub2"
+name = "pg11-images.epub"
+title = "Alice's Adventures in Wonderland"
+method = "rsync"
+src = "gutenberg-epub/11/pg11-images.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub2"]
+covers = ["EPUB2", "NCX toc", "images", "CFI highlight"]
+sha256 = "d74d6896e5bd7507778ff22fa5503f6135cb431ef9413ce87eb1fe73060e59e2"
+
+[[file]]
+id = "pg11-epub3"
+name = "pg11-images-3.epub"
+title = "Alice's Adventures in Wonderland"
+method = "rsync"
+src = "gutenberg-epub/11/pg11-images-3.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub3"]
+covers = ["EPUB3", "nav doc", "images"]
+sha256 = "8920c32185106b53e7a87c101b7908193ce1ad00048ee77e0aa60f2fa2dbf4ae"
+
+[[file]]
+id = "pg11-kf8"
+name = "pg11-images-kf8.mobi"
+title = "Alice's Adventures in Wonderland"
+method = "rsync"
+src = "gutenberg-epub/11/pg11-images-kf8.mobi"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["azw3"]
+covers = ["KF8/AZW3 structure", "MOBI header"]
+sha256 = "db91b58616a5bd224b622fca5778098a80a8485161a64b81c703247491057fcd"
+
+[[file]]
+id = "pg11-mobi"
+name = "pg11.mobi"
+title = "Alice's Adventures in Wonderland"
+method = "rsync"
+src = "gutenberg-epub/11/pg11.mobi"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["mobi"]
+covers = ["legacy MOBI (no KF8)"]
+sha256 = "c6de8f83459904177eac2623aa653ef57483ed6968078c8fc3d3171f20e06408"
+
+[[file]]
+id = "pg84-epub3"
+name = "pg84-images-3.epub"
+title = "Frankenstein; Or, The Modern Prometheus"
+method = "rsync"
+src = "gutenberg-epub/84/pg84-images-3.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub3"]
+covers = ["EPUB3", "CFI highlight (reader spike default book)"]
+sha256 = "b6e688812023020349c0ea0810d1932709c56ce8d34a53cc966922da445ddcd1"
+
+[[file]]
+id = "pg2701-epub2"
+name = "pg2701-images.epub"
+title = "Moby Dick; Or, The Whale"
+method = "rsync"
+src = "gutenberg-epub/2701/pg2701-images.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub2"]
+covers = ["EPUB2", "long text (~200k words)", "full-text index"]
+sha256 = "cd9dfb3a89ff5c3734626bcb596a20f4ac46a15651a939a92aac419b7b4374b6"
+
+[[file]]
+id = "pg1342-epub3"
+name = "pg1342-images-3.epub"
+title = "Pride and Prejudice (illustrated)"
+method = "rsync"
+src = "gutenberg-epub/1342/pg1342-images-3.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub3"]
+covers = ["large EPUB (~25 MB, many images)"]
+sha256 = "62897ea6cfbe535e9d46a9dc86f0c7e96241809f9d306c16d42de84827ee582a"
+
+[[file]]
+id = "pg23962-zh-epub3"
+name = "pg23962-images-3.epub"
+title = "西遊記"
+method = "rsync"
+src = "gutenberg-epub/23962/pg23962-images-3.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub3"]
+covers = ["Chinese (traditional)", "CJK full-text search", "horizontal CJK"]
+sha256 = "60bb82ed16a17f9ab7431fc489d3a66a12e8c5548276a5836d250b20113463b5"
+
+[[file]]
+id = "pg24264-zh-epub3"
+name = "pg24264-images-3.epub"
+title = "紅樓夢"
+method = "rsync"
+src = "gutenberg-epub/24264/pg24264-images-3.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub3"]
+covers = ["Chinese (traditional)", "CJK full-text search"]
+sha256 = "812130c92f41216e30d5bd2a8f2932c16b565f0d47db71d3115398a5934ae84c"
+
+[[file]]
+id = "pg27166-zh-epub2"
+name = "pg27166-images.epub"
+title = "吶喊"
+method = "rsync"
+src = "gutenberg-epub/27166/pg27166-images.epub"
+licence = "Public domain (US, published 1923); Project Gutenberg licence text kept in file"
+formats = ["epub2"]
+covers = ["Chinese EPUB2", "modern vernacular Chinese"]
+sha256 = "65848f97990450af227c8550569af06bae4500bea847d64d472ca04c5f3725d0"
+
+[[file]]
+id = "pg7337-zh-epub3"
+name = "pg7337-images-3.epub"
+title = "道德經"
+method = "rsync"
+src = "gutenberg-epub/7337/pg7337-images-3.epub"
+licence = "Public domain (US); Project Gutenberg licence text kept in file"
+formats = ["epub3"]
+covers = ["Chinese classical, short"]
+sha256 = "382144164e288b78c4e14d239b5a856e5d92a92fc99f80e47ec2f7e919075002"
+
+[[file]]
+id = "pg25297-zh-kf8"
+name = "pg25297-images-kf8.mobi"
+title = "狂人日記"
+method = "rsync"
+src = "gutenberg-epub/25297/pg25297-images-kf8.mobi"
+licence = "Public domain (US, published 1918); Project Gutenberg licence text kept in file"
+formats = ["azw3"]
+covers = ["CJK in KF8"]
+sha256 = "9adf90a953f5af633cb8b30486e0b6367abd3033a3d1e167593ef25cfae83d67"
+
+[[file]]
+id = "pg14838-html"
+name = "pg14838-h.zip"
+title = "The Tale of Peter Rabbit (HTML + illustrations)"
+method = "rsync"
+src = "gutenberg-epub/14838/pg14838-h.zip"
+licence = "Public domain (US, 1902); Project Gutenberg licence text kept in file"
+formats = ["html-zip"]
+covers = ["source for derived CBZ"]
+sha256 = "f666808948c4d8693a77e547d7a58fc88d63e6f8cd7169df8e537efaf776a0b1"
+
+[[file]]
+id = "se-alice"
+name = "se-alice-tenniel.epub"
+title = "Alice's Adventures in Wonderland (Standard Ebooks)"
+method = "se-git"
+src = "https://github.com/standardebooks/lewis-carroll_alices-adventures-in-wonderland_john-tenniel"
+commit = "22e95777836f210049106f953983af7fc13cf40a"
+licence = "Work public domain; Standard Ebooks production CC0-1.0"
+formats = ["epub3"]
+covers = ["high-quality EPUB3", "SVG", "semantic nav", "same work as pg11 (cross-source)"]
+sha256 = "b461e8404e3613efb39d94ee3210dc649537ecee1c8e0b242ee6b5bc473c8918"
+
+[[file]]
+id = "se-frankenstein"
+name = "se-frankenstein.epub"
+title = "Frankenstein (Standard Ebooks)"
+method = "se-git"
+src = "https://github.com/standardebooks/mary-shelley_frankenstein"
+commit = "ada1de28360d7392f761c68af9fea2bc9bb4f3a5"
+licence = "Work public domain; Standard Ebooks production CC0-1.0"
+formats = ["epub3"]
+covers = ["high-quality EPUB3"]
+sha256 = "51e678aa73531c5b8ac57e7f3b7a4548f8875164a256cd6213c1c990064b30f6"
+
+[[file]]
+id = "se-sherlock"
+name = "se-sherlock-holmes.epub"
+title = "The Adventures of Sherlock Holmes (Standard Ebooks)"
+method = "se-git"
+src = "https://github.com/standardebooks/arthur-conan-doyle_the-adventures-of-sherlock-holmes"
+commit = "c01033faf1a518ce2d24cc1bfa0f7b96c6a370a4"
+licence = "Work public domain; Standard Ebooks production CC0-1.0"
+formats = ["epub3"]
+covers = ["high-quality EPUB3", "many chapters"]
+sha256 = "a3d123878fff9f42aec17f2eea079265f37bf875b73a3f5002f47c81d0ccbbdb"
+
+[[file]]
+id = "ia-alice-1888-pdf"
+name = "alicesadventures88carr.pdf"
+title = "Alice's adventures in Wonderland (1888 scan, Boston Public Library)"
+method = "ia"
+src = "alicesadventures88carr/alicesadventures88carr.pdf"
+licence = "Public domain (published 1888); IA possible-copyright-status NOT_IN_COPYRIGHT"
+formats = ["pdf"]
+covers = ["scanned PDF", "OCR text layer", "PDFium cover + text"]
+sha256 = "05f65fe4b99b6e716b7e78a3c7dcd4054d7b7ba4a44b45c3258fb595f698907d"
+
+[[file]]
+id = "ia-nlc-jingdian-pdf"
+name = "nlc-jingdian-shiwen-v9-text.pdf"
+title = "經典釋文 第9冊 (1911 woodblock print, National Library of China)"
+method = "ia"
+src = "nlc-892-cbm0444-368562/NLC892-CBM0444-368562_經典釋文_三十卷_通志堂清刻本_第9冊_text.pdf"
+licence = "Public domain (Qing woodblock edition); IA licenseurl publicdomain/mark/1.0"
+formats = ["pdf"]
+covers = ["scanned Chinese vertical text", "CJK OCR text layer"]
+sha256 = "1aa712c3dd611ec58c1b257da58b63127ae2839e51b0a2a7712d14a02024cc81"
+
+[[file]]
+id = "ia-little-nemo-pdf"
+name = "little-nemo-1905-1914.pdf"
+title = "Little Nemo in Slumberland 1905–1914 (Winsor McCay)"
+method = "ia"
+src = "LittleNemo1905-1914ByWinsorMccay/little-nemo.pdf"
+licence = "Public domain (US, newspaper strips published 1905–1914)"
+formats = ["pdf"]
+covers = ["large comic PDF (~70 MB)", "huge page images"]
+sha256 = "82397d7cc00eedca5e8e371ab07de46c9035a86ff677d8004b16f1efacf0bfc6"
+
+[[file]]
+id = "zh-vertical-epub"
+name = "derived-xiyouji-vertical.epub"
+title = "西遊記（竖排测试版，前 5 回）"
+method = "derive"
+from = "pg23962-zh-epub3"
+recipe = "vertical"
+licence = "Derived from a public-domain PG text; our changes are part of the Bookshelf test corpus"
+formats = ["epub3"]
+covers = ["writing-mode: vertical-rl", "page-progression-direction=rtl", "vertical highlight"]
+sha256 = "acaf31825a439e340f798dc262b6896c90fcc0168106c11445394ea883f51226"
+
+[[file]]
+id = "peter-rabbit-cbz"
+name = "derived-peter-rabbit.cbz"
+title = "The Tale of Peter Rabbit (illustrations as CBZ)"
+method = "derive"
+from = "pg14838-html"
+recipe = "cbz"
+licence = "Public domain illustrations (1902), repackaged by us"
+formats = ["cbz"]
+covers = ["CBZ image sequence", "ComicInfo.xml"]
+sha256 = "66e731c8952d9423e5a97dc9171ca04b13a9a94e98c4495df415451a44290dd4"
+
+[[file]]
+id = "synth-text-pdf"
+name = "synth-bilingual-text.pdf"
+title = "Bookshelf synthetic text PDF"
+method = "synth"
+recipe = "textpdf"
+licence = "Ours (generated)"
+formats = ["pdf"]
+covers = ["born-digital text PDF", "outline-less", "text extraction ground truth"]
+sha256 = "ea19014608432209b4e7dd49694fc01a7d14a822d1161d4dde8378350cae3a2a"

@@ -1,0 +1,19 @@
+[package]
+name = "bs-search"
+description = "M0 spike 5: FTS5 trigram vs Tantivy+jieba vs in-memory search"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+bs-calibre = { path = "../bs-calibre" }
+tantivy = "0.27"
+tantivy-jieba = "0.21"
+zip = { version = "9", default-features = false, features = ["deflate"] }

@@ -1,0 +1,15 @@
+:root { color-scheme: light dark; font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+html, body, #root { margin: 0; height: 100%; }
+body { background: #1d1d1f; color: #eee; overflow: hidden; }
+.top { display: flex; gap: 12px; align-items: center; padding: 10px 16px; height: 36px; background: #2a2a2d; }
+.top input { flex: 1; max-width: 420px; font-size: 14px; padding: 6px 10px; border-radius: 6px; border: 1px solid #444; background: #111; color: #eee; }
+.top .meta { font-size: 12px; color: #aaa; font-variant-numeric: tabular-nums; }
+.wall { height: calc(100% - 56px); overflow-y: auto; contain: strict; }
+.row { position: absolute; left: 0; right: 0; display: flex; gap: 16px; padding: 0 16px; }
+.tile { width: 140px; flex: none; }
+.cover { width: 140px; height: 210px; border-radius: 3px; overflow: hidden; background: #3a3a3e; }
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cap { font-size: 12px; line-height: 16px; height: 32px; margin-top: 6px; overflow: hidden; color: #ddd; }
+.cap small { color: #999; }
+#reader { position: fixed; inset: 0; background: #fff; }
+#reader foliate-view { display: block; width: 900px; height: 800px; }

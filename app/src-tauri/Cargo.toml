@@ -1,0 +1,19 @@
+[package]
+name = "bookshelf-app"
+description = "M0 spike 2/3: Tauri 2 shell — cover wall (cover://) + foliate-js reader"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+bs-calibre = { path = "../../crates/bs-calibre" }
+tauri = { version = "2", features = [] }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }

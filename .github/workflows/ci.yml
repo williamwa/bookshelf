@@ -1,0 +1,139 @@
+# Bookshelf M0 CI skeleton: build + tests + bench smoke on macOS / Windows / Linux.
+#
+# What runs where (see docs/M0-REPORT.md "未验证项"):
+#   - all OS: cargo build/test, synthetic 2k Calibre library, core benches
+#     (calibre load/search/sort, FTS5 vs Tantivy, PDFium), Tauri app build.
+#   - app benches (startup / search / highlights / scroll) run in the runner's
+#     WebView: WKWebView (macOS), WebView2 (Windows), WebKitGTK under Xvfb (Linux).
+#     CI VMs have no GPU and no real display: numbers are smoke signals, NOT the
+#     60fps acceptance measurement — that needs real Windows/Linux hardware.
+# No secrets are used; nothing is published.
+name: ci
+
+on:
+  push:
+    branches: [main]        # PR branches are covered by pull_request (avoids double runs)
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  corpus:
+    # corpus-core is fetched once (PG rsync mirror / SE git / IA download API,
+    # all pinned + sha256-checked by tools/corpus/fetch.py) and shared as an artifact.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: data/corpus
+          key: corpus-${{ hashFiles('tools/corpus/manifest.toml', 'tools/corpus/fetch.py') }}
+      - name: Fetch corpus-core
+        run: python -I tools/corpus/fetch.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corpus
+          path: data/corpus
+          retention-days: 3
+
+  build-test-bench:
+    needs: corpus
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15          # arm64 (macos-14 label rejected for this account)
+            pdfium: mac-arm64
+          - os: windows-2022      # WebView2 preinstalled
+            pdfium: win-x64
+          - os: ubuntu-24.04      # WebKitGTK 4.1
+            pdfium: linux-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true        # app/public/foliate-js (pinned)
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Linux system deps (WebKitGTK, Xvfb, CJK fonts)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev xvfb fonts-noto-cjk
+
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true   # keep the (slow) Windows build cached even when a bench step fails
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Build (workspace, release)
+        run: cargo build --release --workspace --exclude bookshelf-app --locked
+
+      - name: Tests
+        run: cargo test --release --workspace --exclude bookshelf-app --locked
+
+      - name: Fetch PDFium (pinned chromium/8179, sha256-checked)
+        run: sh tools/pdfium/fetch.sh ${{ matrix.pdfium }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: corpus
+          path: data/corpus
+
+      - name: Build Tauri app
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm tauri build --no-bundle
+
+      - name: Bench smoke (core, strict)
+        env:
+          BENCH_STRICT: "1"
+        run: python -I bench/run.py --profile smoke --only calibre,search,pdf
+
+      - name: Bench smoke (app in CI WebView, informational)
+        continue-on-error: true
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" python -I bench/run.py --profile smoke --only app-startup,app-search,app-hl,app-scroll
+          else
+            python -I bench/run.py --profile smoke --only app-startup,app-search,app-hl,app-scroll
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.os }}
+          path: |
+            bench/results/
+            bench/tmp/*.log
+          retention-days: 14
