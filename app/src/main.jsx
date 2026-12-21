@@ -1,18 +1,25 @@
 import { createRoot } from 'react-dom/client'
 import { invoke } from '@tauri-apps/api/core'
-import { Wall } from './Wall.jsx'
-import { runHighlightBench } from './reader.js'
+import { isTauri } from './api.js'
 
-const cfg = await invoke('bench_config')
+// Bench modes (driven by bench/run.py via BS_BENCH_*) keep the original M0 code paths untouched.
+const cfg = isTauri ? await invoke('bench_config') : { mode: '' }
 window.__cfg = cfg
-window.blog = m => invoke('bench_log', { msg: String(m) }).catch(() => {})
+window.blog = m => isTauri ? invoke('bench_log', { msg: String(m) }).catch(() => {}) : console.log(m)
 addEventListener('error', e => blog('error: ' + (e.error?.stack ?? e.message)))
 addEventListener('unhandledrejection', e => blog('unhandled: ' + (e.reason?.stack ?? e.reason)))
 
+const root = createRoot(document.getElementById('root'))
 if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
+  const { runHighlightBench } = await import('./reader.js')
   runHighlightBench(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
+} else if (cfg.mode) {
+  await import('./app.css')
+  const { Wall } = await import('./Wall.jsx')
+  root.render(<Wall cfg={cfg} />)
 } else {
-  createRoot(document.getElementById('root')).render(<Wall cfg={cfg} />)
+  const { App } = await import('./shell/App.jsx')
+  root.render(<App />)
 }
