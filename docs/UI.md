@@ -2,6 +2,11 @@
 
 > 2026-12-21 注：文档已重组，索引见 [docs/README.md](README.md)。本文 §8 的决定逐项复核见 [ADR-0023](adr/0023-product-ui-batch-review.md)。本文内容未改动。
 >
+> **2026-12-21 起以下内容已被替代**（正文保留原样）：
+> - 首次启动迁移流程（`migrate.html`）：首次打开改为直接**只读挂载** Calibre 书库，迁移向导在用户主动选择“迁移为 Bookshelf 书库”时才出现（[ADR-0009](adr/0009-calibre-compat.md)，D3 a）。
+> - 界面中的 AI 入口（✦）：v1 不出现；以后加入时默认关闭（[ADR-0017](adr/0017-ai-defaults.md)，D5 a）。
+> - 封面墙/搜索结果网格可能用原生 DOM 而非 React 实现，交互设计不变（[ADR-0004](adr/0004-frontend-react.md)，D6 a）。
+>
 > 依赖：概念模型与功能范围见 `docs/FEATURES.md`。本文定义设计原则、视觉方向、主要界面线框、关键交互与性能感知设计。
 > 可在浏览器中直接打开的原型在 `design/`：
 > - `design/library.html` — 书库主界面（封面墙 / 列表、侧栏、检查器、命令面板、批量编辑、拖放导入、深浅色、5 万本虚拟滚动）

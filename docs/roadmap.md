@@ -28,7 +28,7 @@ flowchart LR
 
 ## M0 — 技术验证（已完成，2026-12）
 
-结论与数据见 [M0-REPORT.md](M0-REPORT.md)（由 M0 分支维护）。要点：
+结论与数据见 [M0-REPORT.md](M0-REPORT.md)（PR #1，2026-12-21 已合并到 main）。要点：
 - 达标：冷启动、排序、封面墙 60fps、EPUB 打开、正文检索、高亮往返、内存。
 - **未达标**：热启动 p95 0.414–0.440s（目标 0.4s）。
 - **零余量**：即时搜索 p95 28–30ms（目标 30ms）。
@@ -37,22 +37,24 @@ flowchart LR
 
 ## M0 收尾 — 把 M0 没测的补上
 
-**进入条件**：M0 分支合并。
+**进入条件**：M0 分支合并（✅ 2026-12-21，PR #1）。
 
 **工作**：
-1. 仓库已在 William 个人账号下（`williamwa/bookshelf`，私有；D10 已定），CI 可以运行。
-2. **临时方案（D9）**：在 GitHub Actions 的 Windows / Linux runner 上跑 M0 bench，拿第一批数据（构建、功能、无头计时）。实体机（Windows 中档、M1/16GB Mac，见 [real-world-setup.md §1](real-world-setup.md#1-测试设备)）用谁的、买还是借仍未定；到位后在实体机上跑启动、即时搜索、封面墙、EPUB/PDF 打开。
+1. ✅ 仓库已在 William 个人账号下（`williamwa/bookshelf`，私有；D10 已定），CI 已运行。
+2. **临时方案（D9）**：✅ 已在 GitHub Actions 的 Windows / Linux runner 上跑 M0 bench（2000 本 smoke 书库），数据见 [M0 报告 §3“CI runner 数据”](M0-REPORT.md#3-结果)：功能三平台都通过；性能数字因无 GPU 只作参考，其中 Linux（WebKitGTK）软件渲染下明显差于 Windows（WebView2）。实体机（Windows 中档、M1/16GB Mac，见 [real-world-setup.md §1](real-world-setup.md#1-测试设备)）用谁的、买还是借仍未定；到位后在实体机上跑启动、即时搜索、封面墙、EPUB/PDF 打开。
 3. 在 M1/16GB 上复测热启动与即时搜索。
-4. CI 在三平台上跑通构建 + 核心测试 + 无头基准（基准只看趋势，不作门槛，因为 CI 虚拟机没有 GPU）。
+4. ✅ CI 在三平台上跑通构建 + 核心测试 + 无头基准（基准只看趋势，不作门槛，因为 CI 虚拟机没有 GPU）。
 5. 在 William 的真实 Calibre 书库上做一次只读挂载（逐文件 sha256 前后对比）。
+6. **用户访谈（D2 已定）**：访谈 10–15 位书库 ≥ 5,000 本的 Calibre 重度用户，结论写入 vision §5.2（H1、H2）。由谁找人、谁来访谈未定。可与第 2–5 项并行。
 
 **退出条件**：
-- Windows / Linux runner：构建与核心测试通过，无头计时写入 M0 报告（只作参考，不作门槛）。
+- ✅ Windows / Linux runner：构建与核心测试通过，无头计时写入 M0 报告（只作参考，不作门槛）。
 - Windows 实体机（到位后；最迟在 M2 Windows 门槛前）：N-1、N-3、N-5 的实测数据写入报告；若 N-5 < 50fps 或 N-3 > 45ms，触发 ADR-0003 的壳复核（Electron 对比 spike，2 周）。
 - M1/16GB：N-2、N-3 实测数据入报告。
-- CI 绿灯，三平台。
+- ✅ CI 绿灯，三平台（PR #1）。
 - 真实书库挂载：零写入，打开时间记录在案。
-- William 回答 [DECISIONS-FOR-WILLIAM.md](DECISIONS-FOR-WILLIAM.md) 中标为“M1 前”的问题。
+- William 回答 [DECISIONS-FOR-WILLIAM.md](DECISIONS-FOR-WILLIAM.md) 中标为“M1 前”的问题（✅ 除 D9 实体机外均已回答，2026-12-21）。
+- 访谈结论已写入（D2）；若明显否定 H1/H2，先回到 ADR-0001 重新评估，再开工 M1。
 
 ---
 
@@ -60,7 +62,7 @@ flowchart LR
 
 **目标**：Calibre 用户把 Bookshelf 指向现有书库，1 秒内打开，比 Calibre 更快地找书和读书。
 
-**进入条件**：M0 收尾完成；D1（v1 范围）、D3（首次启动默认）、D6（React 热路径）已回答。
+**进入条件**：M0 收尾完成；D1（v1 范围）、D3（首次启动默认）、D6（React 热路径）已回答（2026-12-21 均已回答）；D2 的用户访谈已完成并写成结论（10–15 位，书库 ≥ 5,000 本）。
 
 **范围**：requirements F-101..F-113。不含自有书库、编辑、迁移。
 
@@ -133,7 +135,7 @@ flowchart LR
 | 移动端伴侣 | 浏览、阅读、高亮、进度；复习入口 | ADR-0014 的 spike；同步已上线 |
 | myatoms 双向、FSRS 复习 | — | Q10（复习放在哪一侧） |
 | 插件 | WASM 组件模型：元数据源、导入导出、设备配置 | Q14 |
-| AI | 默认关闭（若 D5 采纳）；BYOK | ADR-0017 |
+| AI | 默认关闭（D5 已定）；BYOK | ADR-0017 |
 | 长尾 | CBR（ADR-0021）、原地监视文件夹、自定义字段编辑、多书库、OPDS、KOReader kosync、竖排专项、MOBI/AZW3 自研转换、`calibredb` 回写 | 用户需求排序 |
 
 ## 范围控制规则

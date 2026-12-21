@@ -7,7 +7,7 @@
 ## 证据
 
 - Calibre 官方统计（最近 60 天活跃安装约 285 万）：Windows 74.7%，macOS 18.9%，其他 6.4%（[calibre-usage](https://calibre-ebook.com/dynamic/calibre-usage)，页面未注明日期，2026-12-21 访问）。
-- M0 只在 macOS（M2 Pro）上测过；Windows（WebView2）和 Linux（WebKitGTK）**完全没有数据**。CI 从未运行过，且 CI 虚拟机没有 GPU，不能代替实体机（M0 报告 §5）。
+- M0 的验收数据只在 macOS（M2 Pro）上测过。2026-12-21 起有了 GitHub Actions runner 数据（M0 报告 §3“CI runner 数据”，2000 本 smoke 书库）：Windows（WebView2）和 Linux（WebKitGTK）上构建、测试、16/16 本高亮恢复都通过；但 runner 没有 GPU，封面墙 fps（Windows 43–49、Linux 8–20）不能用于验收（M0 报告 §5）。Windows/Linux **实体机仍然没有数据**。
 - Tauri 选型（ADR-0003）的最大未知数正是 Windows/Linux 的 WebView 表现。
 
 ## 问题

@@ -1,6 +1,6 @@
 # ADR-0001 产品定位与 v1 范围
 
-- 状态：**暂定**（定位方向保留；v1 范围收紧需 William 确认，见 DECISIONS D1）
+- 状态：**已定**（2026-12-21 William 选 B：分层交付、收紧 v1 范围，见 DECISIONS D1；M1 前做用户访谈，D2）
 - 日期：2026-12-20 首次；2026-12-21 复核
 - 相关：[vision.md](../vision.md)、[requirements.md §1.4](../requirements.md#14-v1-明确砍掉相对-features-72)、[roadmap.md](../roadmap.md)、风险 R1、R10
 
@@ -24,9 +24,9 @@
 - 没有用户访谈或 waitlist 数据支持“速度是首要卖点”或“Calibre 用户会为此迁移”（未验证假设 H1、H2）。
 - Calibre 用户 75% 在 Windows（[calibre-usage](https://calibre-ebook.com/dynamic/calibre-usage)）。
 
-## 决定 / 当前方向
+## 决定
 
-保留 P0 用户与差异化方向不变。**建议**采用 B：v1（1.0）= M1 + M2 + M3，砍掉的项目见 requirements.md §1.4。M1 之前做 10–15 位 Calibre 重度用户访谈。
+保留 P0 用户与差异化方向不变。**采用 B**（William 2026-12-21，D1）：v1（1.0）= M1 + M2 + M3，砍掉的项目见 requirements.md §1.4。**M1 开始前访谈 10–15 位 Calibre 重度用户**（书库 ≥ 5,000 本；William 2026-12-21，D2）。访谈结果若明显否定 H1/H2，回到本 ADR 重新评估定位，而不是直接开工 M1。
 
 ## 后果
 
@@ -39,5 +39,5 @@
 
 ## 怎样确认
 
-- 访谈和 waitlist 结果（M1 开始前）。
+- 访谈和 waitlist 结果（M1 开始前；D2 已定要做，由谁找人未定）。
 - M1 Alpha 用户两周使用后的自述：最缺的三个功能是什么。

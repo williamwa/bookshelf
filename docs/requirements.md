@@ -1,7 +1,7 @@
 # 需求
 
 > 状态：复核稿（2026-12-21）。功能的交互细节仍以 [FEATURES.md](FEATURES.md) 和 [UI.md](UI.md) 为准；本文只做三件事：
-> 1. 按版本给功能分层，划出 v1 的边界（比 FEATURES §7.2 收紧，**需 William 确认**，见 [DECISIONS-FOR-WILLIAM.md](DECISIONS-FOR-WILLIAM.md) D1）；
+> 1. 按版本给功能分层，划出 v1 的边界（比 FEATURES §7.2 收紧；**William 已于 2026-12-21 确认**，见 [DECISIONS-FOR-WILLIAM.md](DECISIONS-FOR-WILLIAM.md) D1）；
 > 2. 把旧稿中**互相矛盾**的非功能指标统一成一张表；
 > 3. 列出文档之间的矛盾及处理建议。
 
@@ -47,6 +47,7 @@
 | F-210 | 活动中心（后台任务） | P0 |
 | F-211 | 自动更新；崩溃上报（opt-in） | P0 |
 | F-212 | 书库完整性检查（`doctor`）与从旁车 OPF 恢复 | P1 |
+| F-213 | 元数据清理建议（**规则实现，非 AI**）：文件名解析、大小写、作者名顺序、疑似重复；默认开启，结果进待整理，用户逐条接受（ADR-0017，D5） | P1 |
 
 ### 1.3 M3 · 设备与知识链路（1.0）
 
@@ -67,8 +68,8 @@
 |---|---|---|
 | myatoms **双向**同步 | 推迟到 v1 之后；v1 只做单向推送 | 依赖 myatoms API 现状（未确认）；双向冲突语义复杂 |
 | 首页“今日回顾” | 推迟 | 与 myatoms 的回顾分工未定（Q10） |
-| AI：自然语言找书、选中解释 | 推迟 | 需要云模型和同意流程；v1 用户价值未验证（ADR-0017） |
-| AI：元数据清理、标签建议 | 推迟或做成**非 AI 的规则版** | 同上；规则版（文件名解析、大小写修正）无隐私问题 |
+| AI：自然语言找书、选中解释 | 推迟；以后加入时**默认关闭** | 需要云模型和同意流程；v1 用户价值未验证（ADR-0017，D5 已定） |
+| AI：元数据清理、标签建议 | 元数据清理改为**规则版**（F-213）；标签建议推迟 | 同上；规则版（文件名解析、大小写修正）无隐私问题 |
 | CBR 阅读 | 推迟 | unrar 许可问题，见 ADR-0021 |
 | 书单自动同步为 Kobo 书架、设备自动同步 | 推迟 | 设备逆向工作量大 |
 | EPUB → AZW3（Kindle USB） | 不自研；有 `ebook-convert` 时调用，否则引导用 Send to Kindle | ADR-0012 |
@@ -137,9 +138,9 @@
 
 | # | 矛盾 | 出处 | 建议处理 |
 |---|---|---|---|
-| C1 | Calibre 首次使用：DESIGN 是“只读挂载（M1），迁移（M2）”；FEATURES/UI 原型是“默认复制迁移” | DESIGN §3.4、§7；FEATURES §3.1、§10 #3；`design/migrate.html` | 建议首次启动默认**只读挂载**，“迁移为 Bookshelf 书库”作为第二步（ADR-0009）。需 William 确认（D3） |
+| C1 | Calibre 首次使用：DESIGN 是“只读挂载（M1），迁移（M2）”；FEATURES/UI 原型是“默认复制迁移” | DESIGN §3.4、§7；FEATURES §3.1、§10 #3；`design/migrate.html` | **已定**（William 2026-12-21，D3 a）：首次启动默认**只读挂载**，“迁移为 Bookshelf 书库”是之后的单独动作（ADR-0009）。FEATURES §3.1 和 `design/migrate.html` 的首次流程需按此调整 |
 | C2 | myatoms：DESIGN Q9 推荐 M2 单向；FEATURES §6.2 是双向，§10 #4 已决定删除语义 | DESIGN Q9；FEATURES §6.2、§7.2 | v1 单向；FEATURES 的双向设计保留为以后方案（ADR-0018） |
-| C3 | AI 默认：DESIGN Q11 推荐默认关闭；FEATURES §10 #5 已决定“默认开启本地/轻量功能” | DESIGN Q11；FEATURES §10 #5 | 两者不一致，且“轻量功能”实际要调用模型。需 William 重新确认（ADR-0017，D5） |
+| C3 | AI 默认：DESIGN Q11 推荐默认关闭；FEATURES §10 #5 已决定“默认开启本地/轻量功能” | DESIGN Q11；FEATURES §10 #5 | **已定**（William 2026-12-21，D5 a）：v1 不含 AI；元数据清理用规则实现（F-213，默认开）；以后加 AI 时默认关闭（ADR-0017）。替代 FEATURES §10 #5 |
 | C4 | 丛书：FEATURES §10 #8 决定一本书可属多个丛书；DESIGN 数据模型是 `book.series_id` 单值 | FEATURES §10 #8；DESIGN §3.3 | 数据模型改为 `book_series` 关联表（architecture.md 已改） |
 | C5 | 全文搜索：FEATURES 列入第一版；DESIGN 放在 M3 | FEATURES §7.2；DESIGN §7 | M2 P1（Tantivy 已在 M0 验证，主要工作是索引管线） |
 | C6 | 网盘：DESIGN 禁止把活动数据库放网盘；FEATURES §3.9 要“安全支持”书库放在同步盘 | DESIGN §1.4；FEATURES §3.9 | v1 只做检测和警告；不宣传为支持 |

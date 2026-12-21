@@ -9,15 +9,15 @@
 |---|---|---|---|
 | Q1 | 许可证 | 已定（GPL-3.0 + CLA）；补充细节待确认 | [ADR-0015](adr/0015-license-gpl3-cla.md)、D13 |
 | Q2 | 商业模式 | 已定，但无证据，标为暂定 | [ADR-0016](adr/0016-business-model.md)、D14 |
-| Q3 | React vs Svelte | 已定 React；建议补一条热路径例外 | [ADR-0004](adr/0004-frontend-react.md)、D6 |
-| Q4 | Calibre 兼容深度 | 已定；首次默认动作待复核 | [ADR-0009](adr/0009-calibre-compat.md)、D3 |
+| Q3 | React vs Svelte | 已定 React；热路径例外已同意（D6 a，2026-12-21） | [ADR-0004](adr/0004-frontend-react.md)、D6 |
+| Q4 | Calibre 兼容深度 | 已定；首次默认只读挂载（D3 a，2026-12-21） | [ADR-0009](adr/0009-calibre-compat.md)、D3 |
 | Q5 | 书库布局 | 已定“人类可读”；细节待复核 | [ADR-0010](adr/0010-library-layout.md)、D4 |
 | Q6 | 平台顺序 | 已定；Windows 验证提前 | [ADR-0019](adr/0019-platform-order.md) |
 | Q7 | 同步后端 | 已定；建议推迟选型 | [ADR-0013](adr/0013-sync.md)、D8 |
 | Q8 | 书文件是否默认云同步 | 未定（v1 后） | 同步里程碑；推荐不变：默认只同步元数据、进度、笔记 |
 | Q9 | myatoms 对接深度 | 未定 | [ADR-0018](adr/0018-myatoms.md)、D12 |
 | Q10 | FSRS 复习放在哪一侧 | 未定（v1 后） | v1 后；推荐不变：myatoms 负责 |
-| Q11 | AI 策略 | 与 FEATURES §10 #5 矛盾 | [ADR-0017](adr/0017-ai-defaults.md)、D5 |
+| Q11 | AI 策略 | 已定：v1 无 AI，以后默认关闭（D5 a，2026-12-21） | [ADR-0017](adr/0017-ai-defaults.md)、D5 |
 | Q12 | 是否捆绑 Calibre / pandoc | 暂定不捆绑（理由更正） | [ADR-0012](adr/0012-conversion.md) |
 | Q13 | 首发语言与市场 | FEATURES §10 #9 已定中英双语界面；“中文元数据源”部分未定 | [ADR-0022](adr/0022-metadata-sources.md) |
 | Q14 | 插件系统时机与技术 | 未定（v1 后） | 推荐不变：1.0 之后，WASM 组件模型 |

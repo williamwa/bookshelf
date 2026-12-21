@@ -13,7 +13,7 @@
 - spike 配置为 `csp: null`（关闭了 Tauri 的 CSP）；
 - 书中脚本在 iframe 内**可以执行**。
 
-这是 spike 可以接受的，但必须在 M1 修掉。
+这是 spike 可以接受的，但必须在 M1 修掉。M0 报告 §4 第 7 条写的修法是“设置 CSP 并给 iframe 加 sandbox”；根据下一节核实的上游说明，sandbox 在 WebKit 上不起作用，**CSP 才是必需的那一层**（M0 报告本身不在本 PR 中修改）。
 
 ## 上游明确说明的约束（已核实）
 

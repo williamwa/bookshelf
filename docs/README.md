@@ -36,7 +36,7 @@
 
 ## 技术验证
 
-- **M0-REPORT.md** — M0 技术验证结论（由 M0 分支 `William/m0-spikes` 维护，合并后位于 `docs/M0-REPORT.md`；在此之前本目录中指向它的链接会暂时失效）。基准代码在 `bench/`，合成书库生成器在 `tools/synth-library/`。
+- **M0-REPORT.md** — M0 技术验证结论（来自 M0 分支 `William/m0-spikes`，PR #1 已于 2026-12-21 合并；本 PR 不修改它）。基准代码在 `bench/`，合成书库生成器在 `tools/synth-library/`。
 - 本目录中“M0 报告 §4.n”指该报告第 4 节（发现的风险）的第 n 条。
 
 ## 约定
