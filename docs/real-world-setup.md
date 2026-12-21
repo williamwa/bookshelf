@@ -6,7 +6,7 @@
 
 | 设备 | 用途 | 优先级 | 何时需要 |
 |---|---|---|---|
-| **Windows 实体机**（中档：4 核 i5 第 10 代或同级 / 16GB / NVMe；非虚拟机） | WebView2 性能、WPD/MTP | **P0** | **M0 收尾**（旧稿为 M2 前，已提前，ADR-0019） |
+| **Windows 实体机**（中档：4 核 i5 第 10 代或同级 / 16GB / NVMe；非虚拟机） | WebView2 性能、WPD/MTP | **P0** | 越早越好，最迟 M2 Windows 门槛前；临时先用 GitHub Actions runner（D9，实机来源未定） |
 | **Apple M1 / 16GB Mac** | macOS 参考机（M0 用的是更快的 M2 Pro） | **P0** | M0 收尾 |
 | Linux 机器或 VM（WebKitGTK） | 跨平台记录 | P1 | M1 期间 |
 | Kobo Clara BW / Libra Colour（任选一台） | KEPUB、`KoboReader.sqlite` 进度和高亮读取、USB 大容量存储 | P0 | M3 前 |
@@ -20,7 +20,7 @@
 
 | 事项 | 说明 | 何时需要 | 核实状态 |
 |---|---|---|---|
-| **GitHub 组织/仓库** | CI 依赖它；M0 的 CI 从未运行过 | **M0 收尾**（D10） | — |
+| **GitHub 仓库** | CI 依赖它 | 已有 | **已定（D10）**：William 个人账号下 `williamwa/bookshelf`（私有），暂不建组织 |
 | **Apple Developer Program**（99 美元/年） | macOS 代码签名与公证（notarization）、TestFlight | M1（Alpha 需要签名公证） | 价格为旧稿数据，**未复核** |
 | **Windows 代码签名** | 见 §2.1 | M2 前 | 见下 |
 | Google Play 开发者账号（一次性 25 美元） | 移动端 | 移动端里程碑 | **未复核** |

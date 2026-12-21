@@ -40,14 +40,15 @@ flowchart LR
 **进入条件**：M0 分支合并。
 
 **工作**：
-1. William 提供：Windows 实体机（中档，见 [real-world-setup.md §1](real-world-setup.md#1-测试设备)）、M1/16GB Mac、GitHub 组织（D9、D10）。
-2. 在 Windows 上跑 M0 bench：启动、即时搜索、封面墙、EPUB/PDF 打开。
+1. 仓库已在 William 个人账号下（`williamwa/bookshelf`，私有；D10 已定），CI 可以运行。
+2. **临时方案（D9）**：在 GitHub Actions 的 Windows / Linux runner 上跑 M0 bench，拿第一批数据（构建、功能、无头计时）。实体机（Windows 中档、M1/16GB Mac，见 [real-world-setup.md §1](real-world-setup.md#1-测试设备)）用谁的、买还是借仍未定；到位后在实体机上跑启动、即时搜索、封面墙、EPUB/PDF 打开。
 3. 在 M1/16GB 上复测热启动与即时搜索。
 4. CI 在三平台上跑通构建 + 核心测试 + 无头基准（基准只看趋势，不作门槛，因为 CI 虚拟机没有 GPU）。
 5. 在 William 的真实 Calibre 书库上做一次只读挂载（逐文件 sha256 前后对比）。
 
 **退出条件**：
-- Windows：N-1、N-3、N-5 的实测数据写入 M0 报告；若 N-5 < 50fps 或 N-3 > 45ms，触发 ADR-0003 的壳复核（Electron 对比 spike，2 周）。
+- Windows / Linux runner：构建与核心测试通过，无头计时写入 M0 报告（只作参考，不作门槛）。
+- Windows 实体机（到位后；最迟在 M2 Windows 门槛前）：N-1、N-3、N-5 的实测数据写入报告；若 N-5 < 50fps 或 N-3 > 45ms，触发 ADR-0003 的壳复核（Electron 对比 spike，2 周）。
 - M1/16GB：N-2、N-3 实测数据入报告。
 - CI 绿灯，三平台。
 - 真实书库挂载：零写入，打开时间记录在案。
@@ -102,7 +103,7 @@ flowchart LR
 - ≥ 100 名 Beta 用户；≥ 30% 自报“本周没有打开 Calibre”（旧稿 50% 对单人项目的 Beta 偏高，**建议值，可调**）。
 - 付费意愿问卷完成（ADR-0016 / vision H4）。
 - 公开 GPL-3.0 仓库与 CLA 流程（若 William 同意 ADR-0015 的建议）。
-- 用于分发的 PDFium 由我们自己从源码构建（若 D7 选择自建）。
+- 用于分发的 PDFium 由我们自己的 CI 从源码构建（D7 已定；最迟在公开发布前）。
 
 ---
 

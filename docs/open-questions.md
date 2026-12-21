@@ -33,7 +33,7 @@
 | N2 | 简繁折叠的数据源（OpenCC 数据，许可 Apache-2.0，已核对其仓库 LICENSE）与是否区分地区词（“软件/軟體”） | M1 | ADR-0006 |
 | N3 | SQLite `synchronous=NORMAL` 还是 `FULL`（断电可能丢最后一个事务 vs 写入更慢） | M1 | [requirements R-1](requirements.md#32-可靠性) |
 | N4 | PDF 阅读视图用 pdf.js 是否达标（N-8 未测），不达标是否改为 PDFium 瓦片渲染 | M1 | [ADR-0008](adr/0008-pdf-pdfium-pdfjs.md) |
-| N5 | PDFium 二进制：继续用第三方构建，还是自建 | 公开发布前 | ADR-0008、D7 |
+| N5 | ~~PDFium 二进制来源~~ ✅ 已定（2026-12-21）：开发用 bblanchon，公开发布前 CI 自建 | — | ADR-0008、D7 |
 | N6 | Calibre 自定义列在迁移后的形态（只读字段 vs 可编辑） | M2 | [requirements C8](requirements.md#4-文档之间的矛盾复核时发现) |
 | N7 | Google Books 共享 key 是否需要后端代理（会引入自有服务） | M2 | ADR-0022 |
 | N8 | 公开仓库的时间（M2 还是 1.0） | M2 前 | ADR-0015、D13 |

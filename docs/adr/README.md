@@ -24,7 +24,7 @@
 | [0005](0005-metadata-store-sqlite.md) | 元数据存储 SQLite + 内存索引 | 已定 | M0 实测 |
 | [0006](0006-fulltext-tantivy.md) | 正文检索 Tantivy + jieba；简繁折叠 | 已定（检索引擎）/ 未定（匹配语义） | FTS5 trigram 对短中文查询太慢 |
 | [0007](0007-reader-foliate-js.md) | 阅读引擎 foliate-js | 暂定 | 能用，但作者明说 API 不稳定、无发布 |
-| [0008](0008-pdf-pdfium-pdfjs.md) | PDF：PDFium（核心）+ pdf.js（阅读） | 暂定 | 二进制来源未定；阅读视图未实测 |
+| [0008](0008-pdf-pdfium-pdfjs.md) | PDF：PDFium（核心）+ pdf.js（阅读） | 暂定（二进制来源已定：开发用 bblanchon，公开发布前自建） | 阅读视图未实测 |
 | [0009](0009-calibre-compat.md) | Calibre 兼容：只读挂载 + 可重复迁移 | 已定（方向）/ 待 William 复核（首次默认） | 与 FEATURES“默认复制迁移”矛盾 |
 | [0010](0010-library-layout.md) | 书库目录布局 | 待 William 复核 | 人类可读目录的改名、路径长度、Unicode 问题 |
 | [0011](0011-import-copy-immutable.md) | 收书默认复制进书库；原件不可变 | 暂定 / 已定 | 复制默认合理；“原地模式”推迟 |
@@ -35,7 +35,7 @@
 | [0016](0016-business-model.md) | 商业模式 | 暂定 | 没有任何付费意愿证据 |
 | [0017](0017-ai-defaults.md) | AI 默认值 | 待 William 复核 | 两份文档互相矛盾 |
 | [0018](0018-myatoms.md) | myatoms 集成深度 | 未定 | 依赖 myatoms API 现状 |
-| [0019](0019-platform-order.md) | 平台顺序与跨平台验证 | 已定（顺序）/ 建议修改（验证时机） | Windows 占 Calibre 用户 75% |
+| [0019](0019-platform-order.md) | 平台顺序与跨平台验证 | 已定（顺序）/ 建议修改（验证时机；临时用 CI runner） | Windows 占 Calibre 用户 75% |
 | [0020](0020-content-security.md) | 书内容安全：CSP 与沙箱 | 已定 | M0 中 `csp: null`，必须修 |
 | [0021](0021-cbr-rar.md) | CBR / RAR 支持 | 未定 | unRAR 许可非自由 |
 | [0022](0022-metadata-sources.md) | 元数据来源 | 暂定 | 豆瓣无开放 API |

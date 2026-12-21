@@ -22,7 +22,7 @@
 | 平台 | 参考机 | 状态 |
 |---|---|---|
 | macOS | Apple M1 / 16GB / SSD | **尚未有**；M0 用的是 M2 Pro / 32GB（更快），需复测（需求 C9） |
-| Windows | 4 核 i5 第 10 代或同级 / 16GB / NVMe，实体机（非 VM） | **尚未有**（D9） |
+| Windows | 4 核 i5 第 10 代或同级 / 16GB / NVMe，实体机（非 VM） | **尚未有**；临时用 GitHub Actions runner 出第一批数据（不作门槛，D9） |
 | Linux | 任一实体机或 VM，WebKitGTK | 只记录，不设门槛 |
 
 - **基准书库**：合成 Calibre 书库，5 万本标准档、10 万本压力档（生成方法见 §4）。

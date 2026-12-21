@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|---|
 | R1 | **范围失控**：Calibre 积累了 18 年功能，用户会要求逐项对等 | 高 | 高 | William | v1 范围已收紧（[requirements §1.4](requirements.md#14-v1-明确砍掉相对-features-72)）；长尾交给 `ebook-convert`；“加一项必须减一项”规则 | 任一里程碑工期超过原估计 50% |
 | R2 | **数据损坏或丢失**，毁掉信任 | 中 | 极高 | 工程 | Calibre 只读挂载（ADR-0009）；原件不可变；WAL + 每日备份；迁移前快照；sha256 前后对比测试；断电测试（R-1） | 任何一例损坏报告 → 停止发布 |
-| R3 | **WebView 跨平台差异**（WebView2、WebKitGTK） | 中 | 高 | William（提供设备）/ 工程 | **M0 收尾**在 Windows 实机测；不达标则启动 Electron 对比（ADR-0003）；Linux 降级（减少动画） | Windows 封面墙 < 50fps 或搜索 > 45ms |
+| R3 | **WebView 跨平台差异**（WebView2、WebKitGTK） | 中 | 高 | William（提供设备）/ 工程 | 先用 CI runner 出第一批数据（无 GPU，不能判 fps）；Windows 实机（来源未定，D9）尽早测；不达标则启动 Electron 对比（ADR-0003）；Linux 降级（减少动画） | Windows 封面墙 < 50fps 或搜索 > 45ms |
 | R4 | **Tauri 移动端成熟度不足** | 中 | 中 | William | 移动端推迟到 v1 后；核心保持 UniFFI 可导出（ADR-0014） | 移动端决策门 |
 | R5 | **设备碎片化**（MTP 不稳、固件改行为、Amazon 收紧侧载） | 高 | 中 | 工程 | 聚焦 Kobo USB + Send to Kindle；MTP 可降级为“不支持”；实机清单测试 | 固件更新后实机清单失败 |
 | R6 | **转换质量**不如 Calibre | 中 | 中 | 工程 | 默认调用 `ebook-convert`；自研只做 KEPUB 与元数据写入；语料回归门槛（ADR-0012） | KEPUB 实机打开率 < 95% |
@@ -20,7 +20,7 @@
 | R12 | **CJK 体验被低估**（简繁、匹配语义、拼音、竖排、OCR 空格） | 中 | 中 | 工程 | M1 退出条件包含简繁折叠与匹配语义测试集（ADR-0006） | 中文 Alpha 用户的搜索投诉 |
 | R13 | **恶意文件与书内脚本** | 中 | 高 | 工程 | 严格 CSP（WebKit 上 iframe sandbox 无效，见 ADR-0020；M1 退出条件）；解压限额；cargo-fuzz | 恶意样本集任一项未被阻止 |
 | R14 | **AI 成本与隐私争议** | 低（v1 不含 AI 时） | 中 | William | 若 D5 采纳：v1 不含 AI；以后默认关闭 + BYOK（ADR-0017） | — |
-| R15 | **PDFium 二进制供应链**：第三方每周构建（bblanchon），无签名、无 provenance 声明 | 中 | 高 | William（决定 D7）/ 工程 | 已锁定 tag + sha256；公开发布前改为自己从源码构建，或至少用 CI 复现构建并比对（ADR-0008） | 上游仓库停更或被接管 |
+| R15 | **PDFium 二进制供应链**：第三方每周构建（bblanchon），无签名、无 provenance 声明 | 中 | 高 | 工程 | 已锁定 tag + sha256；公开发布前在自己的 CI 中从源码构建（D7 已定，ADR-0008） | 上游仓库停更或被接管 |
 | R16 | **热启动与即时搜索无余量**：M0 在更快的机器上已经贴线/不达标 | 高 | 中 | 工程 | 首屏快路径；React 提交预算；必要时热路径脱离 React（ADR-0004，D6）；在 M1/16GB 上复测 | M1/16GB 上 N-2 > 0.4s 或 N-3 > 30ms |
 | R17 | **Windows 签名与 SmartScreen**：Azure Artifact Signing 的个人公共信任证书仅限美国/加拿大 | 中 | 中 | William | 以公司主体申请，或购买 OV 证书；尽早开始积累信誉（[real-world-setup §2](real-world-setup.md#2-账号与基础设施)） | M2 前没有可用签名方式 |
 | R18 | **核心假设未验证**：Calibre 用户是否真的愿意换（H1）、是否付费（H4） | 中 | 高 | William | M1 访谈与问卷；M2 付费意愿问卷（vision §5.2） | Alpha 用户 2 周留存 < 30% |
