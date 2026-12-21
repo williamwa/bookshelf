@@ -15,6 +15,9 @@
   - 即时搜索 p95 28–30ms，刚好达标。这是改过一次之后的结果，改之前是 38–50ms，不达标（见"做过的修复"）。
   - 热启动 p95 414–440ms，**超出 0.4s 目标 0–40ms，不达标**。原因是首屏要等整个 5 万本索引加载完。修法见第 4 节。
 - Windows 和 Linux 实机还没测。R3 的触发条件是"Windows 不达标"，这一项要等实机数据，现在不能下结论。
+- GitHub Actions 的 Windows/Linux runner 已经跑通，数据见 §3 末尾的 "CI runner 数据"：
+  - 功能都正常：16/16 本高亮恢复，WebView2 和 WebKitGTK 都能打开全部格式。
+  - 性能数字来自没有 GPU 的虚拟机，不能用于验收。
 
 ## 2. 测试环境与方法
 
@@ -78,15 +81,67 @@
 | 冷启动 SQLite 随机读，5 万本 500–640ms，10 万本约 1.0s（不达标边缘） | 先顺序预读 db 文件（4 路并行） | 5 万本 252–263ms，10 万本 374–400ms |
 | 索引在 Tauri `setup` 里才开始加载，与 WebView 启动串行 | 移到 `main` 开头，与 WebView 启动并行 | 首屏缩短约 85ms |
 | 首屏检测用 setTimeout 轮询，受后台节流影响 | 改用事件驱动（MutationObserver） | 数字稳定 |
+
+### CI runner 数据（⚠️ GitHub Actions 虚拟机，不是参考硬件，不能用来验收）
+
+来源是 PR #1 的 CI（`.github/workflows/ci.yml`）。Windows 取自 run 50715344718（commit `1291d00`），Linux 和 macOS 取自 run 50712743870（`b25a4df`）。原始 JSON 在各 run 的 `bench-<os>` artifact 里。
+
+**测试条件与本机测试的区别**
+- 书库是 smoke 规模：**2000 本**（不是 5 万本），正文 200 本。
+- 虚拟机**没有 GPU**，WebView 走软件渲染：
+  - Linux 是 Xvfb 1920×1080，WebKitGTK；
+  - Windows 是 WebView2（Edge 131）；
+  - macOS 是 VirtualMac 里的 WKWebView。
+- 只有 2 个 vCPU，和其他任务共享宿主机，数字波动大。
+- 启动时间包含首次拉起 WebView 的开销。
+
+| | Windows | Linux | macOS（对照） |
+|---|---|---|---|
+| Runner | windows-2022，AMD EPYC 7763，2 vCPU，8GB，Server 2022 | ubuntu-24.04，Xeon Platinum 8573C，2 vCPU，8GB（另一轮是 EPYC 7763） | macos-15，M2 Pro（Virtual），5 vCPU，14GB |
+| cargo release 构建（无缓存） | 10m25s | 6m25s | 只有有缓存的数据 |
+| Tauri 构建（无缓存） | 8m54s | 6m22s | 只有有缓存的数据 |
+| 单元测试 | ✅ 4s | ✅ 2s | ✅ 1s |
+| 书库加载 / 首屏数据 | 90–96ms，RSS 17–21MB | 99–104ms，RSS 29MB | 80–106ms，RSS 29–32MB |
+| 排序（ICU，最差键） | 2.9ms | 2.6ms | 3.0ms |
+| 元数据搜索（Rust 侧 p95） | 0.09ms | 0.03ms | 0.02ms |
+| 正文检索 Tantivy，200 本，最差 p95 | 95ms（建索引 1.9s，28MB） | 72ms（1.5s） | 57ms（0.3s） |
+| PDFium 首页，最差文件（alice，1543×2200） | **376ms ❌** | **418ms ❌** | 214ms |
+| PDFium 跳页 | 5–352ms | 3–388ms | 2–380ms |
+| 应用启动：进程拉起 → 首屏封面（n=3） | 1017 / 1824 / 2185ms，其中索引就绪 137–155ms | 1146–1285ms，索引就绪 154–238ms | 1287–1327ms |
+| 即时搜索：按键 → 绘制 | p50 18.5ms，p95 179ms，max 253ms | p50 11ms，p95 187ms，max 229ms | p50 11ms，p95 25ms |
+| 封面墙 1500px/s | 48.9fps，掉帧 30%，帧 p95 31ms，无 >50ms 帧，封面 p95 95ms | 20fps，掉帧 88%，帧 p95 114ms，54 个长帧 | 60fps，掉帧 0% |
+| 封面墙 6000px/s | 43.2fps，掉帧 48%，封面 p95 358ms | 7.8fps，掉帧 95%，帧 p95 212ms | 60fps，掉帧 0% |
+| EPUB 打开（16 本，新进程，最差） | 510ms | 441ms（同进程那一轮最差 619ms） | 410ms |
+| 高亮重开后恢复 | ✅ 16/16 | ✅ 16/16 | ✅ 16/16 |
+
+**结论**
+- **功能层面，三个平台都能跑通：**
+  - Windows（WebView2）和 Linux（WebKitGTK）上都能构建、测试、启动应用；
+  - foliate 能打开全部 16 本书，16/16 高亮精确恢复，CJK 和竖排都在内。
+  - 这是这次 CI 唯一能下定论的数据。
+- **性能数字不能用来判断 R3：**
+  - 软件渲染、2 个 vCPU，上面的 fps、启动时间和搜索 p95 都远低于真机能达到的水平；
+  - 同一时间段的 macOS 虚拟机能跑满 60fps，可作对照。
+  - 值得注意的是，在同样没有 GPU 的条件下，WebView2 软件渲染还能跑到 43–49fps，而且没有长帧；WebKitGTK 只有 8–20fps，有大量 >50ms 的帧。**Linux 是更大的风险点**，但同样要实机确认。
+- **Rust 核心与平台无关，都有余量：**
+  - 排序、元数据搜索、正文检索在三个平台上的差距都在 2 倍以内。
+  - 但 2000 本的书库很小，5 万本的数据还得看实机。
+- **PDFium 首页在 x86 runner 上超过 300ms**（376–418ms，最慢的是 alice 扫描版）。这是慢 CPU 的结果，参考机上是 102–210ms。阅读视图用的是 pdf.js，这个数字本来就只是代测；不过在低端 Windows/Linux 机器上，扫描版 PDF 首页可能超标，后续实现 PDF 阅读视图时需要关注。
+- **CI 修复：**
+  - 让 Windows 能编译：`calibre-bench` 的峰值内存在 Windows 上改用 `K32GetProcessMemoryInfo`；
+  - 修了 Windows 上 bench 的编码问题：子进程输出、文件读写和 stdout 都强制 UTF-8，原来默认 cp1252，遇到中文就崩溃；
+  - macOS runner 改用 `macos-15`；
+  - rust-cache 在 job 失败时也保存缓存。
 | 可见态即时搜索 p95 38–50ms，max 84ms（不达标）。分段计时显示 React 提交 ≤17ms，慢在提交之后：WebKit 在同一帧里加载、解码约 30 张新缩略图。去掉封面做对照，p95 降到 26–27ms | 搜索结果先画书名和占位，封面晚一帧再挂上（`Wall.jsx` 的 `coverQuery`），用的是 DESIGN 里单列的"占位 ≤100ms"预算 | p95 28–30ms，max 30–35ms。首页从 240 行缩到 96 行没有改善，已撤回 |
 
 ## 4. 发现的风险
 
-1. **跨平台 WebView 完全没测（R3）。** 只写了 CI（`.github/workflows/ci.yml`）：
-   - 三平台构建、测试、bench smoke；
+1. **跨平台 WebView 性能还没有实机数据（R3）。** CI（`.github/workflows/ci.yml`，仓库 williamwa/bookshelf，PR #1）现在三个平台都是绿的：
+   - 内容：三平台构建、测试、bench smoke（core 严格模式，app 仅供参考）；
    - Linux 在 Xvfb 下运行，Windows 用 WebView2。
-   - 因为还没有远端仓库，CI **一次都没跑过**。
-   - CI 虚拟机没有 GPU，跑出的 fps 不能作为验收数据。
+   - 功能层面已在 WebView2 和 WebKitGTK 上验证通过。
+   - CI 虚拟机没有 GPU，跑出的 fps 不能作为验收数据：Windows 43–49fps，Linux 8–20fps（见 §3 CI runner 数据）。
+   - WebKitGTK 软件渲染下的长帧明显多于 WebView2，Linux 风险更大。
 2. **后台和不可见窗口被重度节流。** WebKit 会暂停 rAF，定时器、甚至整个 WebContent 进程都会逐渐降速：一个 3–4s 的操作在 30s 后可能变成慢 10–17 倍。
    - 对 M1 的影响：后台任务（导入、索引、缩略图）必须放在 Rust 侧，不能依赖 WebView 定时器。
 3. **CJK 搜索的三个问题：**
@@ -112,7 +167,8 @@
 - **Windows / Linux 上的 60fps 封面墙**（macOS 已达标）。需要 Windows 实机，DESIGN 要求 Windows 达标、Linux 记录数据。
 - ProMotion 120Hz：WKWebView 默认限 60Hz，没测 120Hz。
 - DESIGN 规定的 M1/16GB 参考机：本机更快，两项贴线指标在那台机器上可能不达标。
-- WebView2 和 WebKitGTK 上的功能与性能（CI 未运行）。
+- WebView2 和 WebKitGTK 在真实 GPU 上的性能。功能已在 CI 中验证通过；性能只有软件渲染下的数据。
+- 5 万本书库在 Windows/Linux 上的表现。CI 只跑了 2000 本的 smoke 书库。
 - 阅读视图里 pdf.js 的首页和跳页时间。
 - 空闲内存 ≤300MB（WebView 进程没有计入）。
 - 真实 Calibre 书库：William 的书库没有动过。
@@ -121,9 +177,13 @@
 
 ## 6. 需要 William 决定
 
-- **Windows/Linux 实机**：用谁的机器、什么型号（成本/平台）。还需要一台 M1/16GB 复测热启动和即时搜索。
-- **PDFium 二进制来源**：现在用的是 bblanchon/pdfium-binaries 的预编译包（第三方构建，已锁定 tag 和 sha256）。要接受这个来源，还是自己从 Chromium 源码构建？这是供应链问题。
-- **GitHub 账号/组织**：决定之后 CI 才能跑。
+**还没决定**
+- **Windows/Linux 实机**：首批数据已经用 GitHub Actions runner 拿到，但 R3 验收仍然需要实机。需要决定用谁的机器、什么型号（成本/平台）。还需要一台 M1/16GB 复测热启动和即时搜索。
+
+**已决定（2026-12-21）**
+- **GitHub**：放在 William 的个人账号下，私有仓库 `williamwa/bookshelf`，CI 已运行。
+- **PDFium 二进制**：开发期继续用锁定版本的 bblanchon/pdfium-binaries 预编译包（chromium/8179，校验 sha256）。**从 Chromium 源码自行构建 PDFium 是发布前任务**，要在第一个公开发布之前完成，解决供应链问题。
+- **Windows/Linux 首批数据**：用 GitHub Actions runner（见 §3）。
 
 ## 附录：依赖许可（均与 GPL-3.0 兼容）
 
@@ -148,6 +208,7 @@
 | adler32、zlib-rs、foldhash | Zlib |
 
 **PDFium**（chromium/8179，bblanchon 打包）
+- 开发期使用的预编译包；发布前改为从源码自行构建（见 §6）。
 - 本体 BSD-3-Clause。
 - 捆绑的 FreeType 用 FTL/GPL-2 双许可，选 FTL。
 - 其余组件：ICU（Unicode）、HarfBuzz（MIT）、libjpeg-turbo（IJG/BSD）、OpenJPEG（BSD-2）、libpng、zlib、lcms（MIT）、AGG 2.3、abseil（Apache-2.0）、fast_float、highway、simdutf、dragonbox、llvm-libc。
