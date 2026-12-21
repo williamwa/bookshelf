@@ -1,0 +1,143 @@
+// Library screen shared bits (W1): detail cache, row registry, cover component, formatting helpers.
+import { memo, useEffect, useState, useSyncExternalStore } from 'react'
+import { bookDetail, coverUrl, onLibraryChanged, readingMeta } from '../../api.js'
+import { hash } from '../../mock.js'
+import { GenCover, Icon, wip, MOD, isMac } from '../../ui/kit.jsx'
+import { nav } from '../../store.js'
+
+// ---- rows seen by the library view (id → {id,title,authors,cover,v}); lets the inspector paint instantly ----
+export const rowById = new Map()
+export function rememberRows(rows) { for (const r of rows || []) if (r && r.id != null) rowById.set(r.id, r) }
+
+// ---- bookDetail cache (cleared when Calibre changes on disk) ----
+const details = new Map() // id → {p, d}
+let epoch = 0
+const subs = new Set()
+const emit = () => subs.forEach(f => f())
+onLibraryChanged(() => { details.clear(); epoch++; emit() })
+
+export function peekDetail(id) { return details.get(id)?.d }
+export function getDetail(id) {
+  let e = details.get(id)
+  if (!e) {
+    e = { d: undefined, p: null }
+    e.p = bookDetail(id).then(d => { e.d = d || null; return e.d }, () => { e.d = null; return null })
+    details.set(id, e)
+    if (details.size > 3000) details.delete(details.keys().next().value)
+  }
+  return e.p
+}
+export function useLibEpoch() { return useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => epoch) }
+
+/** Details for a (small) list of ids; re-renders as they arrive. Returns Map id→detail. */
+export function useDetails(ids, max = 60) {
+  const ep = useLibEpoch()
+  const [, setTick] = useState(0)
+  const key = ids.slice(0, max).join(',')
+  useEffect(() => {
+    let alive = true
+    const want = ids.slice(0, max).filter(id => peekDetail(id) === undefined)
+    if (want.length) Promise.all(want.map(getDetail)).then(() => alive && setTick(t => t + 1))
+    return () => { alive = false }
+  }, [key, ep]) // eslint-disable-line react-hooks/exhaustive-deps
+  const m = new Map()
+  for (const id of ids.slice(0, max)) { const d = peekDetail(id); if (d) m.set(id, d) }
+  return m
+}
+
+// ---- formatting ----
+export const SIZES = [92, 116, 140, 172, 214]
+export const STATUS_T = { want: '想读', reading: '在读', done: '读完' }
+export const firstAuthor = a => (Array.isArray(a) ? a[0] : String(a || '').split(/\s*&\s*/)[0]) || ''
+export const authorsText = a => Array.isArray(a) ? a.join(' & ') : String(a || '')
+export function fmtSize(n) {
+  if (!n && n !== 0) return ''
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB'
+  return (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' MB'
+}
+export function ago(iso) {
+  if (!iso) return ''
+  const t = Date.parse(iso); if (isNaN(t)) return ''
+  const d = Math.floor((Date.now() - t) / 86400e3)
+  if (d < 1) return '今天'
+  if (d < 10) return d + ' 天前'
+  const dt = new Date(t)
+  return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0')
+}
+export const year = iso => { const y = String(iso || '').slice(0, 4); return /^\d{4}$/.test(y) && y !== '0101' && +y >= 1000 ? y : '' }
+export function Stars({ rating = 0, size, onPick }) {
+  const n = Math.max(0, Math.min(5, Math.round((rating || 0) / 2)))
+  return <span className="lib-stars" style={size ? { fontSize: size } : null}>
+    {[1, 2, 3, 4, 5].map(k => <span key={k} className={k <= n ? '' : 'o'} onClick={onPick ? e => { e.stopPropagation(); onPick(k) } : undefined}>★</span>)}
+  </span>
+}
+export function Hl({ text, q }) {
+  const s = String(text ?? '')
+  const t = (q || '').trim().split(/\s+/)[0]
+  if (!t) return s
+  const i = s.toLowerCase().indexOf(t.toLowerCase())
+  if (i < 0) return s
+  return <>{s.slice(0, i)}<mark>{s.slice(i, i + t.length)}</mark>{s.slice(i + t.length)}</>
+}
+export const phColor = title => `hsl(${hash(String(title || '')) % 360} 22% 72%)`
+
+/** Minimal HTML sanitizer for Calibre comments (strip scripts, handlers, js: urls). */
+export function sanitize(html) {
+  if (!html) return ''
+  try {
+    const doc = new DOMParser().parseFromString(String(html), 'text/html')
+    doc.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,button,textarea,select').forEach(n => n.remove())
+    doc.body.querySelectorAll('*').forEach(n => {
+      for (const a of [...n.attributes]) {
+        const k = a.name.toLowerCase(), v = a.value.trim().toLowerCase()
+        if (k.startsWith('on') || k === 'style' || ((k === 'href' || k === 'src' || k === 'xlink:href') && !/^(https?:|#|mailto:)/.test(v))) n.removeAttribute(a.name)
+      }
+      if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noreferrer') }
+    })
+    return doc.body.innerHTML
+  } catch { return '' }
+}
+
+// ---- cover with status badge + progress (prototype .cover/.badge-st/.prog) ----
+export const Cover = memo(function Cover({ id, title, authors, cover, v, w, badges = true, eager = false }) {
+  const url = coverUrl({ id, cover, v })
+  const [bad, setBad] = useState(null)
+  const h = Math.round(w * 1.5)
+  const m = badges ? readingMeta(id) : null
+  return <div className="lib-cv" style={{ width: w, height: h, background: phColor(title) }}>
+    {url && bad !== url
+      ? <img key={url} src={url} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false}
+          onLoad={e => e.currentTarget.classList.add('ld')} onError={() => setBad(url)} />
+      : <GenCover title={title || '未命名'} author={firstAuthor(authors)} width={w} />}
+    {m && <Badge m={m} />}
+    {m && m.status === 'reading' && <div className="prog"><i style={{ width: m.progress + '%' }} /></div>}
+  </div>
+})
+
+function Badge({ m }) {
+  if (m.status === 'reading') return <span className="badge-st" title={`在读 ${m.progress}%（示例）`}>
+    <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="2.4" />
+      <circle cx="8" cy="8" r="6" fill="none" stroke="#fff" strokeWidth="2.4" strokeDasharray={`${(m.progress / 100 * 37.7).toFixed(1)} 40`} transform="rotate(-90 8 8)" /></svg></span>
+  if (m.status === 'done') return <span className="badge-st" title="读完（示例）"><Icon name="done" style={{ strokeWidth: 2.2 }} /></span>
+  if (m.onDevice) return <span className="badge-st" title="在设备上（示例）"><Icon name="dev" /></span>
+  return null
+}
+
+/** Context-menu items for a book (W4 ContextMenu contract: {label, icon?, kbd?, run} | {sep:true}). */
+export function bookMenu(row, n = 1) {
+  const multi = n > 1
+  return [
+    { label: multi ? `打开（共选中 ${n} 本）` : '打开', icon: 'book', kbd: '↵', run: () => nav('book', { id: row.id, title: row.title }) },
+    { label: '阅读', icon: 'read', kbd: 'Space', run: () => nav('reader', { id: row.id, title: row.title }) },
+    { sep: true },
+    { label: multi ? `发送 ${n} 本到设备` : '发送到设备', icon: 'dev', kbd: MOD + '⇧D', run: () => wip('发送到设备') },
+    { label: multi ? `批量编辑 ${n} 本` : '编辑元数据', icon: 'edit', kbd: 'F2', run: () => wip('编辑元数据') },
+    { label: '转换格式', icon: 'sync', run: () => wip('转换格式') },
+    { label: '加入书单…', icon: 'list', kbd: MOD + 'L', run: () => wip('加入书单') },
+    { sep: true },
+    { label: isMac ? '在 Finder 中显示' : '在文件夹中显示', icon: 'folder', run: () => wip(isMac ? '在 Finder 中显示' : '在文件夹中显示') },
+    { sep: true },
+    { label: multi ? `删除 ${n} 本` : '删除', icon: 'trash', kbd: '⌫', run: () => wip('删除') },
+  ]
+}

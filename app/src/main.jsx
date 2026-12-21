@@ -1,8 +1,9 @@
 import { createRoot } from 'react-dom/client'
 import { invoke } from '@tauri-apps/api/core'
-import { isTauri } from './api.js'
 
 // Bench modes (driven by bench/run.py via BS_BENCH_*) keep the original M0 code paths untouched.
+// Don't import api.js/mock.js here: bench paths must not pay for the new UI's modules.
+const isTauri = !!window.__TAURI_INTERNALS__
 const cfg = isTauri ? await invoke('bench_config') : { mode: '' }
 window.__cfg = cfg
 window.blog = m => isTauri ? invoke('bench_log', { msg: String(m) }).catch(() => {}) : console.log(m)

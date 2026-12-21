@@ -100,3 +100,4 @@ svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stro
 .btn.ghost{border-color:transparent;background:none;color:var(--text-2)}
 .btn.ghost:hover{background:var(--accent-soft);color:var(--text)}
 .crumb .sep{color:var(--text-3)}
+.app>.side{grid-column:1;grid-row:2}.app>.main{grid-column:2;grid-row:2}.app>.insp{grid-column:3;grid-row:2}

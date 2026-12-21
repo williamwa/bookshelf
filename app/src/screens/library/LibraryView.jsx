@@ -1,2 +1,562 @@
-// PLACEHOLDER — to be replaced by worker.
-export function LibraryView() { return <div className="placeholder">书库 · 开发中</div> }
+// Library screen (W1): header bar, virtualized cover wall / list, selection, context menu, drag-drop, browse pages.
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { useStore, set, get, nav, openOverlay } from '../../store.js'
+import { libWindow, onLibraryChanged, readingMeta, isTauri, coverUrl } from '../../api.js'
+import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
+import { Icon, wip, MOD } from '../../ui/kit.jsx'
+import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu } from './parts.jsx'
+import './library.css'
+
+const PAGE = 240
+const PAD = 20
+const LIST_ROW = 32, THEAD = 30
+const TITLES = { all: '书库', inbox: '待整理', reading: '在读', want: '想读', done: '读完', authors: '作者', series: '丛书', tags: '标签' }
+const REAL_SORTS = new Set(['added', 'title', 'author', 'pubdate'])
+const SORTS = [['added', '最近添加'], ['title', '书名'], ['author', '作者'], ['pubdate', '出版日期'], ['rating', '评分'], ['progress', '阅读进度']]
+const shelfOf = k => [...shelves, ...smartShelves].find(s => s.id === k)
+
+// scroll position survives library → book page → back (UI.md §8 #3)
+let lastScroll = { key: '', top: 0 }
+
+export function LibraryView({ params }) {
+  const filter = params?.filter || 'all'
+  if (filter === 'authors' || filter === 'series' || filter === 'tags') return <Browse kind={filter} />
+  return <Library filter={filter} />
+}
+
+// ---------------------------------------------------------------- data
+function useDebounced(v, ms) {
+  const [d, setD] = useState(v)
+  useEffect(() => {
+    if (!v) { setD(v); return }          // clearing the search is instant
+    const t = setTimeout(() => setD(v), ms)
+    return () => clearTimeout(t)
+  }, [v, ms])
+  return d
+}
+
+/** Paged window over lib_window. Old results stay on screen until the first page of a new (sort, query) arrives. */
+function useLibrary(sort, query) {
+  const [, bump] = useReducer(x => x + 1, 0)
+  const s = useRef(null)
+  if (!s.current) s.current = { pages: new Map(), total: null, gen: 0, inflight: new Set(), ready: false, swaps: 0, ms: 0, err: null, q: '' }
+
+  const load = useCallback((p, gen) => {
+    const st = s.current, k = gen + ':' + p
+    if (st.inflight.has(k)) return
+    st.inflight.add(k)
+    const t0 = performance.now()
+    libWindow({ sort, query, offset: p * PAGE, limit: PAGE }).then(r => {
+      if (gen !== st.gen) return
+      const rows = Array.isArray(r?.rows) ? r.rows : []
+      rememberRows(rows)
+      if (!st.ready) { st.pages = new Map(); st.ready = true; st.swaps++; st.q = query; st.ms = performance.now() - t0 }
+      st.pages.set(p, rows)
+      st.total = Number(r?.total) || 0
+      st.err = null
+      bump()
+    }, e => {
+      st.inflight.delete(k)
+      if (gen === st.gen) { st.err = String(e?.message || e); bump() }
+    })
+  }, [sort, query])
+
+  useEffect(() => {
+    const st = s.current
+    st.gen++; st.ready = false; st.inflight = new Set()
+    load(0, st.gen)
+  }, [load])
+
+  // Calibre changed on disk: refetch held pages in place
+  useEffect(() => onLibraryChanged(() => {
+    const st = s.current
+    st.gen++; st.inflight = new Set()
+    const held = [...st.pages.keys()]
+    for (const p of held.length ? held : [0]) load(p, st.gen)
+  }), [load])
+
+  const st = s.current
+  return {
+    total: st.total, ready: st.ready, swaps: st.swaps, ms: st.ms, err: st.err, q: st.q, gen: st.gen,
+    rowAt: i => st.pages.get(Math.floor(i / PAGE))?.[i % PAGE],
+    ensure(i0, i1) {
+      if (!st.ready || st.total == null) return
+      const last = Math.min(i1, st.total - 1)
+      for (let p = Math.floor(Math.max(0, i0) / PAGE); p <= Math.floor(last / PAGE); p++) if (!st.pages.has(p)) load(p, st.gen)
+    },
+    loadedRows(i0, i1) {
+      const out = []
+      for (let i = Math.max(0, i0); i <= i1; i++) { const r = st.pages.get(Math.floor(i / PAGE))?.[i % PAGE]; if (r) out.push(r) }
+      return out
+    },
+    allLoaded() { const out = []; for (const p of [...st.pages.keys()].sort((a, b) => a - b)) out.push(...st.pages.get(p)); return out },
+  }
+}
+
+// ---------------------------------------------------------------- main view
+function Library({ filter }) {
+  const view = useStore(s => s.view), lvl = useStore(s => s.coverSize), sort = useStore(s => s.sort)
+  const query = useStore(s => s.query), selection = useStore(s => s.selection)
+  const dq = useDebounced(query.trim(), 80)
+  const lib = useLibrary(sort, dq)
+  const vpRef = useRef(null), hintRef = useRef(null)
+  const [width, setWidth] = useState(0)
+  const [focus, setFocus] = useState(-1)
+  const anchor = useRef(0)
+  const selSet = useMemo(() => new Set(selection), [selection])
+  const isWall = view !== 'list'
+
+  // ---- layout ----
+  useLayoutEffect(() => {
+    const el = vpRef.current; if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const cw = SIZES[Math.max(0, Math.min(4, lvl | 0))] || 140
+  const W = Math.max(0, width - PAD * 2)
+  const cols = Math.max(1, Math.floor((W + 18) / (cw + 18)))
+  const gap = cols > 1 ? Math.min(40, Math.max(18, (W - cols * cw) / (cols - 1))) : 0
+  const rowH = Math.round(cw * 1.5) + 52 + 16
+  const total = lib.total ?? 0
+  const count = isWall ? Math.ceil(total / cols) : total
+
+  const v = useVirtualizer({
+    count, getScrollElement: () => vpRef.current,
+    estimateSize: () => (isWall ? rowH : LIST_ROW),
+    overscan: isWall ? 2 : 12,
+    paddingStart: isWall ? PAD : 0, paddingEnd: isWall ? PAD : 0,
+    scrollMargin: isWall ? 0 : THEAD,
+  })
+  useEffect(() => { v.measure() }, [isWall, rowH, cols]) // eslint-disable-line react-hooks/exhaustive-deps
+  const items = v.getVirtualItems()
+  const first = items.length ? (isWall ? items[0].index * cols : items[0].index) : 0
+  const last = items.length ? (isWall ? (items[items.length - 1].index + 1) * cols - 1 : items[items.length - 1].index) : -1
+  useEffect(() => { lib.ensure(first, last) })
+
+  // ---- status bar + libTotal ----
+  useEffect(() => {
+    if (!lib.ready) return
+    if (!lib.q) set({ libTotal: lib.total, status: '' })
+    else set({ status: `搜索「${lib.q}」· ${lib.total.toLocaleString()} 本 · ${lib.ms.toFixed(0)} ms` })
+  }, [lib.ready, lib.swaps, lib.total, lib.q, lib.ms])
+  useEffect(() => () => { if (get().status.startsWith('搜索「')) set({ status: '' }) }, [])
+
+  // ---- scroll: reset on new results, restore after coming back ----
+  const scrollKey = filter + '|' + sort + '|' + dq + '|' + view
+  const restored = useRef(false)
+  useLayoutEffect(() => {
+    if (!lib.ready || !vpRef.current) return
+    if (!restored.current) { restored.current = true; if (lastScroll.key === scrollKey) { vpRef.current.scrollTop = lastScroll.top; return } }
+    vpRef.current.scrollTop = 0
+  }, [lib.swaps]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keyRef = useRef(scrollKey); keyRef.current = scrollKey
+  useEffect(() => () => { if (vpRef.current) lastScroll = { key: keyRef.current, top: vpRef.current.scrollTop } }, [])
+
+  // focus the grid so arrows work right away (unless the user is typing in the search box)
+  useEffect(() => {
+    const a = document.activeElement
+    if (!a || a === document.body) vpRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  // ---- list view: idle-load details (series/tags/rating/formats/added) for visible rows only ----
+  const [, detTick] = useReducer(x => x + 1, 0)
+  useEffect(() => {
+    if (isWall || last < 0) return
+    const t = setTimeout(() => {
+      const ids = lib.loadedRows(first, last).map(r => r.id).filter(id => peekDetail(id) === undefined)
+      if (ids.length) Promise.all(ids.map(getDetail)).then(detTick)
+    }, 150)
+    return () => clearTimeout(t)
+  }, [isWall, first, last, lib.swaps, lib.gen]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- selection ----
+  const setSel = ids => set({ selection: ids })
+  const scrollTo = i => { if (i >= 0) v.scrollToIndex(isWall ? Math.floor(i / cols) : i, { align: 'auto' }) }
+  const pick = (i, e) => {
+    const r = lib.rowAt(i); if (!r) return
+    if (e && (e.metaKey || e.ctrlKey)) {
+      setSel(selSet.has(r.id) ? selection.filter(x => x !== r.id) : [...selection, r.id]); anchor.current = i
+    } else if (e && e.shiftKey) {
+      const a = Math.min(anchor.current, i), z = Math.max(anchor.current, i)
+      const ids = lib.loadedRows(a, z).map(x => x.id)
+      setSel([...new Set([...(e.metaKey || e.ctrlKey ? selection : []), ...ids])])
+    } else { setSel([r.id]); anchor.current = i }
+    setFocus(i)
+  }
+  const openBook = (i, reader) => { const r = lib.rowAt(i); if (r) nav(reader ? 'reader' : 'book', { id: r.id, title: r.title }) }
+
+  const onClick = e => {
+    const n = e.target.closest('[data-i]')
+    if (!n) { if (e.target === e.currentTarget || e.target.classList.contains('lib-sp')) setSel([]); return }
+    const i = +n.dataset.i
+    const act = e.target.closest('[data-act]')?.dataset.act
+    if (act) {
+      e.stopPropagation()
+      const r = lib.rowAt(i); if (!r) return
+      if (act === 'read') openBook(i, true)
+      else if (act === 'send') wip('发送到设备')
+      else if (act === 'more') { if (!selSet.has(r.id)) pick(i); const b = e.target.closest('[data-act]').getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: bookMenu(r, selSet.has(r.id) ? selection.length : 1) }) }
+      return
+    }
+    pick(i, e)
+  }
+  const onDouble = e => { const n = e.target.closest('[data-i]'); if (n && !e.target.closest('[data-act]')) openBook(+n.dataset.i, true) }
+  const onContext = e => {
+    const n = e.target.closest('[data-i]'); if (!n) return
+    e.preventDefault()
+    const i = +n.dataset.i, r = lib.rowAt(i); if (!r) return
+    let k = selection.length
+    if (!selSet.has(r.id)) { setSel([r.id]); anchor.current = i; setFocus(i); k = 1 }
+    openOverlay('contextmenu', { x: e.clientX, y: e.clientY, items: bookMenu(r, k) })
+  }
+
+  const onKey = e => {
+    if (e.target !== vpRef.current) return
+    const mod = e.metaKey || e.ctrlKey
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: isWall ? cols : 1, ArrowUp: isWall ? -cols : -1 }[e.key]
+    if (step && !mod) {
+      e.preventDefault()
+      if (!total) return
+      const cur = focus < 0 ? 0 : focus
+      const ni = focus < 0 ? 0 : Math.max(0, Math.min(total - 1, cur + step))
+      const r = lib.rowAt(ni)
+      if (e.shiftKey && r) {
+        const a = Math.min(anchor.current, ni), z = Math.max(anchor.current, ni)
+        setSel(lib.loadedRows(a, z).map(x => x.id))
+      } else if (r) { setSel([r.id]); anchor.current = ni }
+      setFocus(ni); scrollTo(ni)
+      return
+    }
+    const fi = focus
+    if (e.key === 'Enter' && fi >= 0) { e.preventDefault(); openBook(fi, mod) }
+    else if (e.key === ' ' && fi >= 0) { e.preventDefault(); openBook(fi, true) }
+    else if (e.key === 'Escape' && !get().overlay && selection.length) { setSel([]) }
+    else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(lib.allLoaded().map(r => r.id)) }
+    else if (/^[1-5]$/.test(e.key) && !mod && selection.length) wip('评分')
+    else if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) wip('移到回收站')
+    else if (e.key === 'F2' && selection.length) wip('编辑元数据')
+    else if (e.key.length === 1 && !mod && !e.altKey && e.key !== ' ') {
+      document.querySelector('.titlebar .search input')?.focus() // typing in the library = search (UI.md §8 #4)
+    }
+  }
+
+  // ⌘− / ⌘= cover size (window-wide while the library is shown)
+  useEffect(() => {
+    const k = e => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      if (e.key === '=' || e.key === '+') { e.preventDefault(); set(s => ({ coverSize: Math.min(4, s.coverSize + 1) })) }
+      else if (e.key === '-') { e.preventDefault(); set(s => ({ coverSize: Math.max(0, s.coverSize - 1) })) }
+    }
+    addEventListener('keydown', k)
+    return () => removeEventListener('keydown', k)
+  }, [])
+
+  // keep focus index sane after new results
+  useEffect(() => { setFocus(-1) }, [lib.swaps])
+
+  // ---- scroll position hint (UI.md §6.1) ----
+  const hideT = useRef(0), lastTop = useRef(0)
+  const onScroll = () => {
+    const el = vpRef.current, h = hintRef.current; if (!el || !h || total < 200) return
+    const dy = Math.abs(el.scrollTop - lastTop.current); lastTop.current = el.scrollTop
+    if (dy < 300 && !h.classList.contains('show')) return     // only on fast scroll / scrollbar drag
+    const frac = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)
+    const idx = Math.min(total - 1, Math.floor(frac * total))
+    const r = lib.rowAt(idx)
+    const lbl = sort === 'title' && r ? String(r.title || '').slice(0, 1).toUpperCase()
+      : sort === 'author' && r ? String(r.authors || '').slice(0, 1).toUpperCase() : ''
+    h.textContent = (lbl ? lbl + ' · ' : '') + `${(idx + 1).toLocaleString()} / ${total.toLocaleString()}`
+    h.style.top = (el.offsetTop + 8 + frac * (el.clientHeight - 40)) + 'px'
+    h.classList.add('show')
+    clearTimeout(hideT.current); hideT.current = setTimeout(() => h.classList.remove('show'), 600)
+  }
+
+  // ---- header ----
+  const shelf = shelfOf(filter)
+  const title = TITLES[filter] || shelf?.name || '书库'
+  const notice = filterNotice(filter, shelf)
+  const setSort = val => { if (REAL_SORTS.has(val)) set({ sort: val }); else wip('按' + (SORTS.find(x => x[0] === val)?.[1] || val) + '排序') }
+  const q = lib.q
+
+  let body
+  if (lib.err && !lib.ready) body = <Empty icon="lib" title="书库加载失败" sub={lib.err} />
+  else if (lib.ready && total === 0 && q) body = <SearchEmpty q={q} />
+  else if (lib.ready && total === 0) body = <LibraryEmpty />
+
+  return <div className="lib">
+    <div className="bar">
+      <h1>{title}</h1>
+      {filter !== 'all' && <span className="chip">{shelf ? (shelf.rule ? '智能书架：' : '书单：') + shelf.name : '状态：' + title}
+        <button className="x" title="清除" onClick={() => nav('library', { filter: 'all' })}>×</button></span>}
+      {query && <span className="chip">包含 “{query}” <button className="x" title="清除搜索" onClick={() => set({ query: '' })}>×</button></span>}
+      <button className="chip add" onClick={() => wip('筛选条件')}>+ 筛选</button>
+      <span className="spacer" />
+      <span className="count">{lib.total == null ? '…' : total.toLocaleString() + ' 本'}</span>
+      <label className="size" title={`封面大小 ${MOD}− / ${MOD}=`} style={{ visibility: isWall ? 'visible' : 'hidden' }}>
+        <svg className="i" viewBox="0 0 16 16" style={{ width: 11 }}><rect x="3" y="2" width="10" height="12" rx="1" /></svg>
+        <input type="range" min="0" max="4" step="1" value={lvl} onChange={e => set({ coverSize: +e.target.value })} />
+        <svg className="i" viewBox="0 0 16 16"><rect x="2" y="1" width="12" height="14" rx="1" /></svg>
+      </label>
+      <span className="seg">
+        <button className={isWall ? 'on' : ''} title={`封面墙 ${MOD}1`} onClick={() => set({ view: 'wall' })}><Icon name="grid" size={13} />封面</button>
+        <button className={!isWall ? 'on' : ''} title={`列表 ${MOD}2`} onClick={() => set({ view: 'list' })}><Icon name="list" size={13} />列表</button>
+      </span>
+      <span className="seg"><select value={sort} onChange={e => setSort(e.target.value)} title="排序">
+        {SORTS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+      </select></span>
+    </div>
+    {notice && <div className="lib-notice"><Icon name="smart" size={13} /><span>{notice}</span></div>}
+    <div className={'viewport' + (isWall ? '' : ' listvp')} ref={vpRef} tabIndex={0} onKeyDown={onKey} onScroll={onScroll}
+      onClick={body ? undefined : onClick} onDoubleClick={body ? undefined : onDouble} onContextMenu={body ? undefined : onContext}>
+      {body}
+      {!body && !isWall && <ListHead sort={sort} setSort={setSort} />}
+      {!body && <div className="lib-sp" style={{ height: v.getTotalSize() }}>
+        {isWall ? items.flatMap(it => {
+          const out = []
+          for (let c = 0; c < cols; c++) {
+            const i = it.index * cols + c
+            if (i >= total) break
+            const r = lib.rowAt(i)
+            out.push(<Card key={i} row={r} i={i} x={PAD + c * (cw + gap)} y={it.start} w={cw}
+              sel={!!r && selSet.has(r.id)} focus={i === focus} q={q} />)
+          }
+          return out
+        }) : items.map(it => {
+          const r = lib.rowAt(it.index)
+          return <Row key={it.index} row={r} i={it.index} y={it.start - THEAD} sel={!!r && selSet.has(r.id)} focus={it.index === focus}
+            q={q} d={r ? peekDetail(r.id) : undefined} />
+        })}
+      </div>}
+    </div>
+    <div className="scroll-hint" ref={hintRef} />
+    <DropZone />
+  </div>
+}
+
+function filterNotice(filter, shelf) {
+  if (filter === 'all') return null
+  if (filter === 'inbox') return '「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍'
+  if (TITLES[filter]) return `筛选「${TITLES[filter]}」需要阅读数据（M2），当前显示全部书籍；封面角标为示例`
+  if (shelf?.rule) return `智能书架规则 ${shelf.rule} 需要筛选接口，当前显示全部书籍`
+  if (shelf) return `书单「${shelf.name}」需要书单数据（M2），当前显示全部书籍`
+  return null
+}
+
+// ---------------------------------------------------------------- wall card
+const Card = memo(function Card({ row, i, x, y, w, sel, focus, q }) {
+  const style = { transform: `translate(${x}px,${y}px)`, width: w }
+  if (!row) return <div className="card ph" data-i={i} style={style}>
+    <div className="lib-cv" style={{ width: w, height: Math.round(w * 1.5) }} />
+    <div className="meta"><div className="ph-line" style={{ width: '80%' }} /><div className="ph-line" style={{ width: '50%' }} /></div>
+  </div>
+  return <div className={'card' + (sel ? ' sel' : '') + (focus ? ' focus' : '')} data-i={i} style={style}>
+    <div className="cwrap">
+      <Cover id={row.id} title={row.title} authors={row.authors} cover={row.cover} v={row.v} w={w} />
+      {w >= 116 && <div className="hov">
+        <button data-act="read" title="阅读（空格）"><Icon name="book" size={13} /></button>
+        <button data-act="send" title="发送到设备"><Icon name="dev" size={13} /></button>
+        <button data-act="more" title="更多"><Icon name="more" size={13} /></button>
+      </div>}
+    </div>
+    <div className="meta">
+      <div className="t" title={row.title}><Hl text={row.title} q={q} /></div>
+      <div className="a"><Hl text={row.authors} q={q} /></div>
+    </div>
+  </div>
+})
+
+// ---------------------------------------------------------------- list view
+const COLS = [
+  ['', null], ['书名', 'title'], ['作者', 'author'], ['丛书', 'series'], ['标签', 'tags'], ['评分', 'rating'],
+  ['进度', 'progress'], ['格式', 'formats'], ['添加', 'added'],
+]
+function ListHead({ sort, setSort }) {
+  return <div className="thead cols" onClick={e => e.stopPropagation()}>
+    {COLS.map(([t, k], n) => <div key={n} className={k ? 'sortable' + (sort === k ? ' on' : '') : ''}
+      onClick={k ? () => (REAL_SORTS.has(k) ? set({ sort: k }) : wip(`按${t}排序`)) : undefined}>
+      {t}{sort === k && <span className="arr">{k === 'added' || k === 'pubdate' ? '▼' : '▲'}</span>}</div>)}
+  </div>
+}
+
+const Row = memo(function Row({ row, i, y, sel, focus, q, d }) {
+  const style = { transform: `translateY(${y}px)` }
+  if (!row) return <div className="row cols ph" data-i={i} style={style}>
+    <div><span className="mini" style={{ background: 'var(--line)' }} /></div>
+    <div><div className="ph-line" style={{ width: '60%' }} /></div><div><div className="ph-line" style={{ width: '50%' }} /></div><div /><div /><div /><div /><div /><div />
+  </div>
+  const m = readingMeta(row.id)
+  const url = coverUrl(row)
+  const pr = m.status === 'done' ? <span className="muted">✓ 读完</span>
+    : m.progress ? <><span className="pbar"><i style={{ width: m.progress + '%' }} /></span>{m.progress}%</>
+      : m.status === 'want' ? <span className="muted">想读</span> : null
+  const wait = d === undefined ? <span className="ph-line" style={{ width: 36, display: 'inline-block' }} /> : null
+  return <div className={'row cols' + (sel ? ' sel' : '') + (focus ? ' focus' : '')} data-i={i} style={style}>
+    <div>{url ? <img className="mini" src={url} alt="" loading="lazy" decoding="async" draggable={false} />
+      : <span className="mini" style={{ background: phColor(row.title) }} />}</div>
+    <div className="tt" title={row.title}><Hl text={row.title} q={q} /></div>
+    <div><Hl text={row.authors} q={q} /></div>
+    <div className="muted">{wait || (d?.series ? `${d.series} #${fmtIdx(d.series_index)}` : '—')}</div>
+    <div className="muted">{wait || (d?.tags?.length ? d.tags.join(', ') : '—')}</div>
+    <div>{wait || <Stars rating={d?.rating} />}</div>
+    <div>{pr}</div>
+    <div>{wait || (d?.formats || []).map(f => <span key={f.fmt} className="fmt">{f.fmt}</span>)}</div>
+    <div className="muted">{wait || ago(d?.timestamp)}</div>
+  </div>
+})
+const fmtIdx = n => (n == null ? '' : Number.isInteger(+n) ? String(+n) : String(n))
+
+// ---------------------------------------------------------------- empty states (UI.md §5.6, §5.2)
+function Empty({ icon, title, sub, children }) {
+  return <div className="lib-empty"><div className="ic"><Icon name={icon} size={30} /></div>
+    <b>{title}</b>{sub && <p className="muted">{sub}</p>}{children && <div className="acts">{children}</div>}</div>
+}
+function SearchEmpty({ q }) {
+  return <Empty icon="search" title={`没有找到「${q}」`} sub="试试更短的关键词、作者名，或在正文中搜索">
+    <button className="btn" onClick={() => wip('全文搜索')}><Icon name="toc" />在全文中搜索</button>
+    <button className="btn" onClick={() => set({ query: '' })}><Icon name="x" />清除搜索</button>
+    <button className="btn" onClick={() => wip('用 AI 理解')}><Icon name="sparkle" />用 AI 理解</button>
+  </Empty>
+}
+function LibraryEmpty() {
+  return <div className="lib-empty big">
+    <b className="serif">把书拖到这里</b>
+    <div className="acts">
+      <button className="btn primary" onClick={() => openOverlay('import')}><Icon name="import" />选择文件</button>
+      <button className="btn" onClick={() => wip('选择文件夹')}><Icon name="folder" />选择文件夹</button>
+      <button className="btn" onClick={() => nav('onboarding')}><Icon name="sync" />从 Calibre 迁移</button>
+    </div>
+    <p className="muted">支持 EPUB、PDF、MOBI、AZW3、TXT、CBZ…</p>
+  </div>
+}
+
+// ---------------------------------------------------------------- drag & drop (UI.md §5.1)
+const baseName = p => String(p).split(/[\\/]/).pop()
+function DropZone() {
+  const [n, setN] = useState(-1) // -1 hidden, else number of files (0 = unknown)
+  useEffect(() => {
+    if (isTauri) {
+      // Tauri intercepts OS file drops; DOM drop events don't carry files there.
+      let un = null, dead = false
+      try {
+        getCurrentWebview().onDragDropEvent(ev => {
+          const p = ev.payload || {}
+          if (p.type === 'enter') setN(p.paths?.length || 0)
+          else if (p.type === 'leave') setN(-1)
+          else if (p.type === 'drop') {
+            setN(-1)
+            if (p.paths?.length) openOverlay('import', { files: p.paths.map(baseName) })
+          }
+        }).then(f => { if (dead) f(); else un = f }, () => {})
+      } catch { /* webview API unavailable */ }
+      return () => { dead = true; un?.() }
+    }
+    let depth = 0
+    const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files')
+    const enter = e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; setN(e.dataTransfer.items?.length || 0) }
+    const over = e => { if (hasFiles(e)) e.preventDefault() }
+    const leave = e => { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; setN(-1) } }
+    const drop = e => {
+      if (!hasFiles(e)) return
+      e.preventDefault(); depth = 0; setN(-1)
+      const names = [...(e.dataTransfer.files || [])].map(f => f.name)
+      if (names.length) openOverlay('import', { files: names })
+    }
+    document.addEventListener('dragenter', enter); document.addEventListener('dragover', over)
+    document.addEventListener('dragleave', leave); document.addEventListener('drop', drop)
+    return () => {
+      document.removeEventListener('dragenter', enter); document.removeEventListener('dragover', over)
+      document.removeEventListener('dragleave', leave); document.removeEventListener('drop', drop)
+    }
+  }, [])
+  return <div className={'dropzone' + (n >= 0 ? ' show' : '')}>
+    <Icon name="import" style={{ width: 36, height: 36, color: 'var(--accent)' }} />
+    <b>松手导入{n > 0 ? ` ${n} 个文件` : ''}</b>
+    <span className="muted">支持 EPUB · PDF · MOBI · AZW3 · TXT · CBZ · ZIP 压缩包</span>
+  </div>
+}
+
+// ---------------------------------------------------------------- browse: authors / series / tags (UI.md §4.1 groups)
+function groupMock(kind) {
+  const m = new Map()
+  for (const b of mockBooks) {
+    const keys = kind === 'series' ? (b.series ? [b.series] : []) : (b.tags || [])
+    for (const k of keys) {
+      let g = m.get(k); if (!g) m.set(k, g = { name: k, n: 0, rows: [] })
+      g.n++; if (g.rows.length < 3) g.rows.push({ id: b.id, title: b.title, authors: b.authors.join(' & '), cover: false, v: 0 })
+    }
+  }
+  return [...m.values()]
+}
+function groupRows(rows) {
+  const m = new Map()
+  for (const r of rows) for (const a of String(r.authors || '未知作者').split(/\s*&\s*/)) {
+    const k = a || '未知作者'
+    let g = m.get(k); if (!g) m.set(k, g = { name: k, n: 0, rows: [] })
+    g.n++; if (g.rows.length < 3) g.rows.push(r)
+  }
+  return [...m.values()]
+}
+
+function Browse({ kind }) {
+  const [groups, setGroups] = useState(null)
+  const [err, setErr] = useState(null)
+  const [order, setOrder] = useState('n')
+  const [fq, setFq] = useState('')
+  const [limit, setLimit] = useState(150)
+  const ep = useLibEpochLocal()
+  useEffect(() => {
+    let alive = true
+    if (kind === 'authors') {
+      libWindow({ sort: 'author', query: '', offset: 0, limit: 200000 })
+        .then(r => { if (alive) { const rows = r?.rows || []; setGroups(groupRows(rows)); set({ libTotal: Number(r?.total) || rows.length }) } },
+          e => alive && setErr(String(e?.message || e)))
+    } else setGroups(groupMock(kind))
+    return () => { alive = false }
+  }, [kind, ep])
+  const list = useMemo(() => {
+    if (!groups) return []
+    const f = fq.trim().toLowerCase()
+    const l = f ? groups.filter(g => g.name.toLowerCase().includes(f)) : groups.slice()
+    l.sort(order === 'n' ? (a, b) => b.n - a.n || a.name.localeCompare(b.name, 'zh') : (a, b) => a.name.localeCompare(b.name, 'zh'))
+    return l
+  }, [groups, fq, order])
+  const unit = { authors: '位作者', series: '套丛书', tags: '个标签' }[kind]
+  const go = name => { set({ query: name }); nav('library', { filter: 'all' }) }
+  return <div className="lib">
+    <div className="bar">
+      <h1>{TITLES[kind]}</h1>
+      <label className="lib-filter"><Icon name="search" size={13} /><input placeholder={`筛选${TITLES[kind]}…`} value={fq} onChange={e => { setFq(e.target.value); setLimit(150) }} /></label>
+      <span className="spacer" />
+      <span className="count">{groups ? `${list.length.toLocaleString()} ${unit}` : '…'}</span>
+      <span className="seg">
+        <button className={order === 'n' ? 'on' : ''} onClick={() => setOrder('n')}>按数量</button>
+        <button className={order === 'name' ? 'on' : ''} onClick={() => setOrder('name')}>按名称</button>
+      </span>
+    </div>
+    {kind !== 'authors' && <div className="lib-notice"><Icon name="smart" size={13} />
+      <span>{TITLES[kind]}浏览需要后端返回{TITLES[kind]}字段（lib_window 尚未提供），当前为示例数据</span></div>}
+    <div className="viewport">
+      {err ? <Empty icon="user" title="加载失败" sub={err} />
+        : !groups ? <div className="lib-groups">{Array.from({ length: 12 }, (_, k) => <div key={k} className="grp ph"><div className="stk" /><div className="ph-line" style={{ width: '60%' }} /></div>)}</div>
+          : !list.length ? <Empty icon={kind === 'authors' ? 'user' : kind === 'series' ? 'series' : 'tag'} title={`没有匹配的${TITLES[kind]}`} />
+            : <div className="lib-groups">
+              {list.slice(0, limit).map(g => <div key={g.name} className="grp" onClick={() => go(g.name)} title={`在书库中查看「${g.name}」`}>
+                <div className="stk">{g.rows.slice(0, 3).map((r, k) => <div key={r.id} className="s" style={{ left: k * 26, zIndex: 3 - k, transform: `rotate(${(k - 1) * 4}deg)` }}>
+                  <Cover id={r.id} title={r.title} authors={r.authors} cover={r.cover} v={r.v} w={56} badges={false} /></div>)}</div>
+                <div className="nm">{kind === 'tags' && <Icon name="tag" size={12} />}{g.name}</div>
+                <div className="muted">{g.n.toLocaleString()} 本</div>
+              </div>)}
+              {list.length > limit && <div className="more"><button className="btn" onClick={() => setLimit(l => l + 300)}>显示更多（还有 {(list.length - limit).toLocaleString()}）</button></div>}
+            </div>}
+    </div>
+  </div>
+}
+function useLibEpochLocal() {
+  const [ep, setEp] = useState(0)
+  useEffect(() => onLibraryChanged(() => setEp(x => x + 1)), [])
+  return ep
+}

@@ -113,8 +113,8 @@ const shelfName = k => [...shelves, ...smartShelves].find(s => s.id === k)?.name
 function Sidebar({ route }) {
   const total = useStore(s => s.libTotal)
   const on = (name, params) => route.name === name && Object.entries(params).every(([k, v]) => route.params[k] === v)
-  const Item = ({ icon, label, name, params = {}, n, badge, dot }) =>
-    <div className={'nav' + (on(name, params) ? ' on' : '')}
+  const Item = ({ icon, label, name, params = {}, n, badge, dot, match = params }) =>
+    <div className={'nav' + (on(name, match) ? ' on' : '')}
       onClick={() => nav(name, params)}>
       <Icon name={icon} /><span>{label}</span>
       {dot && <i style={{ width: 6, height: 6, borderRadius: 3, background: '#3FA34D', marginLeft: 4 }} />}
@@ -140,7 +140,7 @@ function Sidebar({ route }) {
     <h6>设备</h6>
     {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind === 'usb'} />)}
     <div style={{ height: 12 }} />
-    <Item icon="gear" label="设置" name="settings" params={{ tab: 'general' }} />
+    <Item icon="gear" label="设置" name="settings" params={{ tab: 'general' }} match={{}} />
   </nav>
 }
 

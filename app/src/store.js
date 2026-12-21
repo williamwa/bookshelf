@@ -6,7 +6,8 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem('bs-ui') || 
 
 let state = {
   // route: {name, params}. names: home | library | book | reader | notes | devices | settings | onboarding
-  route: { name: 'library', params: { filter: 'all' } },
+  // first run → migration wizard (UI.md §5.7); afterwards Home (§8)
+  route: localStorage.getItem('bs-onboarded') ? { name: 'home', params: {} } : { name: 'onboarding', params: {} },
   back: [], fwd: [],
   theme: saved.theme || 'system',            // light | dark | system
   sidebar: saved.sidebar ?? true,
