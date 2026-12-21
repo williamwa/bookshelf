@@ -83,6 +83,8 @@ jobs:
       - name: Rust toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true   # keep the (slow) Windows build cached even when a bench step fails
 
       - uses: pnpm/action-setup@v4
         with:

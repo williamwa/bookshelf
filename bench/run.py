@@ -29,6 +29,11 @@ import sys
 import time
 from pathlib import Path
 
+# Windows consoles/pipes default to cp1252; -I ignores PYTHONUTF8, so force it here.
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parent.parent
 TMP = ROOT / "bench" / "tmp"
 EXE = ".exe" if os.name == "nt" else ""
@@ -192,7 +197,7 @@ def run_app(mode, env, timeout=180):
          "BS_T0_MS": str(int(time.time() * 1000)), **{k: str(v) for k, v in env.items()}}
     try:
         subprocess.run([str(app_bin())], cwd=ROOT, env=e, timeout=timeout,
-                       stdout=subprocess.DEVNULL, stderr=open(TMP / f"app-{mode}.log", "a"))
+                       stdout=subprocess.DEVNULL, stderr=open(TMP / f"app-{mode}.log", "a", encoding="utf-8"))
     except subprocess.TimeoutExpired:
         return {"error": f"timeout after {timeout}s (see bench/tmp/app-{mode}.log)"}
     if not out.exists():
