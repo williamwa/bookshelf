@@ -56,7 +56,7 @@ def log(*a):
 def run_json(cmd, timeout=1800, env=None):
     log(" ".join(str(c) for c in cmd))
     t = time.time()
-    p = subprocess.run([str(c) for c in cmd], cwd=ROOT, capture_output=True, text=True,
+    p = subprocess.run([str(c) for c in cmd], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=timeout, env={**os.environ, **(env or {})})
     if p.returncode != 0:
         raise RuntimeError(f"exit {p.returncode}: {p.stderr[-2000:]}")
@@ -74,7 +74,7 @@ def hardware():
          "python": platform.python_version(), "cpu_count": os.cpu_count()}
     def sh(*c):
         try:
-            return subprocess.run(c, capture_output=True, text=True, timeout=20).stdout.strip()
+            return subprocess.run(c, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout.strip()
         except Exception:
             return None
     if sys.platform == "darwin":
@@ -85,14 +85,20 @@ def hardware():
         h["model"] = sh("sysctl", "-n", "hw.model")
     elif sys.platform.startswith("linux"):
         try:
-            for l in open("/proc/cpuinfo"):
+            for l in open("/proc/cpuinfo", encoding="utf-8"):
                 if l.startswith("model name"):
                     h["cpu"] = l.split(":", 1)[1].strip(); break
-            for l in open("/proc/meminfo"):
+            for l in open("/proc/meminfo", encoding="utf-8"):
                 if l.startswith("MemTotal"):
                     h["mem_gb"] = round(int(l.split()[1]) / 2**20); break
         except OSError:
             pass
+    elif sys.platform == "win32":
+        ps = lambda q: sh("powershell", "-NoProfile", "-Command", q)
+        h["cpu"] = ps("(Get-CimInstance Win32_Processor | Select-Object -First 1).Name") or platform.processor()
+        mem = ps("(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory")
+        h["mem_gb"] = round(int(mem) / 2**30) if mem and mem.isdigit() else None
+        h["os_version"] = platform.version()
     else:
         h["cpu"] = platform.processor()
     h["rustc"] = sh("rustc", "--version")
@@ -191,7 +197,7 @@ def run_app(mode, env, timeout=180):
         return {"error": f"timeout after {timeout}s (see bench/tmp/app-{mode}.log)"}
     if not out.exists():
         return {"error": f"no report (see bench/tmp/app-{mode}.log)"}
-    return json.loads(out.read_text())
+    return json.loads(out.read_text(encoding="utf-8"))
 
 
 def step_app(args, R, which):
@@ -380,7 +386,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     base = out / f"{stamp}-{args.profile}-{platform.system().lower()}"
     base.with_suffix(".json").write_text(json.dumps({"meta": meta, "summary": S, "verdicts": verdicts, "raw": R},
-                                                    ensure_ascii=False, indent=1, default=str))
+                                                    ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     md = markdown(meta, verdicts)
     base.with_suffix(".md").write_text(md, encoding="utf-8")
     print(md)
