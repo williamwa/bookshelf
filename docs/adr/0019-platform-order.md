@@ -1,0 +1,25 @@
+# ADR-0019 平台顺序与跨平台验证时机
+
+- 状态：**已定**（发布顺序 macOS → Windows → Linux，DESIGN Q6）；**建议修改**（Windows 的性能验证提前到 M0 收尾）
+- 日期：2026-12-20 首次；2026-12-21 复核
+- 相关：ADR-0003、风险 R3
+
+## 证据
+
+- Calibre 官方统计（最近 60 天活跃安装约 285 万）：Windows 74.7%，macOS 18.9%，其他 6.4%（[calibre-usage](https://calibre-ebook.com/dynamic/calibre-usage)，页面未注明日期，2026-12-21 访问）。
+- M0 只在 macOS（M2 Pro）上测过；Windows（WebView2）和 Linux（WebKitGTK）**完全没有数据**。CI 从未运行过，且 CI 虚拟机没有 GPU，不能代替实体机（M0 报告 §5）。
+- Tauri 选型（ADR-0003）的最大未知数正是 Windows/Linux 的 WebView 表现。
+
+## 问题
+
+旧稿把 Windows 放在 M2（Beta）。但如果 Windows 上不达标，退路是换壳（Electron，ADR-0003），到 M2 才发现代价太大：M1 的全部前端工作都建立在这个假设上。
+
+## 当前方向
+
+1. 发布顺序不变：M1 Alpha 只发 macOS；M2 Beta 加 Windows；Linux 在 1.0 时“可用、指标只记录不设门槛”。
+2. **M0 收尾增加退出条件**：在一台中档 Windows 实体机上跑完 M0 的 bench（启动、即时搜索、封面墙滚动、EPUB/PDF 打开），结果写入 M0 报告。
+3. M1 期间 CI 在 Windows/Linux 上至少构建并跑核心测试。
+
+## 撤销成本
+
+低（只是提前测试）。
