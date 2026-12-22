@@ -571,7 +571,7 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 
 - 编码检测：BOM → 无 BOM 的 UTF-16（按 0 字节分布判断）→ UTF-8 → `chardetng`（GB18030/GBK、Big5、Shift_JIS、EUC-KR 等）。超过 512MB 的文件不转换。
 - 分章：中文 `第X章/回/节/卷…`（阿拉伯、全角、中文数字，可带“正文”前缀）、序章/楔子/后记/番外等；英文 `Chapter 12`、`CHAPTER IV`、`Part II`、`Prologue` 等；都没有时用从 1 开始递增的编号行；仍没有就按约 128KB 定长切分。连续 3 个以上标题之间没有正文视为目录，不切。超过 256KB 的章再按行切开。
-- 用到的地方：导入时的元数据（标题、作者从正文猜测）、全文索引（每章一节，和阅读器的 spine 一一对应）、阅读器（`bookfile://` 把 TXT 当作内存里生成的 EPUB 返回，最近 3 本缓存）。
+- 用到的地方：导入时的元数据（任意编码下读开头的 `书名：`/`作者：` 行，按文字判断语言；文件名有意义时仍以文件名为准）、全文索引（每章一节，和阅读器的 spine 一一对应）、阅读器（`bookfile://` 把 TXT 当作内存里生成的 EPUB 返回，最近 3 本缓存）。
 - 测量（release，本机）：50MB GB18030 文本解码加分章约 249ms，再生成 EPUB 共约 355ms，得到 11,682 章。
 
 ### 体检和重建（`crates/bs-library/src/doctor.rs`、`restore.rs`，F-212）
