@@ -147,3 +147,155 @@
 - 还不能从 `metadata.opf` 重建数据库（OPF 已经写好）。
 - 导入面板上原来的演示选项（联网补全元数据、导入后删除源文件、加入书架）已移除。TXT 分章预览仍然是演示。
 - 书的检查器（Inspector）里的编辑界面还没接到 `shelf_update`。命令和撤销/重做已经可用，目前只有设置页的“整理文件名”和“废纸篓”在用。
+
+## Slice 5 — 待整理、清理规则、去重合并、联网补全（2026-12-22）
+
+范围：F-213（规则清理，默认开，非 AI）、F-205（待整理）、F-206（去重合并）、F-204（联网补全 + 字段锁）。分支 `m2/inbox`。
+
+### 待 William 决定
+
+- **Google Books API Key**：不带 Key 的请求共用一个匿名额度。实测直接返回 429（`RESOURCE_EXHAUSTED`，额度为 0），所以不填 Key 时 Google Books 基本不可用。
+  - 现在的做法：只有 Open Library 稳定可用（无需 Key）；设置页可以填用户自己的 Key；
+  - 自动补全在没有 Key 时不调用 Google。
+  - 要不要随 app 发一个我们自己的 Key？发了就有配额管理和泄露的问题。
+- **自动补全默认关**（只在用户点“联网补全元数据…”时联网）。如果要默认开，需要在首次运行时说明。
+
+### schema（`crates/bs-library/src/schema.rs`，新增迁移块 v2，只增不改；协调者可重新编号）
+
+- `field_lock(book_id, field, locked_at)`：每本书每个字段的锁。
+- `suggestion`：
+  - 列：book_id（失败的导入为 NULL）、kind（metadata/duplicate/broken/weak）、rule、field、old、new、other_book、confidence、note、state（open/accepted/rejected）、fingerprint、时间戳。
+  - `id` 用 AUTOINCREMENT，删除后不会复用。复用会让界面上旧的建议 id 指到别的建议上（测试里真遇到过）。
+  - 唯一索引 `(book_id, fingerprint)`：被拒绝的建议不会再出现。
+
+### 清理规则（F-213，`cleanup.rs`）
+
+每条规则只产出建议：书、字段、旧值、新值、规则、可信度。不会自动改。按顺序串联，后一条的旧值是前一条的新值：
+
+1. 文件名识别：书名是文件名时，从文件名解析“作者 - 书名 (丛书 3)”和“《书名》作者”。
+2. 空白与标点。
+3. 作者姓名顺序：
+   - “Last, First”改为“First Last”，作者排序名保留“Last, First”；
+   - 去掉“著 / 编著”等中文署名后缀；
+   - 拆开合写的多位作者。
+   - 导入时已经做过一次 “Last, First” 规范化，所以这条主要处理中文后缀。
+4. 大小写：全大写或全小写改为标题式；中日韩文本不动。
+5. 缺少语言时从正文识别，只读一段样本。
+6. 信息不足：书名像文件名，或者没有作者。
+
+另有两类检查：
+
+- **疑似重复**：ISBN 相同、书名和作者归一化后相同、书名模糊匹配（strsim）。
+- **文件问题**：文件丢失、大小不符、zip/EPUB container 损坏、PDF/MOBI 文件头不对；失败的导入也列在这里。
+
+锁定的字段不出建议。
+
+### 待整理（F-205）
+
+- 侧栏“待整理”显示真实数量（`inbox-changed` 事件）。
+- 分组：元数据建议（按规则）、可能重复、文件问题、信息不足。
+- 操作：
+  - 逐条接受或忽略，也可以按规则“全部接受 / 全部忽略”；
+  - 重复 → 合并…；信息不足 → 联网补全…
+- 接受走正常的可撤销编辑路径（edit_log）：
+  - 一次接受是一个撤销组，toast 上有“撤销”；
+  - 接受前会检查：值已变的、字段被锁的，都跳过并删掉这条建议。
+- 忽略会被记住。
+- 新导入的书在导入结束后自动跑规则。设置为每个书库的 `meta`，默认开；在“设置 › 元数据”里可以关。
+
+### 合并（F-206，`merge.rs`）
+
+- 选一本保留；每个字段选用哪本的值，或者合并列表。标签和标识符默认取并集。
+- 格式取并集：保留的书里没有的文件（按 sha256 判断）复制进去，同格式的不同版本作为额外文件保留。
+- 其余的书移进废纸篓。
+- 整个合并是一个撤销组：撤销后复制进来的文件被删除，其余的书恢复，重复建议重新出现。
+- 封面替换也可撤销：新旧封面都存快照到 `.bookshelf/covers/`。
+- 入口：
+  - 待整理里的“合并…”；
+  - 多选后右键“合并 {n} 本…”。
+
+### 联网补全（F-204）
+
+- 实现在新 crate `crates/bs-online`：
+  - 来源：Open Library（无需 Key）和 Google Books（可选用户 Key）；
+  - 先按 ISBN 查，没有结果再按书名 + 第一作者查；
+  - 按书名相似度和作者是否匹配打分并排序。
+- 网络请求全部在 Rust 里发出（ureq + rustls），WebView 的 CSP 不放开：
+  - UA 是 `Bookshelf/<版本>`；
+  - 每个主机至少间隔 1.1s；
+  - 连接超时 8s，总超时 20s，响应最大 10MB；
+  - 只允许 https，最多 3 次重定向；
+  - 200 响应缓存 7 天，放在 app 数据目录的 `online-cache/`；缓存键去掉了 `key=`。
+- 隐私：
+  - 只发送 ISBN、书名、作者，只在用户触发时发送；
+  - 用户开启“导入后自动按 ISBN 补全”（默认关）时，只发送新书的 ISBN，结果放进待整理，只补空字段。
+- 封面：
+  - 只从白名单主机下载（covers.openlibrary.org、books.google.com、*.googleusercontent.com）；
+  - 校验图片文件头，过小的占位图视为没有封面；
+  - 预览以 data URL 交给前端。
+- 对话框（书的右键菜单“联网补全元数据…”）：
+  - 可编辑搜索条件；左边是候选列表，右边逐字段对比（当前 vs 候选）；
+  - 勾选要用的字段，默认只勾空字段；可以选用封面；
+  - 每个字段旁有锁，点一下就锁定或解锁。
+  - 应用是一个撤销组，锁定的字段会被跳过。
+- **锁的语义**：联网补全和清理规则都不会改锁定字段。手动编辑和合并是用户明确的操作，不受锁限制。
+
+### App 集成
+
+- `app/src-tauri/src/inbox.rs` 新增命令：
+  - `shelf_inbox_list / count / scan / accept / accept_rule / reject`；
+  - `shelf_locks_get / set`；
+  - `shelf_merge`；
+  - `shelf_set_cover`；
+  - `shelf_online_lookup / cover / apply`；
+  - `shelf_inbox_settings_get / set`。
+- 联网设置（Google Key、自动补全开关）存在 app 数据目录的 `metadata-online.json`。
+- 导入线程结束时调用 `inbox::after_import`：
+  - 跑规则；
+  - 自动补全另开线程，最多 200 本；遇到全部来源 429 就停。
+- 改动的共享文件都是小的、增量的：
+  - `bookshelf.rs`：几个函数改为 `pub(crate)`，加一行 hook；
+  - `main.rs`：注册命令；
+  - `App.jsx`：侧栏数量、两个 overlay；
+  - `LibraryView.jsx`：inbox 路由；
+  - `parts.jsx`：右键菜单两项；
+  - `Settings.jsx`：app 里“元数据”页换成真实设置，浏览器预览仍是演示；
+  - `api.js`。
+- `edit.rs`（F-203 的地盘）：
+  - `replay` 加了 `add_file` / `cover` 两种操作的回放；
+  - 几个内部函数改为 `pub(crate)`；
+  - 没动编辑界面。
+- 英文文案在 `app/src/i18n/incoming/inbox.en.json`，没改各语言 JSON。
+
+### 测试
+
+- `cargo test -p bs-library`：31 个单元测试 + 集成测试全部通过。新增的覆盖：
+  - 每条规则的中英文用例；
+  - 重复检测；
+  - 扫描 → 接受 → 撤销 / 重做；
+  - 锁定的字段不出建议、不被接受、不被联网覆盖；
+  - 合并 → 撤销 → 重做（文件、废纸篓、封面、`check()` 一致）；
+  - 封面替换撤销；
+  - 损坏文件和失败导入；
+  - 自动规则开关。
+- `cargo test -p bs-online`：7 个测试，全部离线：
+  - 用录制的 Open Library 响应（已裁剪）和真实的 Google 429 响应；
+  - Google 正常结果用手写的合成 fixture，因为没有 Key 拿不到真实响应；
+  - Mock 的 Http 记录请求 URL，断言只发送 ISBN、书名和作者；
+  - 还覆盖封面白名单和缓存。
+- 手动联网检查（`cargo run -p bs-online --example lookup -- 9780441172719`，不在测试里）：
+  - Open Library 按 ISBN 和按“三体 / 刘慈欣”都能查到，封面下载成功，约 7s；
+  - Google 无 Key 返回 429。
+- `pnpm tauri build --no-bundle` 通过，`node scripts/i18n.mjs --check` 通过。
+- bench（`--profile smoke --only app-library,app-startup`，一次，不可见窗口）：
+  - app-startup：冷启动 597ms ✅；
+  - 热启动 p95 597ms ❌（p50 489，n=3）。当时机器 load average 约 24，JS 侧到封面解码只用 33–56ms，主要耗时在进程和 WebView 启动。本 slice 没有改动首屏路径，侧栏数量是在首屏之后异步取的。需要在安静的机器上复测。
+  - app-library：因为没有语料被跳过。
+
+### 已知限制 / 未做
+
+- 界面（待整理、合并对话框、联网对话框）只做了构建检查。按要求没有打开 app 窗口，没有实际点过。
+- 自动补全的结果是“建议”，不会直接写入；封面不自动下载。
+- Open Library 的作品搜索结果里，语言只有一种时才采用；出版日期用 first_publish_year。
+- 合并时同一格式的多个版本都保留为额外文件；阅读器默认打开哪个版本，沿用 `import::PRIMARY` 的规则。
+- 没有豆瓣等中文来源（需要 Key 或抓取，暂不做）。设置页原来的演示来源列表在 app 里已经不显示。
