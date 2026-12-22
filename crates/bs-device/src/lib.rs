@@ -632,7 +632,8 @@ pub fn send_file(d: &Device, src: &Path, rel: &str) -> Result<u64> {
     let tmp = dir.join(format!(".{}.bs-part", dst.file_name().unwrap().to_string_lossy()));
     let r = (|| -> Result<u64> {
         let n = std::fs::copy(src, &tmp)?;
-        std::fs::File::open(&tmp)?.sync_all()?;
+        // write access: Windows' FlushFileBuffers refuses a read-only handle (os error 5)
+        std::fs::OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
         std::fs::rename(&tmp, &dst)?;
         Ok(n)
     })();
