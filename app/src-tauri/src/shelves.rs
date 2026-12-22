@@ -40,6 +40,8 @@ pub struct ShelfDto {
     count: usize,
     /// Smart shelf whose query no longer parses.
     error: Option<String>,
+    /// Migrated from Calibre: original expression and conversion notes.
+    calibre: Option<bs_library::shelves::CalibreOrigin>,
 }
 
 /// Members of a manual list, in list order.
@@ -80,6 +82,7 @@ struct Raw {
     kind: String,
     query: Option<String>,
     builtin: Option<String>,
+    calibre: Option<bs_library::shelves::CalibreOrigin>,
 }
 
 enum Backend {
@@ -153,7 +156,7 @@ fn ud_list(st: &AppState, lib: &str) -> Result<Vec<(Raw, Option<Members>)>, Stri
     ud(st, lib, |c| {
         let mut s = c.prepare("SELECT id, name, kind, query, builtin FROM shelves WHERE lib=?1 AND deleted=0 ORDER BY position, id")?;
         let raws = s
-            .query_map([lib], |r| Ok(Raw { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, query: r.get(3)?, builtin: r.get(4)? }))?
+            .query_map([lib], |r| Ok(Raw { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, query: r.get(3)?, builtin: r.get(4)?, calibre: None }))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut out = Vec::new();
         for raw in raws {
@@ -180,7 +183,7 @@ fn load_shelves(st: &AppState) -> Result<Vec<(Raw, Option<Members>)>, String> {
             let mut out = Vec::new();
             for x in v {
                 let m = if x.kind == "manual" { Some(Members::Ids(s.shelf_books(x.id).map_err(ae)?)) } else { None };
-                out.push((Raw { id: x.id, name: x.name, kind: x.kind, query: x.query, builtin: x.builtin }, m));
+                out.push((Raw { id: x.id, name: x.name, kind: x.kind, query: x.query, builtin: x.builtin, calibre: x.calibre }, m));
             }
             Ok(out)
         }
@@ -336,7 +339,7 @@ pub async fn shelves_list(state: St<'_>) -> Result<Vec<ShelfDto>, String> {
             .into_iter()
             .map(|(raw, m)| {
                 let (count, error) = count(&l.lib, &raw, &m, &reading);
-                ShelfDto { id: raw.id, name: raw.name, kind: raw.kind, query: raw.query, builtin: raw.builtin, count, error }
+                ShelfDto { id: raw.id, name: raw.name, kind: raw.kind, query: raw.query, builtin: raw.builtin, count, error, calibre: raw.calibre }
             })
             .collect())
     })

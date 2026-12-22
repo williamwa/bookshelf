@@ -10,6 +10,7 @@ import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
 import { MetadataSettings } from '../inbox/MetadataSettings.jsx'
 import { NotifyRow, UpdatesGroup, CrashGroup } from './SystemSettings.jsx'
+import { DoctorRows } from './Doctor.jsx'
 
 // Functions (not constants) so labels are translated at render time.
 const TABS = () => [
@@ -373,5 +374,6 @@ function ShelfTools() {
       <button className="btn" disabled={!trash?.length} onClick={restoreAll}>{t('全部恢复')}</button>
       <button className="btn" disabled={!trash?.length} onClick={empty}>{t('清空废纸篓…')}</button>
     </Row>
+    <DoctorRows />
   </Group>
 }

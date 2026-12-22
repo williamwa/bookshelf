@@ -408,6 +408,12 @@ export async function shelfRedo() { return isTauri ? invoke('shelf_redo') : null
 export async function shelfHistory() { return isTauri ? invoke('shelf_history') : { can_undo: false, can_redo: false } }
 /** 整理文件名: rename folders/files to current metadata (ids or all). Undoable. → number renamed. */
 export async function shelfTidy(ids = null) { return isTauri ? invoke('shelf_tidy', { ids }) : 0 }
+/** 书库体检 (F-212) → {deep, books, files, bytes_hashed, ms, schema_version, issues:[{id, kind, severity, book_id, title, path, detail, fix, message}]} */
+export async function shelfDoctor(deep = false) { return isTauri ? invoke('shelf_doctor', { deep }) : { deep, books: 0, files: 0, ms: 0, issues: [] } }
+/** Apply the fixes of issue ids → {fixed, failed, results:[{id, ok, message}], log} */
+export async function shelfDoctorFix(ids, deep = false) { return isTauri ? invoke('shelf_doctor_fix', { ids, deep }) : { fixed: 0, failed: 0, results: [] } }
+/** Rebuild library.db from metadata.opf (old DB kept in .bookshelf/backup/) → RestoreReport */
+export async function shelfRebuildDb(path = null) { return isTauri ? invoke('shelf_rebuild_db', { path }) : null }
 /** Native picker for files to import (multiple) or a folder → [path] or null. */
 export async function pickImport(dir = false) {
   if (!isTauri) return null

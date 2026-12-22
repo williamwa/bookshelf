@@ -69,6 +69,19 @@ async function del(s) {
   catch (e) { toast(t('删除失败：{error}', { error: shelfErr(e) }), { icon: 'x' }) }
 }
 
+/** Migrated smart shelf: the Calibre original and what the conversion dropped or approximated. */
+function CalibreNote({ c, query, onReset }) {
+  const from = c.kind === 'virtual_library' ? t('从 Calibre 虚拟书库「{name}」转换', { name: c.name }) : t('从 Calibre 保存的搜索「{name}」转换', { name: c.name })
+  return <div className="shelf-cal">
+    <div>{from}{query.trim() !== c.converted && <> · <button className="link" onClick={onReset}>{t('恢复转换结果')}</button></>}</div>
+    <code title={t('Calibre 原始查询')}>{c.query}</code>
+    {c.unsupported.length > 0 && <div className="warn">{t('以下部分不支持，已忽略（书架可能比 Calibre 多出一些书）：')}
+      <ul>{c.unsupported.map(x => <li key={x}>{x}</li>)}</ul></div>}
+    {c.approx.length > 0 && <div>{t('以下部分为近似转换：')}
+      <ul>{c.approx.map(x => <li key={x}>{x}</li>)}</ul></div>}
+  </div>
+}
+
 /** Overlay 'shelf': create (props.kind) or edit (props.shelf) a list / smart shelf. Smart: live count preview. */
 export function ShelfEditor({ shelf, kind: kind0, query: q0, then }) {
   const kind = shelf?.kind || kind0 || 'manual'
@@ -115,11 +128,13 @@ export function ShelfEditor({ shelf, kind: kind0, query: q0, then }) {
         <div className={'shelf-pv' + (pv?.error ? ' err' : '')}>
           {!isTauri ? t('预览仅在桌面应用中可用') : pv == null ? t('计算中…') : pv.error ? t('查询有误：{error}', { error: shelfErr(pv.error) }) : t('匹配 {n} 本书', { n: fmtNum(pv.count) })}
         </div>
+        {shelf?.calibre && <CalibreNote c={shelf.calibre} query={query} onReset={() => setQuery(shelf.calibre.converted)} />}
         <details className="shelf-help"><summary>{t('查询语法')}</summary>
           <code>title: author: tag: series: publisher: format:epub lang:zh</code>
           <code>rating:&gt;=4 · rating:3..5 · pubdate:1990..2000 · added:&lt;30d · added:2024-03</code>
           <code>status:reading|want|done|unread · cover:false · isbn:false · series:true</code>
           <code>A B · A AND B · A OR B · NOT A · -A · (A OR B) -C · "exact phrase"</code>
+          <code>#{t('自定义字段')}:{t('值')} · #pages:&gt;300 · #read:true</code>
         </details>
       </>}
       <div className="row">

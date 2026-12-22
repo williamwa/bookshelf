@@ -41,6 +41,64 @@ pub struct ShelfInfo {
     /// Manual lists: number of (non-trashed) books. Smart shelves: 0 (the
     /// app counts against its index).
     pub count: i64,
+    /// Shelves migrated from a Calibre saved search / virtual library.
+    pub calibre: Option<CalibreOrigin>,
+}
+
+/// Where a migrated smart shelf came from (schema-free: derived from
+/// `calibre_shelf` and a fresh run of the converter).
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct CalibreOrigin {
+    /// "saved_search" | "virtual_library"
+    pub kind: String,
+    pub name: String,
+    /// The Calibre expression as migrated.
+    pub query: String,
+    /// Our translation of it.
+    pub converted: String,
+    /// Dropped parts ("part：reason"); the shelf shows more books than in Calibre.
+    pub unsupported: Vec<String>,
+    /// Approximated parts.
+    pub approx: Vec<String>,
+    /// The shelf query differs from the translation (edited since).
+    pub edited: bool,
+}
+
+/// Calibre origin of every migrated shelf, by shelf id.
+fn calibre_origins(c: &Connection) -> Result<std::collections::HashMap<i64, CalibreOrigin>> {
+    use bs_calibre::calibre_query::{convert, ConvertCtx};
+    use std::collections::HashMap;
+    let rows: Vec<(i64, String, String, String, String, Option<String>)> = {
+        let mut st = c.prepare("SELECT cs.shelf_id, cs.library_uuid, cs.kind, cs.name, cs.query, s.query FROM calibre_shelf cs JOIN shelf s ON s.id=cs.shelf_id WHERE s.deleted=0")?;
+        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?;
+        v
+    };
+    let mut out = HashMap::new();
+    if rows.is_empty() {
+        return Ok(out);
+    }
+    // per Calibre library: its searches, virtual libraries and migrated columns
+    let mut libs: HashMap<String, (Vec<(String, String)>, Vec<(String, String)>, Vec<(String, String)>)> = HashMap::new();
+    for (_, lib, kind, name, q, _) in &rows {
+        let e = libs.entry(lib.clone()).or_default();
+        if kind == "virtual_library" { e.1.push((name.clone(), q.clone())) } else { e.0.push((name.clone(), q.clone())) }
+    }
+    {
+        let mut st = c.prepare("SELECT key, json_extract(config, '$.calibre.library'), json_extract(config, '$.calibre.label') FROM custom_field WHERE deleted=0 AND json_extract(config, '$.calibre.label') IS NOT NULL")?;
+        let v: Vec<(String, Option<String>, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+        for (key, lib, label) in v {
+            if let Some(e) = lib.and_then(|l| libs.get_mut(&l)) {
+                e.2.push((label, key));
+            }
+        }
+    }
+    for (id, lib, kind, name, q, ours) in rows {
+        let (ss, vls, cols) = &libs[&lib];
+        let conv = convert(&q, ConvertCtx { searches: ss, vls, custom: Some(cols) });
+        let f = |v: &[bs_calibre::calibre_query::Issue]| v.iter().map(|i| format!("{}：{}", i.part, i.reason)).collect();
+        out.insert(id, CalibreOrigin { edited: ours.as_deref().unwrap_or("") != conv.query, unsupported: f(&conv.unsupported), approx: f(&conv.approx), converted: conv.query, kind, name, query: q });
+    }
+    Ok(out)
 }
 
 fn seed(c: &Connection, device: &str) -> Result<()> {
@@ -101,9 +159,15 @@ impl Library {
                 position: r.get(5)?,
                 builtin: r.get(6)?,
                 count: r.get(7)?,
+                calibre: None,
             })
         })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut v: Vec<ShelfInfo> = rows.collect::<rusqlite::Result<_>>()?;
+        let mut origins = calibre_origins(&c)?;
+        for s in &mut v {
+            s.calibre = origins.remove(&s.id);
+        }
+        Ok(v)
     }
 
     /// New shelf at the end of the sidebar. `kind` = "manual" | "smart".

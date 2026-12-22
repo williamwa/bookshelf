@@ -11,6 +11,10 @@
 //!   cache/thumbs/              derived, disposable
 //!   .bookshelf/lock            single-writer lock (held while open)
 //!   .bookshelf/staging/        imports in progress (wiped on open)
+//!   .bookshelf/library-id      copy of the library uuid (for `restore`)
+//!   .bookshelf/orphans/        what the doctor moved aside (never deleted)
+//!   .bookshelf/backup/         old library.db files replaced by `restore`
+//!   .bookshelf/reports/        doctor fix logs (JSON lines)
 //! ```
 //!
 //! Crash safety (R-1): a book directory is fully written (files `.part` →
@@ -25,6 +29,7 @@
 //! edits never rename; [`Library::tidy`] renames on demand and is undoable.
 
 pub mod cleanup;
+pub mod doctor;
 pub mod edit;
 pub mod extract;
 pub mod fsx;
@@ -33,6 +38,7 @@ pub mod inbox;
 pub mod merge;
 pub mod migrate;
 pub mod opf;
+pub mod restore;
 pub mod sanitize;
 pub mod schema;
 pub mod shelves;
@@ -51,6 +57,8 @@ pub const META_DIR: &str = ".bookshelf";
 pub const BOOKS: &str = "books";
 pub const TRASH: &str = "trash";
 pub const IMPORT_MARKER: &str = ".import";
+/// `.bookshelf/library-id`: copy of `meta.library_uuid` (kept by `open`, read by `restore`).
+pub const LIBRARY_ID: &str = "library-id";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Durability {
@@ -125,7 +133,22 @@ pub fn peek_uuid(root: &Path) -> Option<String> {
     c.query_row("SELECT value FROM meta WHERE key='library_uuid'", [], |r| r.get(0)).ok()
 }
 
-fn open_conn(db: &Path, d: Durability) -> Result<Connection> {
+/// Take the single-writer lock of the library at `root` (held while the
+/// returned file is open).
+pub(crate) fn take_lock(root: &Path) -> Result<File> {
+    let lock_path = root.join(META_DIR).join("lock");
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => bail!("library is open in another Bookshelf window or process ({})", lock_path.display()),
+        Err(std::fs::TryLockError::Error(e)) => return Err(e).context("lock library"),
+    }
+    let _ = lock.set_len(0);
+    let _ = std::io::Write::write_all(&mut &lock, std::process::id().to_string().as_bytes());
+    Ok(lock)
+}
+
+pub(crate) fn open_conn(db: &Path, d: Durability) -> Result<Connection> {
     let c = Connection::open(db).with_context(|| format!("open {}", db.display()))?;
     c.busy_timeout(std::time::Duration::from_secs(10))?;
     c.pragma_update(None, "journal_mode", "WAL")?;
@@ -165,17 +188,16 @@ impl Library {
     /// Open an existing library: take the writer lock, migrate, recover.
     pub fn open(root: &Path, opts: Options) -> Result<Library> {
         anyhow::ensure!(is_library(root), "{} is not a Bookshelf library", root.display());
-        let lock_path = root.join(META_DIR).join("lock");
-        let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(std::fs::TryLockError::WouldBlock) => bail!("library is open in another Bookshelf window or process ({})", lock_path.display()),
-            Err(std::fs::TryLockError::Error(e)) => return Err(e).context("lock library"),
-        }
-        let _ = lock.set_len(0);
-        let _ = std::io::Write::write_all(&mut &lock, std::process::id().to_string().as_bytes());
+        let lock = take_lock(root)?;
         let mut c = open_conn(&root.join(DB_NAME), opts.durability)?;
         schema::migrate(&mut c)?;
+        // the uuid outside the DB too, so `restore` keeps it if library.db is lost
+        if let Ok(u) = c.query_row("SELECT value FROM meta WHERE key='library_uuid'", [], |r| r.get::<_, String>(0)) {
+            let f = root.join(META_DIR).join(LIBRARY_ID);
+            if std::fs::read_to_string(&f).map(|x| x.trim() != u).unwrap_or(true) {
+                let _ = fsx::write_atomic(&f, u.as_bytes());
+            }
+        }
         let device = match opts.device {
             Some(d) => d,
             None => c.query_row("SELECT value FROM meta WHERE key='device_id'", [], |r| r.get(0)).optional()?.unwrap_or_else(new_uuid),
@@ -235,7 +257,9 @@ impl Library {
         for e in std::fs::read_dir(&books)?.flatten() {
             let marker = e.path().join(IMPORT_MARKER);
             let Ok(uuid) = std::fs::read_to_string(&marker) else { continue };
-            let known: bool = c.query_row("SELECT 1 FROM book WHERE uuid=?", [uuid.trim()], |_| Ok(true)).optional()?.unwrap_or(false);
+            let rel = format!("{BOOKS}/{}", e.file_name().to_string_lossy());
+            // known by uuid, or a folder a book row points at (a marker with odd content must not delete a real book)
+            let known: bool = c.query_row("SELECT 1 FROM book WHERE uuid=?1 OR path=?2", params![uuid.trim(), rel], |_| Ok(true)).optional()?.unwrap_or(false);
             if known {
                 let _ = std::fs::remove_file(&marker);
             } else {
@@ -291,8 +315,9 @@ impl Library {
     pub fn index(&self) -> Result<bs_calibre::Library> {
         let c = self.conn();
         let books = read_all(&c, &self.root)?;
-        drop(c);
-        Ok(bs_calibre::builder::build(self.root.clone(), self.db_path(), books))
+        let mut lib = bs_calibre::builder::build(self.root.clone(), self.db_path(), books);
+        lib.custom = read_custom(&c, &lib.ids)?;
+        Ok(lib)
     }
 
     /// Integrity check for tests and the CLI: every live book row has its
@@ -386,6 +411,37 @@ pub(crate) fn read_book(c: &Connection, id: i64) -> Result<opf::BookFull> {
         .collect::<rusqlite::Result<_>>()?;
     b.has_cover = c.query_row("SELECT 1 FROM cover WHERE book_id=?", [id], |_| Ok(true)).optional()?.unwrap_or(false);
     Ok(b)
+}
+
+/// Custom field values for the index (`#key:value` searches): Calibre-style
+/// datatypes, values as text, rows in index order.
+fn read_custom(c: &Connection, ids: &[i64]) -> Result<Vec<bs_calibre::CustomCol>> {
+    let row: HashMap<i64, u32> = ids.iter().enumerate().map(|(r, &id)| (id, r as u32)).collect();
+    let mut cols = Vec::new();
+    let fields: Vec<(i64, String, String)> = {
+        let mut st = c.prepare("SELECT id, key, type FROM custom_field WHERE deleted=0 ORDER BY id")?;
+        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+        v
+    };
+    if fields.is_empty() {
+        return Ok(cols);
+    }
+    let mut st = c.prepare("SELECT book_id, COALESCE(value_text, CAST(value_int AS TEXT), CAST(value_real AS TEXT)) FROM custom_value WHERE field_id=?1 ORDER BY book_id, position")?;
+    for (fid, key, ty) in fields {
+        let (datatype, multi) = match ty.as_str() {
+            "date" => ("datetime", false),
+            "enum" => ("enumeration", false),
+            "multi" => ("text", true),
+            t => (t, false),
+        };
+        let values = st
+            .query_map([fid], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)))?
+            .filter_map(|x| x.ok())
+            .filter_map(|(b, v)| Some((*row.get(&b)?, v?)))
+            .collect();
+        cols.push(bs_calibre::CustomCol { label: key.to_lowercase(), datatype: datatype.into(), is_multiple: multi, values });
+    }
+    Ok(cols)
 }
 
 /// Every live book as index records, in a handful of whole-table queries.

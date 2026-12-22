@@ -18,7 +18,8 @@
 //! * Custom columns → `custom_field`/`custom_value` (all Calibre datatypes;
 //!   composite columns are template-computed in Calibre and are skipped with
 //!   a report entry). Saved searches and virtual libraries → smart shelves
-//!   (`shelf.kind='smart'`, `shelf.query` = the Calibre expression, origin in
+//!   (`shelf.kind='smart'`, `shelf.query` = the expression translated by
+//!   [`bs_calibre::calibre_query`], Calibre original and origin in
 //!   `calibre_shelf`). Highlights, bookmarks and last-read positions →
 //!   `calibre_annotation` in the app's reading-data shape; the app merges
 //!   them into `userdata.db` (which lives outside the library).
@@ -704,6 +705,12 @@ pub struct ShelfReport {
     pub query: String,
     /// 'created' | 'updated' | 'unchanged'
     pub status: String,
+    /// The query in our language (`bs_calibre::calibre_query`).
+    #[serde(default)]
+    pub converted: String,
+    /// "part：reason" for each dropped or approximated part.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1358,19 +1365,25 @@ impl Library {
             }
             columns.push(rep);
         }
-        // saved searches / virtual libraries → smart shelves
+        // saved searches / virtual libraries → smart shelves, queries
+        // translated to our language (the original stays in calibre_shelf)
         let mut shelves = Vec::new();
+        let custom: Vec<(String, String)> = source.columns.iter().zip(&columns).filter_map(|(c, r)| Some((c.label.clone(), r.field.clone()?))).collect();
+        let ctx = bs_calibre::calibre_query::ConvertCtx { searches: &source.saved_searches, vls: &source.virtual_libraries, custom: Some(&custom) };
         for (kind, list) in [
             ("saved_search", &source.saved_searches),
             ("virtual_library", &source.virtual_libraries),
         ] {
             for (name, query) in list {
-                let status = upsert_shelf(&tx, &lib_uuid, kind, name, query, &device, now)?;
+                let conv = bs_calibre::calibre_query::convert(query, ctx);
+                let status = upsert_shelf(&tx, &lib_uuid, kind, name, query, &conv.query, &device, now)?;
                 shelves.push(ShelfReport {
                     name: name.clone(),
                     kind: kind.into(),
                     query: query.clone(),
                     status,
+                    converted: conv.query.clone(),
+                    notes: conv.unsupported.iter().chain(&conv.approx).map(|i| format!("{}：{}", i.part, i.reason)).collect(),
                 });
             }
         }
@@ -2661,12 +2674,16 @@ fn upsert_field(
     Ok(tx.last_insert_rowid())
 }
 
+/// `query` is the Calibre original (kept in calibre_shelf, compared on
+/// re-runs); `ours` the translation stored on the shelf.
+#[allow(clippy::too_many_arguments)]
 fn upsert_shelf(
     tx: &Transaction,
     lib_uuid: &str,
     kind: &str,
     name: &str,
     query: &str,
+    ours: &str,
     device: &str,
     now: i64,
 ) -> Result<String> {
@@ -2678,11 +2695,18 @@ fn upsert_shelf(
         )
         .optional()?;
     match have {
-        Some((_, q)) if q == query => Ok("unchanged".into()),
+        Some((id, q)) if q == query => {
+            // shelves migrated before the converter existed hold the raw
+            // Calibre text: translate them unless edited since
+            if ours != query {
+                tx.execute("UPDATE shelf SET query=?2, updated_at=?3 WHERE id=?1 AND query=?4", params![id, ours, now, query])?;
+            }
+            Ok("unchanged".into())
+        }
         Some((id, _)) => {
             tx.execute(
                 "UPDATE shelf SET query=?2, updated_at=?3 WHERE id=?1",
-                params![id, query, now],
+                params![id, ours, now],
             )?;
             tx.execute(
                 "UPDATE calibre_shelf SET query=?2 WHERE shelf_id=?1",
@@ -2693,7 +2717,7 @@ fn upsert_shelf(
         None => {
             tx.execute(
                 "INSERT INTO shelf(uuid, name, kind, query, updated_at, origin_device) VALUES (?1, ?2, 'smart', ?3, ?4, ?5)",
-                params![crate::new_uuid(), name, query, now, device],
+                params![crate::new_uuid(), name, ours, now, device],
             )?;
             let id = tx.last_insert_rowid();
             tx.execute("INSERT INTO calibre_shelf(shelf_id, library_uuid, kind, name, query) VALUES (?1, ?2, ?3, ?4, ?5)", params![id, lib_uuid, kind, name, query])?;

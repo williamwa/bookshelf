@@ -1,7 +1,8 @@
 //! Full-text index of book content (F-208): one Tantivy index per library,
 //! built on demand, kept in the library's cache directory and safe to delete.
 //!
-//! * Text: EPUB (per spine item, so a hit knows its section), TXT, (X)HTML,
+//! * Text: EPUB (per spine item, so a hit knows its section), TXT (any
+//!   encoding, per detected chapter = spine item of the reader's EPUB), (X)HTML,
 //!   FB2, and PDF through a caller-supplied hook (one section per page; the
 //!   app plugs PDFium in). CJK is segmented with jieba ([`crate::CleanJieba`]:
 //!   Traditional→Simplified, folded), OCR-style spaced CJK is normalised.
@@ -197,7 +198,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 pub fn fingerprint(d: &DocSrc) -> Option<String> {
     let m = std::fs::metadata(&d.path).ok()?;
     let mt = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).map(|x| x.as_nanos()).unwrap_or(0);
-    Some(format!("{}|{}|{}|{}", d.format.to_ascii_uppercase(), d.path.display(), m.len(), mt))
+    let fmt = d.format.to_ascii_uppercase();
+    // TXT: chaptered + any encoding since F-209 (re-index older entries)
+    let v = if fmt == "TXT" { "|t2" } else { "" };
+    Some(format!("{}|{}|{}|{}{v}", fmt, d.path.display(), m.len(), mt))
 }
 
 impl ContentIndex {
@@ -568,30 +572,9 @@ pub fn chunks(s: &str, max: usize) -> Vec<&str> {
     out
 }
 
+/// Any text encoding (F-209: BOMs, UTF-16, GB18030, Big5, Shift_JIS …).
 fn decode_text(b: &[u8]) -> Result<String> {
-    if let Some(r) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return Ok(String::from_utf8_lossy(r).into_owned());
-    }
-    let utf16 = |r: &[u8], le: bool| -> String {
-        let u: Vec<u16> = r.chunks_exact(2).map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) }).collect();
-        String::from_utf16_lossy(&u)
-    };
-    if let Some(r) = b.strip_prefix(&[0xFF, 0xFE]) {
-        return Ok(utf16(r, true));
-    }
-    if let Some(r) = b.strip_prefix(&[0xFE, 0xFF]) {
-        return Ok(utf16(r, false));
-    }
-    match std::str::from_utf8(b) {
-        Ok(s) => Ok(s.to_string()),
-        Err(_) => {
-            let s = String::from_utf8_lossy(b);
-            let bad = s.chars().filter(|&c| c == '\u{fffd}').count();
-            // GBK / Big5 text files are not decoded yet
-            anyhow::ensure!(bad * 100 <= s.chars().count().max(1), "不支持的文本编码（非 UTF-8/UTF-16）");
-            Ok(s.into_owned())
-        }
-    }
+    Ok(bs_text::decode::decode(b).text)
 }
 
 fn cap(mut v: Vec<String>) -> Vec<String> {
@@ -619,7 +602,9 @@ pub fn extract(d: &DocSrc, pdf: Option<&PdfHook>) -> Result<Vec<String>> {
     let fmt = d.format.to_ascii_uppercase();
     let v = match fmt.as_str() {
         "EPUB" | "KEPUB" => text::epub_sections(&d.path)?,
-        "TXT" | "MD" => vec![decode_text(&std::fs::read(&d.path)?)?],
+        // one section per detected chapter = spine item of the reader's EPUB
+        "TXT" => bs_text::Book::open(&d.path)?.section_texts(),
+        "MD" => vec![decode_text(&std::fs::read(&d.path)?)?],
         "HTML" | "HTM" | "XHTML" | "FB2" => {
             let raw = decode_text(&std::fs::read(&d.path)?)?;
             // FB2 keeps base64 images in <binary> after the body

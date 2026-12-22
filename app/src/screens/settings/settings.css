@@ -113,3 +113,17 @@
 .st-crash-body{padding-block:0 12px;padding-inline:16px}
 .st-crash-body pre{margin:0;max-height:260px;overflow:auto;font:11px/1.5 var(--mono);color:var(--text-2);background:var(--bg-side);border-radius:6px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:start}
 .st-crash-acts{display:flex;align-items:center;gap:8px;margin-top:8px}
+
+/* 书库体检 (Doctor.jsx) */
+.st-doc{border-top:1px solid var(--line);padding:8px 16px 12px;display:flex;flex-direction:column;gap:2px}
+.st-doc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text-2);font-size:12.5px;padding-block:4px 6px}
+.st-doc-row{display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-top:1px solid var(--line);cursor:default}
+.st-doc-row input{margin-top:3px}
+.st-doc-row .dot{width:7px;height:7px;border-radius:50%;margin-top:6px;flex:none;background:var(--text-3)}
+.st-doc-row.error .dot{background:#d9534f}
+.st-doc-row.warning .dot{background:#e0a030}
+.st-doc-row .b{flex:1;min-width:0;display:flex;flex-direction:column}
+.st-doc-row .b b{font-weight:500;font-size:13px}
+.st-doc-row .b small{color:var(--text-3);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-doc-row .fx{color:var(--text-2);font-size:12px;flex:none;max-width:40%;text-align:end}
+.st-doc-foot{color:var(--text-3);font-size:11.5px;padding-top:6px}
