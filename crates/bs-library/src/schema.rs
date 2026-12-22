@@ -162,6 +162,36 @@ CREATE TABLE edit_log(
   state TEXT NOT NULL DEFAULT 'done' CHECK(state IN ('pending','done')));
 CREATE INDEX edit_log_grp ON edit_log(grp);
 "#,
+    // ---- M2 slice 5 (F-204/205/206/213): inbox suggestions + field locks.
+    // Additive only; the coordinator may renumber this block.
+    r#"
+-- per-book per-field locks: online fetch and cleanup rules never overwrite a locked field
+CREATE TABLE field_lock(
+  book_id INTEGER NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+  field TEXT NOT NULL,                 -- 'title' | 'authors' | … | 'cover'
+  locked_at INTEGER NOT NULL,
+  PRIMARY KEY(book_id, field));
+
+-- 待整理 (Inbox): suggestions from the cleanup rules (F-213), possible
+-- duplicates, broken files, online lookups. Nothing here is applied until the
+-- user accepts it; rejected rows stay so the same suggestion never resurfaces.
+CREATE TABLE suggestion(
+  id INTEGER PRIMARY KEY,
+  book_id INTEGER REFERENCES book(id) ON DELETE CASCADE,  -- NULL: a failed import item
+  kind TEXT NOT NULL CHECK(kind IN ('metadata','duplicate','broken','weak')),
+  rule TEXT NOT NULL,                  -- 'filename' | 'casing' | 'author_order' | 'whitespace' | 'language' | 'duplicate' | 'broken' | 'weak' | 'online'
+  field TEXT,                          -- metadata field for kind 'metadata'
+  old TEXT, new TEXT,                  -- JSON values
+  other_book INTEGER REFERENCES book(id) ON DELETE CASCADE, -- duplicate partner
+  confidence REAL NOT NULL,
+  note TEXT,
+  state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','accepted','rejected')),
+  fingerprint TEXT NOT NULL,           -- identity of the suggestion (remembers rejections)
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER);
+CREATE UNIQUE INDEX suggestion_fp ON suggestion(coalesce(book_id, 0), fingerprint);
+CREATE INDEX suggestion_state ON suggestion(state, rule);
+"#,
 ];
 
 pub fn version(c: &Connection) -> Result<i64> {

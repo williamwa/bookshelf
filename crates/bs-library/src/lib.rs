@@ -24,6 +24,7 @@
 //! directory `<short id> <title head>`, files `<Title> - <Author>.<ext>`,
 //! edits never rename; [`Library::tidy`] renames on demand and is undoable.
 
+pub mod cleanup;
 pub mod edit;
 pub mod extract;
 pub mod fsx;
