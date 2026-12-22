@@ -519,6 +519,11 @@ fn score(c: &Candidate, q: &Query) -> f64 {
     (0.7 * ts + 0.3 * am).clamp(0.0, 0.94)
 }
 
+fn err_msg(name: &str, e: &anyhow::Error) -> String {
+    let m = format!("{e:#}");
+    m.strip_prefix(&format!("{name}: ")).map(str::to_string).unwrap_or(m)
+}
+
 /// ISBN first (every provider), then title + author if that found nothing.
 /// Candidates are scored against the query and sorted best first.
 pub fn lookup(http: &dyn Http, providers: &[&dyn Provider], q: &Query) -> Lookup {
@@ -527,7 +532,7 @@ pub fn lookup(http: &dyn Http, providers: &[&dyn Provider], q: &Query) -> Lookup
         for p in providers {
             match p.by_isbn(http, &isbn) {
                 Ok(v) => out.candidates.extend(v),
-                Err(e) => out.errors.push((p.name().into(), format!("{e:#}"))),
+                Err(e) => out.errors.push((p.name().into(), err_msg(p.name(), &e))),
             }
         }
     }
@@ -537,7 +542,7 @@ pub fn lookup(http: &dyn Http, providers: &[&dyn Provider], q: &Query) -> Lookup
             for p in providers {
                 match p.search(http, t, a) {
                     Ok(v) => out.candidates.extend(v),
-                    Err(e) => out.errors.push((p.name().into(), format!("{e:#}"))),
+                    Err(e) => out.errors.push((p.name().into(), err_msg(p.name(), &e))),
                 }
             }
         }
