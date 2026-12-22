@@ -11,6 +11,10 @@
 //!   cache/thumbs/              derived, disposable
 //!   .bookshelf/lock            single-writer lock (held while open)
 //!   .bookshelf/staging/        imports in progress (wiped on open)
+//!   .bookshelf/library-id      copy of the library uuid (for `restore`)
+//!   .bookshelf/orphans/        what the doctor moved aside (never deleted)
+//!   .bookshelf/backup/         old library.db files replaced by `restore`
+//!   .bookshelf/reports/        doctor fix logs (JSON lines)
 //! ```
 //!
 //! Crash safety (R-1): a book directory is fully written (files `.part` →
@@ -25,6 +29,7 @@
 //! edits never rename; [`Library::tidy`] renames on demand and is undoable.
 
 pub mod cleanup;
+pub mod doctor;
 pub mod edit;
 pub mod extract;
 pub mod fsx;
@@ -33,6 +38,7 @@ pub mod inbox;
 pub mod merge;
 pub mod migrate;
 pub mod opf;
+pub mod restore;
 pub mod sanitize;
 pub mod schema;
 pub mod shelves;
@@ -51,6 +57,8 @@ pub const META_DIR: &str = ".bookshelf";
 pub const BOOKS: &str = "books";
 pub const TRASH: &str = "trash";
 pub const IMPORT_MARKER: &str = ".import";
+/// `.bookshelf/library-id`: copy of `meta.library_uuid` (kept by `open`, read by `restore`).
+pub const LIBRARY_ID: &str = "library-id";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Durability {
@@ -125,7 +133,22 @@ pub fn peek_uuid(root: &Path) -> Option<String> {
     c.query_row("SELECT value FROM meta WHERE key='library_uuid'", [], |r| r.get(0)).ok()
 }
 
-fn open_conn(db: &Path, d: Durability) -> Result<Connection> {
+/// Take the single-writer lock of the library at `root` (held while the
+/// returned file is open).
+pub(crate) fn take_lock(root: &Path) -> Result<File> {
+    let lock_path = root.join(META_DIR).join("lock");
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => bail!("library is open in another Bookshelf window or process ({})", lock_path.display()),
+        Err(std::fs::TryLockError::Error(e)) => return Err(e).context("lock library"),
+    }
+    let _ = lock.set_len(0);
+    let _ = std::io::Write::write_all(&mut &lock, std::process::id().to_string().as_bytes());
+    Ok(lock)
+}
+
+pub(crate) fn open_conn(db: &Path, d: Durability) -> Result<Connection> {
     let c = Connection::open(db).with_context(|| format!("open {}", db.display()))?;
     c.busy_timeout(std::time::Duration::from_secs(10))?;
     c.pragma_update(None, "journal_mode", "WAL")?;
@@ -165,17 +188,16 @@ impl Library {
     /// Open an existing library: take the writer lock, migrate, recover.
     pub fn open(root: &Path, opts: Options) -> Result<Library> {
         anyhow::ensure!(is_library(root), "{} is not a Bookshelf library", root.display());
-        let lock_path = root.join(META_DIR).join("lock");
-        let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(std::fs::TryLockError::WouldBlock) => bail!("library is open in another Bookshelf window or process ({})", lock_path.display()),
-            Err(std::fs::TryLockError::Error(e)) => return Err(e).context("lock library"),
-        }
-        let _ = lock.set_len(0);
-        let _ = std::io::Write::write_all(&mut &lock, std::process::id().to_string().as_bytes());
+        let lock = take_lock(root)?;
         let mut c = open_conn(&root.join(DB_NAME), opts.durability)?;
         schema::migrate(&mut c)?;
+        // the uuid outside the DB too, so `restore` keeps it if library.db is lost
+        if let Ok(u) = c.query_row("SELECT value FROM meta WHERE key='library_uuid'", [], |r| r.get::<_, String>(0)) {
+            let f = root.join(META_DIR).join(LIBRARY_ID);
+            if std::fs::read_to_string(&f).map(|x| x.trim() != u).unwrap_or(true) {
+                let _ = fsx::write_atomic(&f, u.as_bytes());
+            }
+        }
         let device = match opts.device {
             Some(d) => d,
             None => c.query_row("SELECT value FROM meta WHERE key='device_id'", [], |r| r.get(0)).optional()?.unwrap_or_else(new_uuid),
@@ -235,7 +257,9 @@ impl Library {
         for e in std::fs::read_dir(&books)?.flatten() {
             let marker = e.path().join(IMPORT_MARKER);
             let Ok(uuid) = std::fs::read_to_string(&marker) else { continue };
-            let known: bool = c.query_row("SELECT 1 FROM book WHERE uuid=?", [uuid.trim()], |_| Ok(true)).optional()?.unwrap_or(false);
+            let rel = format!("{BOOKS}/{}", e.file_name().to_string_lossy());
+            // known by uuid, or a folder a book row points at (a marker with odd content must not delete a real book)
+            let known: bool = c.query_row("SELECT 1 FROM book WHERE uuid=?1 OR path=?2", params![uuid.trim(), rel], |_| Ok(true)).optional()?.unwrap_or(false);
             if known {
                 let _ = std::fs::remove_file(&marker);
             } else {
