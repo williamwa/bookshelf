@@ -1,4 +1,6 @@
-//! M0 spike ⑤: metadata and body search engines side by side.
+//! Body-text search: [`content`] is the per-library full-text index (F-208).
+//!
+//! The rest is the M0 spike ⑤: metadata and body search engines side by side.
 //!
 //! * `Fts`  — SQLite FTS5 (`trigram` or `unicode61`), the DESIGN.md choice for
 //!   metadata long-text fallback.
@@ -6,6 +8,7 @@
 //!   DESIGN.md choice for book body text.
 //! * the in-memory substring index lives in `bs-calibre`.
 
+pub mod content;
 pub mod text;
 
 use anyhow::Result;

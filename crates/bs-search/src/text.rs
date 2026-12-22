@@ -114,30 +114,80 @@ pub fn html_to_text(html: &str, out: &mut String) {
 
 /// Extract the text of an EPUB in spine order.
 pub fn epub_text(path: &Path) -> Result<String> {
+    let mut out = String::new();
+    for s in epub_sections(path)? {
+        out.push_str(&s);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+/// `base` + `href`, resolving `./` and `../` (zip entry names never start
+/// with `/`).
+fn join_href(base: &str, href: &str) -> String {
+    let mut parts: Vec<&str> = base.split('/').filter(|p| !p.is_empty()).collect();
+    for p in href.split('/') {
+        match p {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
+    parts.join("/")
+}
+
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
+/// Text of each spine item, in spine order: element `i` is spine index `i`
+/// (the reader's section index), empty when the item is missing or not
+/// (X)HTML.
+pub fn epub_sections(path: &Path) -> Result<Vec<String>> {
     let f = std::fs::File::open(path)?;
     let mut z = zip::ZipArchive::new(f).with_context(|| format!("zip {}", path.display()))?;
     let mut read = |name: &str| -> Result<String> {
         let mut e = z.by_name(name).with_context(|| format!("missing {name}"))?;
         anyhow::ensure!(e.size() < 64 << 20, "entry too large: {name}");
-        let mut s = String::new();
-        e.read_to_string(&mut s)?;
-        Ok(s)
+        let mut b = Vec::with_capacity(e.size() as usize);
+        e.read_to_end(&mut b)?;
+        Ok(String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
     };
     let container = read("META-INF/container.xml")?;
     let opf_path = tags(&container, "rootfile").find_map(|t| attr(t, "full-path")).context("no rootfile")?.to_string();
     let opf = read(&opf_path)?;
     let base = opf_path.rfind('/').map(|i| &opf_path[..=i]).unwrap_or("");
-    let manifest: std::collections::HashMap<&str, &str> =
-        tags(&opf, "item").filter_map(|t| Some((attr(t, "id")?, attr(t, "href")?))).collect();
-    let mut out = String::new();
+    let manifest: std::collections::HashMap<&str, (&str, &str)> = tags(&opf, "item")
+        .filter_map(|t| Some((attr(t, "id")?, (attr(t, "href")?, attr(t, "media-type").unwrap_or("")))))
+        .collect();
+    let mut out = Vec::new();
     for idref in tags(&opf, "itemref").filter_map(|t| attr(t, "idref")) {
-        let Some(href) = manifest.get(idref) else { continue };
-        let href = href.split('#').next().unwrap_or(href);
-        let href = href.replace("%20", " ");
-        if let Ok(html) = read(&format!("{base}{href}")) {
-            html_to_text(&html, &mut out);
-            out.push('\n');
+        let mut s = String::new();
+        if let Some((href, mt)) = manifest.get(idref) {
+            let href = href.split('#').next().unwrap_or(href);
+            if mt.is_empty() || mt.contains("html") || mt.contains("xml") {
+                if let Ok(html) = read(&join_href(base, &pct_decode(href))) {
+                    html_to_text(&html, &mut s);
+                }
+            }
         }
+        out.push(s);
     }
     Ok(out)
 }
@@ -232,6 +282,13 @@ mod tests {
         let mut s = String::new();
         html_to_text("<html><head><style>p{}</style></head><body><p>a &amp; b</p><p>c&#x4E2D;</p><script>x</script></body>", &mut s);
         assert_eq!(s.trim(), "a & b\nc中");
+    }
+    #[test]
+    fn hrefs() {
+        assert_eq!(join_href("OEBPS/", "Text/a%20b.xhtml"), "OEBPS/Text/a%20b.xhtml");
+        assert_eq!(join_href("OEBPS/Text/", "../c.xhtml"), "OEBPS/c.xhtml");
+        assert_eq!(join_href("", "./x.html"), "x.html");
+        assert_eq!(pct_decode("a%20b%E4%B8%AD"), "a b中");
     }
     #[test]
     fn attrs() {
