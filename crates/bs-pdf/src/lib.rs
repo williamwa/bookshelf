@@ -62,17 +62,29 @@ static GLOBAL: std::sync::OnceLock<Option<Pdfium>> = std::sync::OnceLock::new();
 pub fn global() -> Option<&'static Pdfium> {
     GLOBAL
         .get_or_init(|| {
-            let mut dirs = vec![default_lib_dir()];
-            if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
-                dirs.insert(0, exe_dir.join("../Frameworks"));
-                dirs.insert(0, exe_dir);
-            }
-            dirs.iter().find_map(|d| load(d).ok()).or_else(|| {
-                eprintln!("[pdf] PDFium not found (looked in {dirs:?}); PDF covers/metadata disabled");
-                None
-            })
+            let t = std::time::Instant::now();
+            let r = bind();
+            eprintln!("[pdf] PDFium bind {} in {:.0}ms", if r.is_some() { "ok" } else { "failed" }, t.elapsed().as_secs_f64() * 1000.0);
+            r
         })
         .as_ref()
+}
+
+/// Whether [`global`] has bound PDFium in this process (startup-path check).
+pub fn loaded() -> bool {
+    GLOBAL.get().is_some()
+}
+
+fn bind() -> Option<Pdfium> {
+    let mut dirs = vec![default_lib_dir()];
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        dirs.insert(0, exe_dir.join("../Frameworks"));
+        dirs.insert(0, exe_dir);
+    }
+    dirs.iter().find_map(|d| load(d).ok()).or_else(|| {
+        eprintln!("[pdf] PDFium not found (looked in {dirs:?}); PDF covers/metadata disabled");
+        None
+    })
 }
 
 /// Document info dictionary fields worth showing; junk values are dropped.

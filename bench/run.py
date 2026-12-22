@@ -53,6 +53,7 @@ TARGETS = [
     ("highlights_restore", "高亮重开后精确恢复", True, "eq"),
     ("reading_data_persists", "阅读数据跨进程保存、书库间隔离", True, "eq"),
     ("content_security", "书内容不能执行脚本、不能联网（ADR-0020）", True, "eq"),
+    ("pdfium_off_startup", "启动路径上无 PDFium 加载（M0 §4.6）", True, "eq"),
 ]
 
 
@@ -421,6 +422,10 @@ def summarize(R):
         S["app_first_screen_e2e"] = e2e
         S["warm_start_first_screen"] = e2e["p95"]
         notes["warm_start_first_screen"] = f"app spawn→首屏封面解码 p95 (n={e2e['n']}); painted={st[0]['startup'].get('painted')}"
+        pl = [r["startup"].get("pdfium_loaded") for r in st + R.get("app_startup_slow_index", []) if isinstance(r, dict) and "startup" in r]
+        if all(x is not None for x in pl):
+            S["pdfium_off_startup"] = not any(pl)
+            notes["pdfium_off_startup"] = f"bs_pdf::loaded() at first screen, {len(pl)} runs"
     if isinstance(R.get("app_reload"), dict) and "skipped" not in R["app_reload"]:
         S["app_reload_ok"] = all(v.get("ok") for v in R["app_reload"].values())
         S["app_reload_write_to_ui_s"] = max(v.get("write_to_report_s", -1) for v in R["app_reload"].values())

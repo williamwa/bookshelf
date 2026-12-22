@@ -473,6 +473,7 @@ fn bench_config(state: tauri::State<'_, Arc<AppState>>) -> serde_json::Value {
         "fast_ready_at_ms": fast_at,
         "access": access,
         "fast_windows": state.fast_windows.load(std::sync::atomic::Ordering::Relaxed),
+        "pdfium_loaded": bs_pdf::loaded(),
         "os": std::env::consts::OS,
         "books": std::env::var("BS_BOOKS").unwrap_or_default(),
         "params": std::env::var("BS_BENCH_PARAMS").ok().and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()),
