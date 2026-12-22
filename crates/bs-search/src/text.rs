@@ -1,5 +1,9 @@
 //! Minimal EPUB → plain text for indexing (spine order, tags stripped).
 //! Spike quality: good enough for body-search benchmarks, not a renderer.
+//!
+//! [`normalize_cjk_spacing`] cleans extracted text before indexing: OCR text
+//! layers of scanned CJK PDFs put a space between every character
+//! ("被 遗 忘 的"), which defeats word segmentation (M0 report §4.3).
 
 use anyhow::{Context, Result};
 use std::io::Read;
@@ -138,9 +142,91 @@ pub fn epub_text(path: &Path) -> Result<String> {
     Ok(out)
 }
 
+/// Characters that are written without spaces between them: Han, kana,
+/// CJK punctuation, fullwidth forms. Hangul is *not* included (Korean uses
+/// spaces between words).
+pub fn is_cjk(c: char) -> bool {
+    matches!(c as u32,
+        0x3001..=0x303F      // CJK symbols & punctuation (not U+3000, the ideographic space)
+        | 0x3040..=0x30FF    // hiragana, katakana
+        | 0x31F0..=0x31FF    // katakana phonetic extensions
+        | 0x3400..=0x4DBF    // ext A
+        | 0x4E00..=0x9FFF    // unified ideographs
+        | 0xF900..=0xFAFF    // compatibility ideographs
+        | 0xFE30..=0xFE4F    // CJK compatibility forms (vertical punctuation)
+        | 0xFF01..=0xFF60    // fullwidth ASCII variants and punctuation
+        | 0xFF61..=0xFF9F    // halfwidth katakana
+        | 0x20000..=0x3FFFF) // ext B.. (SIP, TIP)
+}
+
+/// Remove the whitespace OCR (and some PDF producers) put between CJK
+/// characters, so "被 遗 忘 的 图 书 馆" indexes like "被遗忘的图书馆".
+///
+/// A whitespace run is dropped only when both neighbours are [`is_cjk`] and
+/// the run holds horizontal space (space, tab, NBSP, U+3000) plus at most one
+/// line break — a single line break inside CJK text is a layout artefact,
+/// a blank line or a page break (form feed) is kept. Latin, digits and Hangul
+/// keep their spaces. Borrowed when nothing changes.
+pub fn normalize_cjk_spacing(s: &str) -> std::borrow::Cow<'_, str> {
+    let horizontal = |c: char| matches!(c, ' ' | '\t' | '\u{a0}' | '\u{3000}');
+    let droppable = |run: &str| {
+        let nl = run.chars().filter(|&c| c == '\n').count();
+        nl <= 1 && run.chars().all(|c| horizontal(c) || c == '\n' || c == '\r') && run.chars().filter(|&c| c == '\r').count() <= 1
+    };
+    let mut out: Option<String> = None;
+    let mut prev: Option<char> = None;
+    let mut it = s.char_indices().peekable();
+    while let Some((i, c)) = it.next() {
+        if c.is_whitespace() && prev.is_some_and(is_cjk) {
+            // the whole whitespace run and what follows it
+            let mut end = i + c.len_utf8();
+            while let Some(&(j, d)) = it.peek() {
+                if !d.is_whitespace() {
+                    break;
+                }
+                end = j + d.len_utf8();
+                it.next();
+            }
+            let next = s[end..].chars().next();
+            if next.is_some_and(is_cjk) && droppable(&s[i..end]) {
+                out.get_or_insert_with(|| s[..i].to_string());
+            } else if let Some(o) = out.as_mut() {
+                o.push_str(&s[i..end]);
+            }
+            prev = Some(' ');
+            continue;
+        }
+        if let Some(o) = out.as_mut() {
+            o.push(c);
+        }
+        prev = Some(c);
+    }
+    match out {
+        Some(o) => std::borrow::Cow::Owned(o),
+        None => std::borrow::Cow::Borrowed(s),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cjk_spacing() {
+        let n = |s: &str| normalize_cjk_spacing(s).into_owned();
+        assert_eq!(n("被 遗 忘 的 图 书 馆"), "被遗忘的图书馆");
+        assert_eq!(n("孫\u{3000}悟\t空 ， 齊 天"), "孫悟空，齊天");
+        // one line break inside a sentence is layout; a blank line / page break is structure
+        assert_eq!(n("图 书\n馆"), "图书馆");
+        assert_eq!(n("图 书\r\n馆"), "图书馆");
+        assert_eq!(n("第一段\n\n第二段"), "第一段\n\n第二段");
+        assert_eq!(n("页一\u{c}页二"), "页一\u{c}页二");
+        // Latin, digits, Hangul and mixed boundaries keep their spaces
+        assert_eq!(n("the luminous map"), "the luminous map");
+        assert_eq!(n("第 3 章 Alice 在 洞 里"), "第 3 章 Alice 在洞里");
+        assert_eq!(n("한국 어 문장"), "한국 어 문장");
+        assert_eq!(n("ひ ら が な カ タ カ ナ"), "ひらがなカタカナ");
+        assert!(matches!(normalize_cjk_spacing("no change 不变"), std::borrow::Cow::Borrowed(_)));
+    }
     #[test]
     fn strips() {
         let mut s = String::new();

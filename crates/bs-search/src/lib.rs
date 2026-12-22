@@ -217,7 +217,9 @@ impl Tv {
         Ok((Self { index, reader, txt, book }, w))
     }
 
+    /// Text is normalised first ([`text::normalize_cjk_spacing`]: OCR'd CJK).
     pub fn add(&self, w: &IndexWriter, book: u64, txt: &str) -> Result<()> {
+        let txt = text::normalize_cjk_spacing(txt).into_owned();
         w.add_document(doc!(self.txt => txt, self.book => book))?;
         Ok(())
     }
@@ -240,7 +242,7 @@ impl Tv {
     }
 
     fn query(&self, q: &str, prefix_last: bool) -> Result<Box<dyn Query>> {
-        let toks = tokens(q);
+        let toks = tokens(&text::normalize_cjk_spacing(q));
         let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
         for (i, t) in toks.iter().enumerate() {
             let term_q: Box<dyn Query> = if prefix_last && i + 1 == toks.len() {

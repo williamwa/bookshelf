@@ -17,3 +17,6 @@ bs-calibre = { path = "../bs-calibre" }
 tantivy = "0.27"
 tantivy-jieba = "0.21"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+bs-pdf = { path = "../bs-pdf" }
