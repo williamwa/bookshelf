@@ -357,19 +357,19 @@ pub(crate) fn rewrite(src: &str, o: &Opf, p: &Plan) -> Outcome {
                 !authors.is_empty() && (roles.is_empty() || roles.contains(&"aut"))
             }
             (true, "language") => some_text(&m.language).is_some(),
-            (true, "publisher") => some_text(&m.publisher).is_some(),
-            (true, "description") => some_text(&m.description).is_some(),
-            (true, "subject") => !tags.is_empty(),
+            (true, "publisher") => m.replace || some_text(&m.publisher).is_some(),
+            (true, "description") => m.replace || some_text(&m.description).is_some(),
+            (true, "subject") => m.replace || !tags.is_empty(),
             (true, "identifier") => {
                 let scheme = get(&c.attrs, "scheme");
                 let unique = !o.unique_id.is_empty() && get(&c.attrs, "id") == Some(o.unique_id.as_str());
                 !unique && ((isbn.is_some() && is_isbn_ident(scheme, &c.text)) || (uuid.is_some() && scheme.is_some_and(|s| s.eq_ignore_ascii_case("bookshelf"))))
             }
             (false, "meta") => {
-                (series.is_some() && (name == "calibre:series" || name == "calibre:series_index"))
+                ((m.replace || series.is_some()) && (name == "calibre:series" || name == "calibre:series_index"))
                     || (!title.is_empty() && name == "calibre:title_sort")
                     || (!authors.is_empty() && name == "calibre:author_link_map")
-                    || (series.is_some() && get(&c.attrs, "property") == Some("belongs-to-collection") && refined(c, "collection-type").first().is_none_or(|t| *t == "series"))
+                    || ((m.replace || series.is_some()) && get(&c.attrs, "property") == Some("belongs-to-collection") && refined(c, "collection-type").first().is_none_or(|t| *t == "series"))
             }
             _ => false,
         };

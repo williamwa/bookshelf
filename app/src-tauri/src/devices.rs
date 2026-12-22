@@ -382,22 +382,6 @@ pub async fn device_delete(id: String, paths: Vec<String>) -> Result<usize, Stri
 
 // ---------------------------------------------------------------- send
 
-fn out_meta(lib: &Library, r: usize) -> bs_epubout::OutMeta {
-    let name = |d: &bs_calibre::Dict, i: u32| (i != bs_calibre::NONE).then(|| d.name.get(i as usize).to_string()).filter(|s| !s.is_empty());
-    bs_epubout::OutMeta {
-        title: lib.title.get(r).to_string(),
-        authors: lib.authors.of(r).iter().map(|&a| lib.dict_authors.name.get(a as usize).to_string()).collect(),
-        series: name(&lib.dict_series, lib.series[r]),
-        series_index: name(&lib.dict_series, lib.series[r]).map(|_| lib.series_index[r]),
-        language: lib.languages.of(r).first().and_then(|&i| name(&lib.dict_languages, i)),
-        publisher: name(&lib.dict_publishers, lib.publisher[r]),
-        description: lib.comments(r).ok().flatten(),
-        tags: lib.tags.of(r).iter().filter_map(|&i| name(&lib.dict_tags, i)).collect(),
-        isbn: lib.identifiers.iter().find(|x| x.0 as usize == r && x.1 == "isbn").map(|x| x.2.clone()),
-        uuid: Some(lib.uuid.get(r).to_string()).filter(|s| !s.is_empty()),
-    }
-}
-
 fn cover_bytes(lib: &Library, r: usize) -> Option<Vec<u8>> {
     if !lib.has_cover[r] {
         return None;
@@ -452,7 +436,7 @@ fn send_one(d: &Device, lib: &Library, r: usize, tmp: &Path, exe: Option<&Path>,
         let p = files.iter().find(|x| x.0 == f).map(|x| x.1.clone()).ok_or_else(|| format!("没有 {f} 文件"))?;
         crate::hardening::library_file(lib, &p)
     };
-    let meta = out_meta(lib, r);
+    let meta = crate::kindle::out_meta(lib, r);
     let uuid = lib.uuid.get(r).to_string();
     let rel = |ext: &str| bs_device::target_rel(d.kind, &meta.title, &meta.authors, ext, &uuid, taken);
     let epub_src = || file("EPUB").or_else(|_| file("KEPUB"));
