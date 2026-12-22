@@ -26,9 +26,13 @@ pub fn ms_since(t: Instant) -> f64 {
 
 // ---------------------------------------------------------------- tokenizer
 
-/// jieba (search mode) + lowercase, dropping whitespace/punctuation tokens.
+/// jieba (search mode) + fold, dropping whitespace/punctuation tokens.
+///
+/// The text is converted Traditional->Simplified *before* segmentation
+/// (`t2s_same_len` keeps byte offsets), so jieba's simplified dictionary
+/// segments 孫悟空 the same way as 孙悟空; each token is then fully folded.
 #[derive(Clone, Default)]
-pub struct CleanJieba(tantivy_jieba::JiebaTokenizer);
+pub struct CleanJieba(tantivy_jieba::JiebaTokenizer, String);
 
 pub struct CleanStream<'a> {
     inner: tantivy_jieba::JiebaTokenStream<'a>,
@@ -58,7 +62,8 @@ impl TokenStream for CleanStream<'_> {
 impl Tokenizer for CleanJieba {
     type TokenStream<'a> = CleanStream<'a>;
     fn token_stream<'a>(&'a mut self, text: &'a str) -> CleanStream<'a> {
-        CleanStream { inner: self.0.token_stream(text), tok: Token::default() }
+        self.1 = bs_calibre::fold::t2s_same_len(text).into_owned();
+        CleanStream { inner: self.0.token_stream(&self.1), tok: Token::default() }
     }
 }
 
@@ -378,5 +383,20 @@ mod tests {
         let t = tokens("红楼梦 The Sherlock-Holmes，研究！");
         assert!(t.contains(&"sherlock".to_string()), "{t:?}");
         assert!(t.iter().all(|x| x.chars().any(|c| c.is_alphanumeric())), "{t:?}");
+    }
+
+    #[test]
+    fn traditional_segments_like_simplified() {
+        for (tr, si) in [("孫悟空大鬧天宮", "孙悟空大闹天宫"), ("紅樓夢研究", "红楼梦研究"), ("臺灣歷史", "台湾历史")] {
+            assert_eq!(tokens(tr), tokens(si), "{tr} vs {si}");
+        }
+        // byte offsets still point into the original (traditional) text
+        let mut a = analyzer();
+        let text = "說 孫悟空";
+        let mut s = a.token_stream(text);
+        while s.advance() {
+            let tk = s.token();
+            assert!(text.is_char_boundary(tk.offset_from) && text.is_char_boundary(tk.offset_to));
+        }
     }
 }
