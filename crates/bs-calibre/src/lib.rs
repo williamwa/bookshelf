@@ -10,8 +10,9 @@
 //!   into a struct-of-arrays index keyed by a dense `u32` row number.
 //! * Long text (comments, `comments`-type custom columns, annotations) is *not*
 //!   loaded at startup; it is fetched lazily per book.
-//! * Search is a substring scan over one lowercase haystack arena (memchr's
-//!   SIMD `memmem`), which is the same semantics as Calibre's default search.
+//! * Search is a substring scan over one folded haystack arena (memchr's
+//!   SIMD `memmem`) with word-prefix-first ranking, field syntax and pinyin;
+//!   see [`search`] and [`fold`].
 
 use anyhow::{Context, Result};
 use rusqlite::Connection;
@@ -46,6 +47,10 @@ impl StrCol {
     }
     pub fn heap_bytes(&self) -> usize {
         self.buf.capacity() + self.ends.capacity() * 4
+    }
+    pub fn shrink(&mut self) {
+        self.buf.shrink_to_fit();
+        self.ends.shrink_to_fit();
     }
 }
 
@@ -132,8 +137,10 @@ pub struct Library {
     pub dict_publishers: Dict,
     pub dict_languages: Dict,
     pub custom: Vec<CustomCol>,
-    /// lowercase "title\x1fauthors\x1ftags\x1fseries\x1fpublisher" per book
+    /// folded search text per book, see [`search`] (`build_haystack`)
     pub haystack: StrCol,
+    /// pinyin keys for titles / author and series names ([`search::Pinyin`])
+    pub pinyin: search::Pinyin,
     pub timings: LoadTimings,
     /// Set for a plain-folder library ([`folder`]); `None` for Calibre.
     pub folder: Option<folder::FolderData>,
@@ -525,6 +532,7 @@ impl Library {
             dict_languages: dl,
             custom,
             haystack: StrCol::default(),
+            pinyin: Default::default(),
             timings: LoadTimings::default(),
             folder: None,
         };
@@ -533,78 +541,6 @@ impl Library {
         let haystack_ms = ms(t_h.elapsed());
         lib.timings = LoadTimings { open_ms, prefetch_ms, read_ms, assemble_ms, haystack_ms, total_ms: ms(t0.elapsed()), per_query_ms };
         Ok(lib)
-    }
-
-    fn build_haystack(&mut self) {
-        let n = self.len();
-        let mut h = StrCol::with_capacity(n, n * 96);
-        let mut tmp = String::with_capacity(256);
-        for r in 0..n {
-            tmp.clear();
-            tmp.push_str(self.title.get(r));
-            tmp.push('\u{1f}');
-            for &a in self.authors.of(r) {
-                tmp.push_str(self.dict_authors.name.get(a as usize));
-                tmp.push('\u{1f}');
-            }
-            for &t in self.tags.of(r) {
-                tmp.push_str(self.dict_tags.name.get(t as usize));
-                tmp.push('\u{1f}');
-            }
-            if self.series[r] != NONE {
-                tmp.push_str(self.dict_series.name.get(self.series[r] as usize));
-                tmp.push('\u{1f}');
-            }
-            if self.publisher[r] != NONE {
-                tmp.push_str(self.dict_publishers.name.get(self.publisher[r] as usize));
-            }
-            h.push(&fold(&tmp));
-            // record separator so a match can never span two books
-            h.buf.push('\u{1e}');
-            *h.ends.last_mut().unwrap() += 1;
-        }
-        self.haystack = h;
-    }
-
-    /// Case-insensitive substring search over title/authors/tags/series/publisher.
-    /// Multiple whitespace-separated terms are ANDed. Returns matching rows in
-    /// row order (caller applies the current sort permutation).
-    pub fn search(&self, q: &str) -> Vec<u32> {
-        let terms: Vec<String> = q.split_whitespace().map(fold).filter(|t| !t.is_empty()).collect();
-        if terms.is_empty() {
-            return (0..self.len() as u32).collect();
-        }
-        // Scan the whole arena with the (usually most selective) longest term,
-        // then verify the remaining terms per candidate book.
-        let mut order: Vec<&String> = terms.iter().collect();
-        order.sort_by_key(|t| std::cmp::Reverse(t.len()));
-        let first = memchr::memmem::Finder::new(order[0].as_bytes());
-        let rest: Vec<_> = order[1..].iter().map(|t| memchr::memmem::Finder::new(t.as_bytes())).collect();
-        let buf = self.haystack.buf.as_bytes();
-        let ends = &self.haystack.ends;
-        let mut out = Vec::new();
-        let mut pos = 0usize;
-        while let Some(off) = first.find(&buf[pos..]) {
-            let at = pos + off;
-            // row whose end is > at
-            let r = ends.partition_point(|&e| (e as usize) <= at);
-            let start = if r == 0 { 0 } else { ends[r - 1] as usize };
-            let end = ends[r] as usize;
-            let hay = &buf[start..end];
-            if rest.iter().all(|f| f.find(hay).is_some()) {
-                out.push(r as u32);
-            }
-            pos = end; // skip to next book
-            if pos >= buf.len() {
-                break;
-            }
-        }
-        out
-    }
-
-    /// The searchable text of one row (folded), fields separated by spaces.
-    pub fn haystack_text(&self, row: usize) -> String {
-        self.haystack.get(row).trim_end_matches('\u{1e}').replace('\u{1f}', " ")
     }
 
     /// Lazy per-book long text (not part of the startup index).
@@ -659,6 +595,7 @@ impl Library {
     /// Approximate heap usage of the index (excludes allocator overhead).
     pub fn heap_bytes(&self) -> usize {
         let sc = [&self.title, &self.sort, &self.author_sort, &self.path, &self.uuid, &self.haystack];
+        let search_keys = self.pinyin.heap_bytes();
         let dicts = [&self.dict_authors, &self.dict_tags, &self.dict_series, &self.dict_publishers, &self.dict_languages];
         sc.iter().map(|c| c.heap_bytes()).sum::<usize>()
             + dicts.iter().map(|d| d.name.heap_bytes() + d.sort.heap_bytes() + d.ids.capacity() * 8).sum::<usize>()
@@ -670,6 +607,12 @@ impl Library {
             + self.languages.heap_bytes()
             + self.identifiers.iter().map(|(_, a, b)| 4 + 48 + a.len() + b.len()).sum::<usize>()
             + self.custom.iter().map(|c| c.values.iter().map(|(_, v)| 28 + v.len()).sum::<usize>()).sum::<usize>()
+            + search_keys
+    }
+
+    /// Heap bytes of the search keys only: (haystack arena, pinyin keys).
+    pub fn search_heap_bytes(&self) -> (usize, usize) {
+        (self.haystack.heap_bytes(), self.pinyin.heap_bytes())
     }
 }
 
@@ -700,19 +643,12 @@ pub fn prefetch(path: &Path, parts: usize) {
     });
 }
 
-/// Case folding used for both haystack and query. Lowercase is enough for
-/// Latin; CJK has no case. (Full-width/half-width and Traditional/Simplified
-/// folding is an M1 item.)
-pub fn fold(s: &str) -> String {
-    if s.is_ascii() {
-        s.to_ascii_lowercase()
-    } else {
-        s.to_lowercase()
-    }
-}
+pub use fold::fold;
 
 pub mod attach;
+pub mod fold;
 pub mod folder;
+pub mod search;
 pub mod sort;
 
 #[cfg(test)]

@@ -30,7 +30,9 @@
 //!   BS_ANN        annotation store file          (default <tmp>/bookshelf-m0-ann.json)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod chrome;
 mod reading;
+mod search;
 mod userdata;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
@@ -372,10 +374,12 @@ async fn lib_window(
     query: String,
     offset: usize,
     limit: usize,
+    filter: Option<String>,
 ) -> Result<WindowResp, String> {
     let t = Instant::now();
+    let status = search::status_set(&state, filter.as_deref())?;
     // Fast path: default view, index still loading, window inside the first rows.
-    if state.loaded.get().is_none() && sort == "added" && query.trim().is_empty() {
+    if state.loaded.get().is_none() && sort == "added" && query.trim().is_empty() && status.is_none() {
         let f = state.wait_fast()?;
         if state.loaded.get().is_none() && offset < f.rows.len() && (offset + limit <= f.rows.len() || f.rows.len() == f.total) {
             let rows = f.rows[offset..(offset + limit).min(f.rows.len())]
@@ -397,7 +401,7 @@ async fn lib_window(
         *v = View { gen: l.gen, ..View::default() };
         v.sorts.insert("added".into(), l.added.clone());
     }
-    let key = (sort.clone(), query.trim().to_string());
+    let key = (sort.clone(), query.trim().to_string() + &search::filter_key(filter.as_deref(), status.as_ref()));
     if v.key != key || v.rows.is_empty() {
         let perm = match v.sorts.get(&sort) {
             Some(p) => p.clone(),
@@ -408,15 +412,7 @@ async fn lib_window(
                 p
             }
         };
-        v.rows = if key.1.is_empty() {
-            perm
-        } else {
-            let mut hit = vec![false; lib.len()];
-            for r in lib.search(&key.1) {
-                hit[r as usize] = true;
-            }
-            Arc::new(perm.iter().copied().filter(|&r| hit[r as usize]).collect())
-        };
+        v.rows = search::rows(lib, &perm, query.trim(), status.as_ref());
         v.key = key;
     }
     let total = v.rows.len();
@@ -961,7 +957,8 @@ fn main() {
                 });
             });
         })
-        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text])
+        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, chrome::window_buttons,
+            reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

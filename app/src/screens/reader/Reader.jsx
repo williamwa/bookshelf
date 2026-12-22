@@ -264,7 +264,7 @@ export function Reader({ params = {} }) {
   }
 
   // test hook for the `ui-reader` bench probe (bench mode only)
-  if (window.__cfg?.mode === 'ui-reader') window.__bsReader = { eng, addHL, saveNote, bookmark, exit, get: () => ({ phase, src, hls, bms, loc }) }
+  if (['ui-reader', 'shot'].includes(window.__cfg?.mode)) window.__bsReader = { eng, addHL, saveNote, bookmark, exit, get: () => ({ phase, src, hls, bms, loc }) }
 
   // ---------- keyboard ----------
   const onKey = e => {

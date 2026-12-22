@@ -4,10 +4,14 @@ import { useEffect } from 'react'
 import '../styles/base.css'
 import { useStore, set, get, nav, goBack, goFwd, openOverlay, closeOverlay } from '../store.js'
 import { Icon, Toaster, MOD, isMac } from '../ui/kit.jsx'
-import { shelves, smartShelves, devices } from '../mock.js'
+import * as mock from '../mock.js'
 import { handleKey } from '../commands.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
-import { onLibraryChanged } from '../api.js'
+import { onLibraryChanged, isTauri } from '../api.js'
+
+// Shelves, smart shelves, devices and the inbox count are demo data until their
+// backends land (M2/M3); the real app shows only what is real.
+const shelves = isTauri ? [] : mock.shelves, smartShelves = isTauri ? [] : mock.smartShelves, devices = isTauri ? [] : mock.devices
 import { t } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
@@ -130,7 +134,7 @@ function Sidebar({ route }) {
     <LibSwitcher />
     <Item icon="home" label={t('首页')} name="home" />
     <Item icon="lib" label={t('书库')} name="library" params={{ filter: 'all' }} n={total} />
-    <Item icon="inbox" label={t('待整理')} name="library" params={{ filter: 'inbox' }} badge={12} />
+    <Item icon="inbox" label={t('待整理')} name="library" params={{ filter: 'inbox' }} badge={isTauri ? null : 12} />
     <Item icon="note" label={t('笔记')} name="notes" />
     <h6>{t('阅读|section')}</h6>
     <Item icon="read" label={t('在读')} name="library" params={{ filter: 'reading' }} />
@@ -140,11 +144,11 @@ function Sidebar({ route }) {
     <Item icon="user" label={t('作者|plural')} name="library" params={{ filter: 'authors' }} />
     <Item icon="series" label={t('丛书')} name="library" params={{ filter: 'series' }} />
     <Item icon="tag" label={t('标签')} name="library" params={{ filter: 'tags' }} />
-    <h6>{t('书单')}</h6>
+    {shelves.length > 0 && <h6>{t('书单')}</h6>}
     {shelves.map(s => <Item key={s.id} icon="list" label={s.name} name="library" params={{ filter: s.id }} n={s.n} />)}
-    <h6>{t('智能书架')}</h6>
+    {smartShelves.length > 0 && <h6>{t('智能书架')}</h6>}
     {smartShelves.map(s => <Item key={s.id} icon="smart" label={s.name} name="library" params={{ filter: s.id }} />)}
-    <h6>{t('设备')}</h6>
+    {devices.length > 0 && <h6>{t('设备')}</h6>}
     {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind === 'usb'} />)}
     <div style={{ height: 12 }} />
     <Item icon="gear" label={t('设置')} name="settings" params={{ tab: 'general' }} match={{}} />
@@ -167,7 +171,7 @@ function StatusBar() {
     <span>{status}</span>
     <span className="sp" />
     <LibLabel />
-    <span>· ▣ {t('{device} 已连接', { device: 'Kindle Paperwhite' })}</span>
+    {!isTauri && <span>· ▣ {t('{device} 已连接', { device: 'Kindle Paperwhite' })}</span>}
   </footer>
 }
 

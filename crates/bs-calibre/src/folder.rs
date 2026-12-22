@@ -703,6 +703,7 @@ pub fn open(root: &Path, sidecar: &Path, extra: Option<Extra>) -> Result<Library
         dict_languages: dl,
         custom: Vec::new(),
         haystack: StrCol::default(),
+        pinyin: Default::default(),
         timings: LoadTimings::default(),
         folder: Some(fd),
     };

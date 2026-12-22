@@ -1,0 +1,94 @@
+// README screenshots (bench/shots.py → BS_BENCH=shot). Drives the real App through
+// a list of scenes and logs `SCENE <name>` when each is painted; the script
+// captures the window, then we move on. The user's UI prefs in localStorage are
+// saved first and restored before exit, so this never changes them.
+import { invoke } from '@tauri-apps/api/core'
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+async function until(f, ms, what) {
+  const end = performance.now() + ms
+  while (performance.now() < end) { try { if (await f()) return } catch {} await sleep(100) }
+  throw new Error('timeout: ' + what)
+}
+const KEEP = ['bs-ui', 'bs-onboarded', 'bs-reader-help-off']
+
+/** Call before store.js is imported (it reads prefs at import time). */
+export function prepShot(cfg) {
+  const p = cfg.params || {}
+  window.__shotSaved = Object.fromEntries(KEEP.map(k => [k, localStorage.getItem(k)]))
+  localStorage.setItem('bs-onboarded', '1')
+  localStorage.setItem('bs-reader-help-off', 'true')
+  localStorage.setItem('bs-ui', JSON.stringify({ theme: p.theme || 'light', lang: p.lang || 'en', view: 'wall', inspector: p.inspector ?? true, sidebar: true, coverSize: p.coverSize ?? 2, sort: p.sort || 'author' }))
+}
+
+function restore() {
+  for (const [k, v] of Object.entries(window.__shotSaved || {})) v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v)
+}
+
+export async function runShots(cfg) {
+  const p = cfg.params || {}
+  const { nav, set, openOverlay, closeOverlay } = await import('./store.js')
+  const R = () => window.__bsReader
+  const w = await invoke('lib_window', { sort: 'title', query: '', offset: 0, limit: 200 })
+  const find = re => w.rows.find(r => re.test(r.title))?.id
+  const book = find(/pride/i) ?? w.rows[0].id
+  const scene = async (name, settle = 1500) => {
+    await sleep(settle)
+    // wait for every visible image (covers) to decode
+    try { await until(() => [...document.images].every(i => i.complete && i.naturalWidth > 0), 15000, 'images') } catch {}
+    await sleep(300)
+    await invoke('bench_log', { msg: 'SCENE ' + name })
+    await sleep(p.hold ?? 1800) // capture window
+  }
+  await sleep(2500) // covers decode
+  for (const s of p.scenes || []) {
+    if (s === 'wall') { nav('library', {}); await scene(s, 2500) }
+    else if (s === 'list') { set({ view: 'list' }); nav('library', {}); await scene(s, 2000); set({ view: 'wall' }) }
+    else if (s === 'book') { nav('book', { id: book }); await scene(s, 2500) }
+    else if (s === 'home') { nav('home', {}); await scene(s, 2500) }
+    else if (s === 'notes') { nav('notes', {}); await scene(s, 2000) }
+    else if (s === 'search') {
+      nav('library', {}); await sleep(800)
+      set({ query: p.query || 'alice' }); await scene(s, 1500); set({ query: '' })
+    }
+    else if (s === 'palette') {
+      nav('library', {}); openOverlay('palette'); await sleep(500)
+      const inp = document.querySelector('.palette input')
+      if (inp) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, p.pq || 'sher')
+        inp.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await scene(s, 1200); closeOverlay()
+    }
+    else if (s === 'reader' || s === 'reader-hl') {
+      nav('reader', { id: book })
+      await until(() => R()?.get().phase === 'ready' && R().get().loc.cfi, 30000, 'reader ready')
+      R().eng().goToFraction(p.fraction ?? 0.12)
+      await sleep(1500)
+      if (s === 'reader-hl') {
+        // highlight two real sentences on the visible page, with a note on one
+        const c = R().eng().view.renderer.getContents().find(x => x.doc?.body)
+        const mk = (phrase, color, note) => {
+          const tw = c.doc.createTreeWalker(c.doc.body, NodeFilter.SHOW_TEXT)
+          let tn; while ((tn = tw.nextNode()) && !tn.data.includes(phrase)) {}
+          if (!tn) { invoke('bench_log', { msg: 'no text: ' + phrase }); return }
+          const s0 = tn.data.indexOf(phrase), e = tn.data.indexOf(';', s0 + 20)
+          const r = c.doc.createRange(); r.setStart(tn, s0); r.setEnd(tn, e > 0 ? e : s0 + phrase.length)
+          R().eng().sel = { index: c.index, range: r, doc: c.doc }
+          const id = R().addHL(color)
+          invoke('bench_log', { msg: 'hl ' + id })
+          return note && id ? [id, note] : null
+        }
+        const n1 = mk(p.hl1 || 'The village of Longbourn', 'yellow', p.note || 'Austen maps the whole social world of the novel in two sentences.')
+        await sleep(300)
+        mk(p.hl2 || 'Their visits to Mrs. Philips', 'green')
+        await sleep(600)
+        if (n1) { R().saveNote(...n1); await sleep(600) }
+      }
+      await scene(s, 1200)
+      R()?.exit?.()
+    }
+  }
+  restore()
+  await invoke('bench_report', { report: { bench: 'shot', ok: true }, exit: true })
+}
