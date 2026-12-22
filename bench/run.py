@@ -52,6 +52,8 @@ TARGETS = [
     ("pdf_first_page", "PDF 首页 ≤300ms（PDFium 代测；阅读视图为 pdf.js）", 300, "le"),
     ("highlights_restore", "高亮重开后精确恢复", True, "eq"),
     ("reading_data_persists", "阅读数据跨进程保存、书库间隔离", True, "eq"),
+    ("pdf_first_page_pdfjs", "PDF 首页 ≤300ms（阅读视图 pdf.js，新进程首开）", 300, "le"),
+    ("reader_adapter_ok", "阅读器适配层回归集通过（EPUB/MOBI/AZW3/FB2/CBZ/PDF）", True, "eq"),
 ]
 
 
@@ -339,6 +341,51 @@ def step_reader_ui(args, R):
     R["app_reader_ui"] = {"write": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
 
 
+def step_reader_adapter(args, R):
+    """ADR-0007 regression set: the reader adapter (foliateEngine.js) on every reader format --
+    open/TOC/CFI round trip/highlight add+restore/search/footnote (text formats), page navigation (PDF/CBZ),
+    plus fresh-process open timings for PDFs (N-8, PDF 首页 via pdf.js)."""
+    if not app_bin():
+        R["app_reader_adapter"] = {"skipped": "app not built"}
+        return
+    corpus = ROOT / "data" / "corpus"
+    if not corpus.is_dir():
+        R["app_reader_adapter"] = {"skipped": "no corpus"}
+        return
+    import importlib.util  # bench/reader_fixtures.py (generated CC0 fixtures); run.py runs with -I, so load by path
+    spec = importlib.util.spec_from_file_location("reader_fixtures", Path(__file__).with_name("reader_fixtures.py"))
+    reader_fixtures = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader_fixtures)
+    lib = TMP / "reader-adapter-corpus"
+    shutil.rmtree(lib, ignore_errors=True)
+    lib.mkdir(parents=True)
+    # symlinks into the read-only corpus (+ one KF8 file under .azw3 to cover the extension)
+    picks = {"se-frankenstein.epub": None, "pg2701-images.epub": None, "derived-xiyouji-vertical.epub": None,
+             "pg24264-images-3.epub": None, "pg25297-images-kf8.mobi": "pg25297-images-kf8.azw3", "pg11.mobi": None,
+             "derived-peter-rabbit.cbz": None, "synth-bilingual-text.pdf": None, "alicesadventures88carr.pdf": None,
+             "nlc-jingdian-shiwen-v9-text.pdf": None, "little-nemo-1905-1914.pdf": None}
+    books = []
+    for src, alias in picks.items():
+        if (corpus / src).exists():
+            (lib / (alias or src)).symlink_to((corpus / src).resolve())
+            books.append(alias or src)
+    books += reader_fixtures.build(lib)
+    pdfs = [b for b in books if b.endswith(".pdf")]
+    ann = TMP / "ann-reader-adapter.json"
+    ann.unlink(missing_ok=True)
+    env = {"BS_CORPUS": lib, "BS_ANN": ann, "BS_DATA_DIR": TMP / "reader-adapter-data"}
+    par = {"books": books, "footnotes": ["se-frankenstein.epub", "fixture-lighthouse.fb2"]}
+    w = run_app("reader-adapter", {**env, "BS_BENCH_PARAMS": json.dumps({**par, "phase": "write"})}, timeout=420)
+    v = run_app("reader-adapter", {**env, "BS_BENCH_PARAMS": json.dumps({**par, "phase": "verify"})}, timeout=300)
+    # PDF first page: one fresh process per file and run (cold: pdf.js loaded + first page painted), 3 opens each
+    pdf_open = {}
+    for b in pdfs:
+        pdf_open[b] = [run_app("reader-adapter", {**env, "BS_BENCH_PARAMS": json.dumps({"books": [b], "phase": "open", "repeat": 3})})
+                       for _ in range(args.runs)]
+    R["app_reader_adapter"] = {"write": w, "verify": v, "pdf_open": pdf_open,
+                               "ok": bool(w.get("ok") and v.get("ok"))}
+
+
 STEPS = {
     "calibre": step_calibre,
     "cold": step_cold,
@@ -351,6 +398,7 @@ STEPS = {
     "app-reload": lambda a, R: step_reload(a, R),
     "app-userdata": lambda a, R: step_userdata(a, R),
     "app-reader-ui": lambda a, R: step_reader_ui(a, R),
+    "app-reader-adapter": lambda a, R: step_reader_adapter(a, R),
 }
 
 
@@ -432,6 +480,23 @@ def summarize(R):
         what = "API: write→restart→verify, 2 libraries" if key == "app_userdata" else "reader UI (foliate): hl+note+bookmark+position→restart"
         notes["reading_data_persists"] = "; ".join(filter(None, [notes.get("reading_data_persists"), what + (f" failed: {failed}" if failed else "") +
             ("" if all("checks" in (ud.get(ph) or {}) for ph in ("write", "verify")) else f" error: {ud}")]))
+    ra = R.get("app_reader_adapter")
+    if isinstance(ra, dict) and "skipped" not in ra:
+        S["reader_adapter_ok"] = bool(ra.get("ok"))
+        failed = [f"{r['book']}:{k}" for ph in ("write", "verify") for r in (ra.get(ph) or {}).get("results", [])
+                  for k, c in (r.get("checks") or {}).items() if not c.get("ok")]
+        notes["reader_adapter_ok"] = f"{len((ra.get('write') or {}).get('results', []))} books" + (f"; failed: {failed}" if failed else "") + \
+            ("" if all("results" in (ra.get(ph) or {}) for ph in ("write", "verify")) else f"; error: {str(ra)[:300]}")
+        cold, warm = {}, {}
+        for b, runs in (ra.get("pdf_open") or {}).items():
+            rr = [r["results"][0]["runs"] for r in runs if r.get("results") and r["results"][0].get("runs")]
+            if rr:
+                cold[b] = statistics.median(x[0]["total_ms"] for x in rr)
+                warm[b] = statistics.median(y["total_ms"] for x in rr for y in x[1:]) if any(len(x) > 1 for x in rr) else None
+        if cold:
+            S["pdf_first_page_pdfjs"] = max(cold.values())
+            notes["pdf_first_page_pdfjs"] = "file→first page painted, median of fresh processes; cold/warm ms: " + \
+                ", ".join(f"{b} {cold[b]:.0f}/{(warm[b] or 0):.0f}" for b in cold)
     pdf = R.get("pdf", {}).get("files")
     if pdf:
         S["pdf_first_page"] = max(f.get("first_page_ms", 0) for f in pdf if "error" not in f)

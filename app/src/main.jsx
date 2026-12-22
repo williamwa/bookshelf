@@ -31,6 +31,12 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
   runReaderProbe(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
+} else if (cfg.mode === 'reader-adapter') {
+  // ADR-0007 regression set: the reader adapter on every format (bench/run.py --only app-reader-adapter)
+  const { runReaderAdapterProbe } = await import('./readerProbe.js')
+  runReaderAdapterProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
 } else if (cfg.mode) {
   await import('./app.css')
   const { Wall } = await import('./Wall.jsx')
