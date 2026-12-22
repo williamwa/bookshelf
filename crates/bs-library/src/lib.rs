@@ -291,8 +291,9 @@ impl Library {
     pub fn index(&self) -> Result<bs_calibre::Library> {
         let c = self.conn();
         let books = read_all(&c, &self.root)?;
-        drop(c);
-        Ok(bs_calibre::builder::build(self.root.clone(), self.db_path(), books))
+        let mut lib = bs_calibre::builder::build(self.root.clone(), self.db_path(), books);
+        lib.custom = read_custom(&c, &lib.ids)?;
+        Ok(lib)
     }
 
     /// Integrity check for tests and the CLI: every live book row has its
@@ -386,6 +387,37 @@ pub(crate) fn read_book(c: &Connection, id: i64) -> Result<opf::BookFull> {
         .collect::<rusqlite::Result<_>>()?;
     b.has_cover = c.query_row("SELECT 1 FROM cover WHERE book_id=?", [id], |_| Ok(true)).optional()?.unwrap_or(false);
     Ok(b)
+}
+
+/// Custom field values for the index (`#key:value` searches): Calibre-style
+/// datatypes, values as text, rows in index order.
+fn read_custom(c: &Connection, ids: &[i64]) -> Result<Vec<bs_calibre::CustomCol>> {
+    let row: HashMap<i64, u32> = ids.iter().enumerate().map(|(r, &id)| (id, r as u32)).collect();
+    let mut cols = Vec::new();
+    let fields: Vec<(i64, String, String)> = {
+        let mut st = c.prepare("SELECT id, key, type FROM custom_field WHERE deleted=0 ORDER BY id")?;
+        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+        v
+    };
+    if fields.is_empty() {
+        return Ok(cols);
+    }
+    let mut st = c.prepare("SELECT book_id, COALESCE(value_text, CAST(value_int AS TEXT), CAST(value_real AS TEXT)) FROM custom_value WHERE field_id=?1 ORDER BY book_id, position")?;
+    for (fid, key, ty) in fields {
+        let (datatype, multi) = match ty.as_str() {
+            "date" => ("datetime", false),
+            "enum" => ("enumeration", false),
+            "multi" => ("text", true),
+            t => (t, false),
+        };
+        let values = st
+            .query_map([fid], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)))?
+            .filter_map(|x| x.ok())
+            .filter_map(|(b, v)| Some((*row.get(&b)?, v?)))
+            .collect();
+        cols.push(bs_calibre::CustomCol { label: key.to_lowercase(), datatype: datatype.into(), is_multiple: multi, values });
+    }
+    Ok(cols)
 }
 
 /// Every live book as index records, in a handful of whole-table queries.

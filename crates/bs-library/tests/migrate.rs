@@ -226,6 +226,7 @@ fn full_rerun_update_conflict_readonly() {
         8
     );
     assert_eq!(one(&bs, "SELECT count(*) FROM custom_field"), 20);
+    shelf_queries_converted(&bs);
     assert!(
         one(
             &bs,
@@ -256,7 +257,7 @@ fn full_rerun_update_conflict_readonly() {
     assert_eq!(v["coverage_percent"].as_f64().unwrap(), 100.0);
     assert_eq!(check(&bs), 300);
     assert_eq!(one(&bs, "SELECT count(*) FROM custom_field"), 20);
-    assert_eq!(one(&bs, "SELECT count(*) FROM shelf"), 8);
+    assert_eq!(one(&bs, "SELECT count(*) FROM shelf WHERE builtin IS NULL"), 8);
     assert_eq!(
         tree(&cal),
         before,
@@ -478,4 +479,42 @@ fn kill_during_migration() {
     assert!(!staging.exists() || std::fs::read_dir(&staging).unwrap().next().is_none());
     assert_eq!(tree(&cal), before, "the Calibre library was modified");
     assert!(mid >= 1, "no kill landed mid-run");
+}
+
+/// Saved searches / virtual libraries become shelves in our query language
+/// (the Calibre original stays in calibre_shelf) and evaluate on the index,
+/// custom columns included.
+fn shelf_queries_converted(bs: &Path) {
+    let lib = Library::open(bs, Options::default()).unwrap();
+    let shelves = lib.shelves().unwrap();
+    let idx = lib.index().unwrap();
+    let get = |n: &str| shelves.iter().find(|s| s.name == n).unwrap_or_else(|| panic!("no shelf {n}"));
+    assert_eq!(get("高分科幻").query.as_deref(), Some("tag:\"Science Fiction\" rating:>=4"));
+    assert_eq!(get("Fiction").query.as_deref(), Some("tag:Fiction OR tag:\"Science Fiction\""));
+    assert_eq!(get("Recently added").query.as_deref(), Some("added:<30d"));
+    let o = get("Unread long books").calibre.as_ref().unwrap();
+    assert_eq!(o.query, "#read:false and #pages:>400");
+    // the synthetic library has no #pages column: dropped and reported
+    assert_eq!((o.converted.as_str(), o.unsupported.len(), o.edited), ("#read:false", 1, false), "{o:?}");
+    assert!(o.unsupported[0].starts_with("#pages:>400"));
+    assert!(get("Series in progress").calibre.as_ref().unwrap().unsupported.is_empty());
+    for s in shelves.iter().filter(|s| s.calibre.is_some()) {
+        let q = bs_calibre::query::parse(s.query.as_deref().unwrap()).unwrap_or_else(|e| panic!("{}: {e}", s.name));
+        let n = idx.query_rows(&q, &Default::default()).len();
+        if s.name == "中文书" {
+            assert_eq!(n as i64, one_conn(&lib, "SELECT count(DISTINCT book_id) FROM book_language WHERE lang='zho'"));
+        }
+    }
+    // custom column search agrees with the stored values
+    let q = bs_calibre::query::parse(get("Unread long books").query.as_deref().unwrap()).unwrap();
+    let got = idx.query_rows(&q, &Default::default()).len() as i64;
+    drop(lib);
+    let want = one(bs, "SELECT count(*) FROM book b WHERE b.deleted=0 AND NOT EXISTS(SELECT 1 FROM custom_value v JOIN custom_field f ON f.id=v.field_id WHERE f.key='read' AND v.book_id=b.id AND v.value_int=1)");
+    assert_eq!(got, want);
+    assert!(got > 0);
+}
+
+fn one_conn(lib: &Library, sql: &str) -> i64 {
+    let c = rusqlite::Connection::open(lib.db_path()).unwrap();
+    c.query_row(sql, [], |r| r.get(0)).unwrap()
 }

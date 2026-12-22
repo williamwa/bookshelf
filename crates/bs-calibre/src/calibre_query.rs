@@ -55,8 +55,9 @@ pub struct ConvertCtx<'a> {
     pub searches: &'a [(String, String)],
     /// Virtual libraries (name, Calibre expression), for `vl:name`.
     pub vls: &'a [(String, String)],
-    /// Custom column labels (without `#`) that exist on our side; `None` = accept any.
-    pub custom: Option<&'a [String]>,
+    /// Custom columns that exist on our side as (Calibre label, our field key),
+    /// both without `#`; `None` = accept any label unchanged.
+    pub custom: Option<&'a [(String, String)]>,
 }
 
 pub const R_FIELD: &str = "不支持的字段";
@@ -486,13 +487,14 @@ impl Conv<'_> {
     }
 
     fn custom(&mut self, part: &str, label: &str, val: &str) -> N {
-        let label = label.to_lowercase();
+        let mut label = label.to_lowercase();
         if label.is_empty() || !label.chars().all(|c| c.is_alphanumeric() || c == '_') {
             return self.unsupported(part, R_FIELD);
         }
         if let Some(known) = self.ctx.custom {
-            if !known.iter().any(|k| k.trim_start_matches('#').eq_ignore_ascii_case(&label)) {
-                return self.unsupported(part, R_CUSTOM);
+            match known.iter().find(|(k, _)| k.trim_start_matches('#').eq_ignore_ascii_case(&label)) {
+                Some((_, key)) => label = key.trim_start_matches('#').to_lowercase(),
+                None => return self.unsupported(part, R_CUSTOM),
             }
         }
         if let Some(b) = boolish(val) {
@@ -719,6 +721,7 @@ mod tests {
     /// (Calibre, ours, exact?) — real-world-style saved searches and virtual libraries.
     const TABLE: &[(&str, &str, bool)] = &[
         ("tags:fiction", "tag:fiction", true),
+        ("tag:\"Science Fiction\" and rating:>=4", "tag:\"Science Fiction\" rating:>=4", true),
         ("tags:\"=Science Fiction\"", "tag:=\"Science Fiction\"", true),
         ("tags:=Fantasy", "tag:=Fantasy", true),
         ("authors:\"Terry Pratchett\" and series:Discworld", "author:\"Terry Pratchett\" series:Discworld", true),
@@ -809,10 +812,11 @@ mod tests {
 
     #[test]
     fn unknown_custom_columns() {
-        let cols = vec!["genre".to_string()];
+        let cols = vec![("genre".to_string(), "genre".to_string()), ("mood".to_string(), "mood2".to_string())];
         let ctx = ConvertCtx { custom: Some(&cols), ..Default::default() };
         let c = convert("#genre:x and #composite:y", ctx);
         assert_eq!(c.query, "#genre:x");
+        assert_eq!(convert("#Mood:dark", ctx).query, "#mood2:dark");
         assert_eq!(c.unsupported, vec![Issue { part: "#composite:y".into(), reason: R_CUSTOM.into() }]);
     }
 
