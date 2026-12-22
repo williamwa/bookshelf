@@ -29,8 +29,8 @@
 
 | # | 问题 | 何时必须定 | 去向 |
 |---|---|---|---|
-| N1 | 即时搜索的匹配语义：词首、子串，还是“词首优先 + 子串兜底” | M1 | [ADR-0006](adr/0006-fulltext-tantivy.md)；推荐后者 |
-| N2 | 简繁折叠的数据源（OpenCC 数据，许可 Apache-2.0，已核对其仓库 LICENSE）与是否区分地区词（“软件/軟體”） | M1 | ADR-0006 |
+| N1 | ~~即时搜索的匹配语义~~ ✅ M1 采用推荐项“词首优先 + 子串兜底”（2026-12-22，书面规则见 ADR-0006） | — | [ADR-0006](adr/0006-fulltext-tantivy.md) |
+| N2 | ~~简繁折叠的数据源~~ ✅ OpenCC 字表（Apache-2.0，已 vendor LICENSE）；地区词（“软件/軟體”）v1 不做（2026-12-22） | — | ADR-0006 |
 | N3 | SQLite `synchronous=NORMAL` 还是 `FULL`（断电可能丢最后一个事务 vs 写入更慢） | M1 | [requirements R-1](requirements.md#32-可靠性) |
 | N4 | PDF 阅读视图用 pdf.js 是否达标（N-8 未测），不达标是否改为 PDFium 瓦片渲染 | M1 | [ADR-0008](adr/0008-pdf-pdfium-pdfjs.md) |
 | N5 | ~~PDFium 二进制来源~~ ✅ 已定（2026-12-21）：开发用 bblanchon，公开发布前 CI 自建 | — | ADR-0008、D7 |
