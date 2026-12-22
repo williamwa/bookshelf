@@ -658,7 +658,8 @@ impl Library {
     pub fn run_job(&self, job: i64, threads: usize, progress: &(dyn Fn(&Progress) + Sync)) -> Result<Progress> {
         let cancel = Arc::new(AtomicBool::new(false));
         self.cancels.lock().unwrap().insert(job, cancel.clone());
-        let r = self.run_job_inner(job, threads, &cancel, progress);
+        let kind: String = self.conn().query_row("SELECT kind FROM job WHERE id=?", [job], |r| r.get(0))?;
+        let r = if kind == crate::migrate::JOB_KIND { self.run_migrate_inner(job, threads, &cancel, progress) } else { self.run_job_inner(job, threads, &cancel, progress) };
         self.cancels.lock().unwrap().remove(&job);
         if let Err(e) = &r {
             let _ = self.conn().execute("UPDATE job SET state='failed', error=?, updated_at=? WHERE id=?", params![format!("{e:#}"), now_ms(), job]);
@@ -748,7 +749,7 @@ impl Library {
         self.run_job(job, threads, progress)
     }
 
-    fn finish_item(&self, job: i64, idx: i64, state: &str, book: Option<i64>, msg: Option<&str>) -> Result<()> {
+    pub(crate) fn finish_item(&self, job: i64, idx: i64, state: &str, book: Option<i64>, msg: Option<&str>) -> Result<()> {
         let c = self.conn();
         c.execute("UPDATE job_item SET state=?, book_id=?, message=? WHERE job_id=? AND idx=?", params![state, book, msg, job, idx])?;
         c.execute("UPDATE job SET done=done+1, updated_at=? WHERE id=?", params![now_ms(), job])?;
@@ -913,7 +914,7 @@ impl Library {
     }
 
     /// A UUIDv7 whose short id is unused (DB and disk).
-    fn fresh_id(&self) -> Result<(String, String)> {
+    pub(crate) fn fresh_id(&self) -> Result<(String, String)> {
         let c = self.conn();
         for _ in 0..16 {
             let u = crate::new_uuid();

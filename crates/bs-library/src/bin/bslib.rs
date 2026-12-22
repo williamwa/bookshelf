@@ -50,6 +50,28 @@ enum Cmd {
     /// Write `n` distinct EPUBs (title/identifier rewritten) derived from the
     /// EPUBs in `src` into `out`, for throughput tests.
     GenCorpus { src: PathBuf, out: PathBuf, n: usize },
+    /// Migrate a Calibre library (read-only) into a Bookshelf library
+    /// (created when missing). Re-runs are incremental; an interrupted
+    /// migration of the same source is resumed. Prints a JSON summary on
+    /// stdout and the human-readable report on stderr.
+    Migrate {
+        calibre: PathBuf,
+        target: PathBuf,
+        /// Also write the full JSON report here.
+        #[arg(long)]
+        report: Option<PathBuf>,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// Only show what would happen (JSON preview).
+        #[arg(long)]
+        dry_run: bool,
+        /// Print one line per finished book (the crash test reads these).
+        #[arg(long)]
+        verbose: bool,
+        /// Do not print the human-readable report.
+        #[arg(long)]
+        quiet: bool,
+    },
 }
 
 fn opts(normal: bool) -> Options {
@@ -124,6 +146,47 @@ fn main() -> Result<()> {
             println!("{}", serde_json::json!({ "books": idx.len(), "ms": t0.elapsed().as_secs_f64() * 1000.0, "timings": idx.timings }));
         }
         Cmd::GenCorpus { src, out, n } => gen_corpus(&src, &out, n)?,
+        Cmd::Migrate { calibre, target, report, threads, dry_run, verbose, quiet } => {
+            let lib = if bs_library::is_library(&target) { Library::open(&target, o)? } else { Library::create(&target, o)? };
+            if dry_run {
+                println!("{}", serde_json::to_string_pretty(&lib.migrate_preview(&calibre)?)?);
+                return Ok(());
+            }
+            let t0 = Instant::now();
+            let job = match lib.unfinished_migration(&calibre)? {
+                Some(j) => j,
+                None => lib.create_migrate_job(&calibre)?,
+            };
+            let plan_s = t0.elapsed().as_secs_f64();
+            let t1 = Instant::now();
+            let out = std::io::stdout();
+            let p = lib.run_job(job, threads, &|p| {
+                if verbose && p.state == "running" && !p.current.is_empty() {
+                    let mut o = out.lock();
+                    let _ = writeln!(o, "progress {} {}/{}", p.current, p.done, p.total);
+                    let _ = o.flush();
+                }
+            })?;
+            let run_s = t1.elapsed().as_secs_f64();
+            let t2 = Instant::now();
+            let rep = lib.migrate_report(job)?;
+            let report_s = t2.elapsed().as_secs_f64();
+            if let Some(path) = &report {
+                std::fs::write(path, serde_json::to_string_pretty(&rep)?)?;
+            }
+            if !quiet {
+                eprintln!("{}", rep.summary());
+            }
+            println!(
+                "{}",
+                serde_json::json!({
+                    "job": job, "progress": p, "plan_s": plan_s, "run_s": run_s, "report_s": report_s,
+                    "new": rep.new, "updated": rep.updated, "unchanged": rep.unchanged, "conflicts": rep.conflicts, "failed": rep.failed,
+                    "deleted_in_source": rep.deleted_in_source.len(), "coverage_percent": rep.coverage.percent,
+                    "checked": rep.coverage.checked, "matched": rep.coverage.matched,
+                })
+            );
+        }
     }
     Ok(())
 }

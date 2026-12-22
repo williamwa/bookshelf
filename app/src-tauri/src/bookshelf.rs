@@ -210,7 +210,7 @@ pub async fn shelf_import_preview(state: St<'_>, paths: Vec<String>) -> Result<P
 
 /// Import threads: the copy is cheap (clonefile); fsync + cover work is
 /// what parallelism hides (bslib measurement: 4 → 8 threads ≈ +10–20%).
-fn threads() -> usize {
+pub(crate) fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8)
 }
 

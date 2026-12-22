@@ -342,6 +342,33 @@ export function onImportProgress(cb) {
   const p = listen('import-progress', e => cb(e.payload))
   return () => { p.then(un => un()) }
 }
+
+// ---------------------------------------------------------------- Calibre → Bookshelf migration (F-202)
+// Into the active Bookshelf library; the Calibre library is only read. Progress: 'import-progress' events
+// (same shape, job_id = migration job). End: 'migrate-done' {job, ok, report:{report, summary, merged}, error}.
+// report: MigrateReport (crates/bs-library/src/migrate.rs): {new, updated, unchanged, conflicts, failed,
+//   deleted_in_source:[{book_id,calibre_uuid,title}], files, covers, custom_columns, shelves, annotations,
+//   coverage:{percent, checked, matched, mismatch_count, ...}, skipped:[{what, reason}], warnings:[...]}.
+/** Dry run → {books, new, changed, unchanged, conflicts, deleted:[...], formats, bytes, custom_columns, saved_searches, virtual_libraries, annotations, ...} */
+export async function shelfMigratePreview(source) {
+  if (!isTauri) return { books: 0, new: 0, changed: 0, unchanged: 0, conflicts: 0, deleted: [], formats: 0, missing_files: 0, bytes: 0, custom_columns: [], saved_searches: 0, virtual_libraries: 0, annotations: 0 }
+  return invoke('shelf_migrate_preview', { source })
+}
+/** Plan (or resume) and start; resolves with the job id. */
+export async function shelfMigrateStart(source) { return isTauri ? invoke('shelf_migrate_start', { source }) : null }
+/** {report, summary, merged} of a migration job (latest when job is null) or null. */
+export async function shelfMigrateReport(job = null) { return isTauri ? invoke('shelf_migrate_report', { job }) : null }
+export function onMigrateDone(cb) {
+  if (!isTauri) return () => {}
+  const p = listen('migrate-done', e => cb(e.payload))
+  return () => { p.then(un => un()) }
+}
+/** Native picker for a Calibre library folder → path or null. */
+export async function pickCalibre() {
+  if (!isTauri) return null
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  return open({ directory: true, multiple: false, title: t('选择 Calibre 书库文件夹（含 metadata.db）') })
+}
 /** Editable metadata: {id, uuid, title, title_sort, authors:[[name, sort]], series:[[name, idx]], tags, languages,
  *  identifiers:[[scheme, value]], publisher, pubdate, description, rating, files:[{format, name, size, sha256, role}], path, ...} */
 export async function shelfBook(id) { return isTauri ? invoke('shelf_book', { id }) : null }

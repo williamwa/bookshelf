@@ -86,6 +86,9 @@ export function openLibMenu(el) {
       { sep: true },
       { label: t('新建 Bookshelf 书库…'), icon: 'plus', run: () => createLib() },
       { label: t('添加书库…'), icon: 'folder', run: () => addLib() },
+      lib?.kind === 'calibre'
+        ? { label: t('迁移到 Bookshelf 书库…'), icon: 'import', run: () => openOverlay('migrate', { source: lib.path }) }
+        : { label: t('从 Calibre 迁移…'), icon: 'import', run: () => openOverlay('migrate') },
       { label: t('管理书库…'), icon: 'gear', run: () => nav('settings', { tab: 'library' }) },
     ],
   })

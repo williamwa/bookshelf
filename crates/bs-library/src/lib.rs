@@ -31,6 +31,7 @@ pub mod fsx;
 pub mod import;
 pub mod inbox;
 pub mod merge;
+pub mod migrate;
 pub mod opf;
 pub mod sanitize;
 pub mod schema;

@@ -394,17 +394,28 @@ def step_library(args, R):
     folder library, create one, preview + import the corpus (job + progress
     events), wall/detail/cover, edit + undo/redo, trash/restore, re-import =
     duplicates; then ~1000 generated EPUBs for throughput (needs target/release/bslib).
-    Phase 2 (fresh process) checks persistence. Everything lives under bench/tmp."""
+    Phase 2 (fresh process) checks persistence. Phase "migrate" (no corpus needed):
+    a synthetic Calibre library migrated into a new Bookshelf library (F-202).
+    Everything lives under bench/tmp."""
     if not app_bin():
         R["app_library"] = {"skipped": "app not built"}
-        return
-    corpus = ROOT / "data" / "corpus"
-    if not corpus.is_dir():
-        R["app_library"] = {"skipped": "no corpus"}
         return
     work = TMP / "library"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
+    # Calibre → Bookshelf migration (M2 slice 3): synthetic Calibre library (no book files needed)
+    mig = {"skipped": "synth-library not built"}
+    synth = BIN / f"synth-library{EXE}"
+    if synth.exists():
+        cal = work / "calibre"
+        n_cal = int(os.environ.get("BS_MIGRATE_N", "500"))
+        subprocess.run([str(synth), "--out", str(cal), "--count", str(n_cal), "--force"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        mp = {"phase": "migrate", "calibre": str(cal), "newlib": str(work / "migrated")}
+        mig = run_app("library", {"BS_LIB": cal, "BS_DATA_DIR": work / "data-migrate", "BS_BENCH_PARAMS": json.dumps(mp)}, timeout=900)
+    corpus = ROOT / "data" / "corpus"
+    if not corpus.is_dir():
+        R["app_library"] = {"skipped": "no corpus", "migrate": mig, "ok": bool(mig.get("ok"))}
+        return
     params = {"phase": "import", "src": str(corpus), "newlib": str(work / "lib")}
     bslib = BIN / f"bslib{EXE}"
     n = int(os.environ.get("BS_LIBRARY_N", "1000"))
@@ -417,7 +428,7 @@ def step_library(args, R):
     if w.get("expect_total") is not None:
         vp = {"phase": "verify", "expect_total": w["expect_total"], "row": w["row"]}
         v = run_app("library", {**env, "BS_LIB": work / "lib", "BS_BENCH_PARAMS": json.dumps(vp)})
-    R["app_library"] = {"import": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
+    R["app_library"] = {"import": w, "verify": v, "migrate": mig, "ok": bool(w.get("ok") and v.get("ok") and mig.get("ok", True))}
 
 
 def step_csp(args, R):

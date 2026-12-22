@@ -459,3 +459,93 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 - 侧栏里的书架顺序只能用右键“上移/下移”调整，不能拖动。
 - 书单只能放当前书库里的书。Calibre 书库里的书被删除后，它在书单里的记录会留着，但不会显示。
 - 用到相对日期的智能书架，缓存按分钟刷新；侧栏里的数量在书库或书架变化时才重新计算。
+
+## Slice 3 — Calibre 迁移（F-202，2026-12-22）
+
+分支 `m2/migrate`。把一个 Calibre 书库完整迁移进 Bookshelf 书库。Calibre 书库只读取，从不写入。迁移可以反复运行：没变的书跳过，变了的书更新，Calibre 里删掉的书只在报告里列出，不会删除。
+
+### 待 William 确认
+
+1. **冲突策略**：一本书在 Calibre 里改过，同时在 Bookshelf 里也改过（`book.modified_at > migrated_at`），或者已经移进废纸篓。这种情况下**保留 Bookshelf 的版本**，报告里记一条“冲突”。另一种做法是让 Calibre 覆盖，或者逐本询问。
+2. **组合列**（composite，`{title} / {authors}` 这种模板列）**不迁移**，报告里列为跳过。它们是由其他字段计算出来的，智能书架或显示模板以后可以重新实现。
+3. **保存的搜索和虚拟书库**会变成智能书架（`shelf.kind='smart'`），`shelf.query` 里**原样保存 Calibre 的查询语法**，另外在 `calibre_shelf` 里留一份来源记录。F-207（智能书架）需要能解析或转换 Calibre 语法。这一点要和那边的负责人对齐。
+4. **schema v2**（3 张新表）是一个独立的追加块，coordinator 合并时可以重新编号。
+5. 一本书在 Calibre 里删掉了某个格式时，Bookshelf 这边**保留**那个文件（只增不删）。
+6. Calibre 书签只有 CFI，没有页内顺序，所以迁移过来时 `pos = 0`。
+
+### 设计（`crates/bs-library/src/migrate.rs`）
+
+- **读取来源**：
+  - 用 `bs_calibre::attach` 只读打开。WAL 模式或被 Calibre 占用时，读取快照，快照放在目标书库的 `.bookshelf/migrate/` 下。
+  - 一次性批量读取以下内容：书、作者（含 sort 和 link）、系列、标签、语言、出版社、评分、标识符、简介、出版日期、`timestamp`/`last_modified`、全部格式、封面、自定义列（普通列和规范化列，以及系列列的 extra）、`annotations`、`last_read_positions`、prefs 里的 `saved_searches` 和 `virtual_libraries`。
+- **身份**：
+  - 新书沿用 Calibre 的 `uuid`。如果 uuid 已被占用，或者目录重名，就换一个新 id。
+  - `calibre_source(book_id, library_uuid, calibre_id, calibre_uuid, last_modified, migrated_at)` 是增量运行的依据，键是（Calibre 书库 uuid，书 uuid）。
+- **作业**：
+  - 复用导入的 `job`/`job_item` 机制，kind 为 `migrate`。规划阶段把每本书分类为 new / update / unchanged / conflict。unchanged 和 conflict 直接标成 skipped。
+  - 新书走和导入相同的暂存协议：`staging/<uuid>`，fsync，`.import` 标记，rename，然后一个事务提交。
+  - 更新：先原子替换内容变了的文件，再在一个事务里写元数据。
+  - 被杀掉以后，`recover()` 清理半成品。再次对同一个来源运行时，会接着未完成的作业继续。
+- **字段**：
+  - 标准元数据全部迁移，包括作者 sort/link、`title_sort`、系列序号、出版日期（Calibre 的“未定义”年份 101 会变成空）。
+  - 自定义列写进 `custom_field`/`custom_value`，类型对应如下：text / comments / series / enumeration / int / float / rating / bool / datetime。多值列和系列序号也保留。
+  - 字段 key 就是 Calibre 的 label，重名时加 `_2`。
+- **阅读数据**：
+  - Calibre 阅读器的高亮、书签和最后阅读位置先进入 `calibre_annotation`。EPUB CFI 会换算成 foliate 的 `epubcfi(/6/N!…)` 格式。
+  - App 在作业结束后把它们写进 `userdata.db`，键为（`bs-<书库 uuid>`，书 uuid）。已有的数据优先：同 id 的标注保留不动，只有还没有阅读进度时才写入。
+  - App 原来为这个 Calibre 书库保存的阅读数据也会复制到新的键（`userdata::copy_book`）。
+  - 非 EPUB 格式的 Calibre 标注无法映射，计入“跳过”。
+- **报告**：
+  - `MigrateReport` 以 JSON 输出，`summary()` 输出中文文字版。两者同时写到 `.bookshelf/reports/migrate-<job>.{json,txt}`。
+  - 内容包括：新增 / 更新 / 未变 / 冲突 / 失败 / 已删除（逐本列出）、文件、封面、自定义列逐列状态、书架、标注计数、跳过项和警告。
+  - 字段覆盖率验证器（`verify_migration`）重新读取来源，逐本、逐字段比对目标库，包括每个自定义列和每个格式文件的大小，给出总体覆盖率和每个字段的覆盖率，以及不一致的样本。
+
+### CLI 与 App
+
+- `bslib migrate <calibre_dir> <target_dir> [--report out.json] [--threads N] [--dry-run] [--verbose] [--quiet]`：
+  - 目标目录还不是书库时，先新建一个。
+  - 有未完成的作业就续传。
+  - stderr 输出中文摘要，stdout 输出一行 JSON。
+- App 命令：`shelf_migrate_preview`、`shelf_migrate_start`、`shelf_migrate_report`（见 `app/src-tauri/src/migrate.rs`）。
+  - 进度复用 `import-progress` 事件，结束时发 `migrate-done`，附带报告。
+  - 暂停用 `shelf_import_cancel(job)`。
+- UI（`MigratePanel.jsx`）：选择 Calibre 书库 → 预览 → 进度 → 报告（概览加完整文字报告）。入口有三处：
+  - 导入面板里的“从 Calibre 迁移…”；
+  - 当前是 Calibre 书库时，只读提示页上的“迁移到 Bookshelf 书库…”（会先新建或选择一个 Bookshelf 书库）；
+  - 书库切换菜单。
+- 英文文案在 `app/src/i18n/incoming/migrate.en.json`。
+
+### 测试与测量
+
+- `cargo test -p bs-library --test migrate`，3 个测试全部通过（debug 约 100s）：
+  - `full_rerun_update_conflict_readonly`（300 本）：
+    - 首次迁移覆盖率 100%：20 个自定义字段，组合列被跳过，8 个智能书架，标注和 uuid 都保留；
+    - 再跑一次全部是 unchanged；
+    - 在 Calibre 里改 2 本（元数据加评分；替换 EPUB）后都正确更新；
+    - 两边都改过的 1 本记为冲突，并保留了 Bookshelf 的修改；
+    - Calibre 删除的 1 本只在报告中列出；
+    - 来源目录树（每个文件和目录的大小、mtime、sha256）前后完全一致。
+  - `coverage_5k`：5000 本，覆盖率 **100%**（102,638/102,638 个字段值）。
+  - `kill_during_migration`（400 本）：迁移中途 SIGKILL 10 次后续跑，结果覆盖率 100%，再跑全部 unchanged，staging 为空，来源未变。
+- 另有单元测试：时间戳解析、CFI 换算、`userdata::copy_book`。
+- **Release 用时**（M2 Pro，`bslib migrate --threads 8`，FULL 同步；合成书库，文件为复制的小 EPUB/PDF）：
+
+| 书库 | 首次迁移 | 报告和验证 | 再跑一次（全部未变） |
+|---|---|---|---|
+| 5,000 本（184MB） | 63–67s（约 75–80 本/秒） | 0.4s | 0.4s |
+| 20,000 本（729MB） | 340–478s（约 42–59 本/秒） | 8.6–12.7s | 4.3s |
+
+  - 瓶颈是 fsync 和 IO，和导入的基线（41–86 本/秒）一致。峰值 RSS：5k 时 54MB，20k 时 154MB。
+- **App 端到端**（`python3 -I bench/run.py --profile smoke --only app-library`，真实 app 进程、不可见窗口）：
+  - 新增了 `migrate` 阶段，它不需要语料。
+  - 用 500 本合成 Calibre 书库（无书文件）测试。
+  - 依次检查：Calibre 书库作为当前书库时拒绝写入 → 新建 Bookshelf 书库 → 预览（500 本新书，21 个自定义列，5 个保存的搜索，3 个虚拟书库）→ 迁移 5.8s（86 本/秒，覆盖率 100%，8 个书架）→ 封面墙显示 500 本 → 再跑 60ms，全部 unchanged。
+  - 7 项检查全部通过。
+  - 本机没有 `data/corpus`，所以导入阶段被跳过。
+
+### 已知限制 / 未做
+
+- 20k 本时速度低于线性（每本的平均耗时比 5k 高），两次测量差异也大（340s 对 478s）。怀疑原因是 `books/` 目录很大时 fsync 变慢，以及 WAL 增长。还没有定位。
+- Calibre 的 `annotations` 里非 EPUB 格式（PDF 等）的标注不迁移，只计数。
+- 合并进一个已有书库时，不会和已有的书做内容去重：同一本书如果已经导入过，迁移后会出现两份。
+- 报告界面最多显示 50 条跳过或警告、30 条不一致。完整内容在 `.bookshelf/reports/`。

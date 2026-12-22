@@ -34,6 +34,7 @@
 mod reader;
 mod chrome;
 mod bookshelf;
+mod migrate;
 mod hardening;
 mod inbox;
 mod reading;
@@ -1032,7 +1033,8 @@ fn main() {
             bookshelf::shelf_edit, bookshelf::shelf_batch,
             inbox::shelf_inbox_settings_get, inbox::shelf_inbox_settings_set, inbox::shelf_inbox_list, inbox::shelf_inbox_count, inbox::shelf_inbox_scan, inbox::shelf_inbox_accept, inbox::shelf_inbox_accept_rule, inbox::shelf_inbox_reject, inbox::shelf_locks_get, inbox::shelf_locks_set, inbox::shelf_merge, inbox::shelf_set_cover, inbox::shelf_online_lookup, inbox::shelf_online_cover, inbox::shelf_online_apply,
             shelves::shelves_list, shelves::shelves_preview, shelves::shelves_create, shelves::shelves_update, shelves::shelves_delete, shelves::shelves_order, shelves::shelves_add, shelves::shelves_remove, shelves::shelves_reorder, shelves::shelves_of_book,
-            fts::fts_status, fts::fts_build, fts::fts_cancel, fts::fts_delete, fts::fts_search])
+            fts::fts_status, fts::fts_build, fts::fts_cancel, fts::fts_delete, fts::fts_search,
+            migrate::shelf_migrate_preview, migrate::shelf_migrate_start, migrate::shelf_migrate_report])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

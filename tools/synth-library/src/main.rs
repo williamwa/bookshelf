@@ -592,6 +592,17 @@ fn write_db(args: &Args, books: &[Book], rng: &mut ChaCha8Rng) -> Result<()> {
         "Recently added": "date:>30daysago",
     });
     tx.execute("UPDATE preferences SET val=?1 WHERE key='saved_searches'", [saved.to_string()])?;
+    // a composite (template) column: no stored values, computed by Calibre
+    tx.execute(
+        "INSERT INTO custom_columns(label,name,datatype,mark_for_delete,editable,display,is_multiple,normalized) VALUES ('titleauthor','Title / Author','composite',0,0,?1,0,0)",
+        [serde_json::json!({"composite_template": "{title} / {authors}", "composite_sort": "text", "make_clickable": false, "contains_html": false, "use_decorations": 0}).to_string()],
+    )?;
+    let vls = serde_json::json!({
+        "中文图书": "languages:zho",
+        "Fiction": "tag:Fiction or tag:\"Science Fiction\"",
+        "Rated": "rating:>=3",
+    });
+    tx.execute("INSERT OR REPLACE INTO preferences(key,val) VALUES ('virtual_libraries',?1)", [vls.to_string()])?;
     tx.commit()?;
     conn.execute_batch("ANALYZE; VACUUM;")?;
     Ok(())
@@ -702,6 +713,18 @@ fn fill_annotations(tx: &rusqlite::Transaction, books: &[Book], rng: &mut ChaCha
                 "timestamp": "2025-01-01T00:00:00.000Z"
             });
             ins.execute(params![b.id, when, aid, data.to_string(), text])?;
+        }
+        if rng.gen_bool(0.3) {
+            let aid = uuid_from_rng(rng);
+            let data = serde_json::json!({
+                "type": "bookmark", "uuid": aid, "title": format!("Bookmark {}", rng.gen_range(1..20)),
+                "pos_type": "epubcfi", "pos": format!("epubcfi(/{}/2/4/{}:0)", rng.gen_range(1..40) * 2, rng.gen_range(1..20) * 2),
+                "timestamp": "2025-02-01T00:00:00.000Z"
+            });
+            tx.execute(
+                "INSERT INTO annotations(book,format,user_type,user,timestamp,annot_id,annot_type,annot_data,searchable_text) VALUES (?1,'EPUB','local','viewer',?2,?3,'bookmark',?4,'')",
+                params![b.id, 1.6e9, aid, data.to_string()],
+            )?;
         }
         lrp.execute(params![b.id, format!("epubcfi(/{}/2/4/2:0)", rng.gen_range(1..40) * 2), 1.6e9 + rng.gen_range(0.0..1.5e8), rng.gen_range(0.0..1.0)])?;
     }
