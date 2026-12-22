@@ -503,7 +503,6 @@
  "发送书籍…": "Kirim buku…",
  "发送书籍到设备": "Kirim buku ke perangkat",
  "发送到 Kindle": "Kirim ke Kindle",
- "发送到 {device}": "Kirim ke {device}",
  "发送到设备": "Kirim ke perangkat",
  "发送到默认设备": "Kirim ke perangkat default",
  "发送前总是询问格式": "Selalu tanyakan format sebelum mengirim",
@@ -721,7 +720,6 @@
  "已加入「{name}」：{n} 本": {
   "other": "{n} buku ditambahkan ke “{name}”"
  },
- "已加入发送队列：《{title}》（演示）": "“{title}” masuk antrean kirim (demo)",
  "已匹配": "Cocok",
  "已取消": "Dibatalkan",
  "已取消导入：已新增 {n} 本": "Impor dibatalkan: {n} ditambahkan",
@@ -740,9 +738,6 @@
  "已完成": "Selesai",
  "已导出 {n} 条笔记：{path}": {
   "other": "{n} catatan diekspor ke {path}"
- },
- "已将 {n} 本书加入发送队列 → {device}（演示）": {
-  "other": "{n} buku masuk antrean ke {device} (demo)"
  },
  "已将 {n} 本书移到废纸篓": {
   "other": "{n} buku dipindahkan ke Tempat Sampah"
@@ -1283,7 +1278,6 @@
  "深度体检": "Pemeriksaan mendalam",
  "深色": "Gelap",
  "添加": "Tambah",
- "添加 Send to Kindle 邮箱": "Tambah email Send to Kindle",
  "添加 Send to Kindle 邮箱…": "Tambah email Send to Kindle…",
  "添加|date": "Ditambahkan",
  "添加…": "Tambah…",
@@ -1689,7 +1683,6 @@
  "默认只发送书名、作者与你的笔记；正文从不上传，除非开启此项": "Secara default hanya judul, penulis, dan catatan Anda yang dikirim; teks buku tidak pernah diunggah kecuali opsi ini aktif",
  "默认格式": "Format default",
  "默认视图": "Tampilan default",
- "默认设备": "perangkat default",
  "默认跟随系统设置": "Mengikuti pengaturan sistem secara default",
  "默认高亮颜色": "Warna sorotan default",
  "（其中 {n} 个组合列不迁移）": " ({n} kolom gabungan tidak dimigrasi)",

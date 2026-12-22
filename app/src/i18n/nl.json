@@ -532,7 +532,6 @@
  "发送书籍…": "Stuur boeken…",
  "发送书籍到设备": "Stuur boeken naar apparaat",
  "发送到 Kindle": "Stuur naar Kindle",
- "发送到 {device}": "Stuur naar {device}",
  "发送到设备": "Stuur naar apparaat",
  "发送到默认设备": "Stuur naar standaardapparaat",
  "发送前总是询问格式": "Vraag altijd naar formaat vóór versturen",
@@ -762,7 +761,6 @@
   "one": "{n} boek toegevoegd aan “{name}”",
   "other": "{n} boeken toegevoegd aan “{name}”"
  },
- "已加入发送队列：《{title}》（演示）": "“{title}” in wachtrij gezet voor versturen (demo)",
  "已匹配": "Gekoppeld",
  "已取消": "Geannuleerd",
  "已取消导入：已新增 {n} 本": "Import geannuleerd: {n} toegevoegd",
@@ -784,10 +782,6 @@
  "已导出 {n} 条笔记：{path}": {
   "one": "{n} notitie geëxporteerd naar {path}",
   "other": "{n} notities geëxporteerd naar {path}"
- },
- "已将 {n} 本书加入发送队列 → {device}（演示）": {
-  "one": "{n} boek in wachtrij gezet voor {device} (demo)",
-  "other": "{n} boeken in wachtrij gezet voor {device} (demo)"
  },
  "已将 {n} 本书移到废纸篓": {
   "one": "1 boek naar de prullenbak verplaatst",
@@ -1353,7 +1347,6 @@
  "深度体检": "Grondige controle",
  "深色": "Donker",
  "添加": "Voeg toe",
- "添加 Send to Kindle 邮箱": "Voeg Send to Kindle-e-mailadres toe",
  "添加 Send to Kindle 邮箱…": "Voeg Send to Kindle-e-mailadres toe…",
  "添加|date": "Toegevoegd",
  "添加…": "Voeg toe…",
@@ -1762,7 +1755,6 @@
  "默认只发送书名、作者与你的笔记；正文从不上传，除非开启此项": "Standaard worden alleen titels, auteurs en je notities verstuurd; boektekst wordt nooit geüpload tenzij dit aan staat",
  "默认格式": "Standaardformaat",
  "默认视图": "Standaardweergave",
- "默认设备": "standaardapparaat",
  "默认跟随系统设置": "Volgt standaard de systeeminstelling",
  "默认高亮颜色": "Standaard markeringskleur",
  "（其中 {n} 个组合列不迁移）": " (samengestelde kolommen worden niet gemigreerd: {n})",

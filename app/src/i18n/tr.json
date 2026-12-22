@@ -532,7 +532,6 @@
  "发送书籍…": "Kitap gönder…",
  "发送书籍到设备": "Kitapları cihaza gönder",
  "发送到 Kindle": "Kindle'a gönder",
- "发送到 {device}": "Gönder: {device}",
  "发送到设备": "Cihaza gönder",
  "发送到默认设备": "Varsayılan cihaza gönder",
  "发送前总是询问格式": "Göndermeden önce her zaman biçimi sor",
@@ -762,7 +761,6 @@
   "one": "{n} kitap “{name}” rafına eklendi",
   "other": "{n} kitap “{name}” rafına eklendi"
  },
- "已加入发送队列：《{title}》（演示）": "“{title}” gönderim kuyruğuna eklendi (demo)",
  "已匹配": "Eşlendi",
  "已取消": "İptal edildi",
  "已取消导入：已新增 {n} 本": "İçe aktarma iptal edildi: {n} eklendi",
@@ -784,10 +782,6 @@
  "已导出 {n} 条笔记：{path}": {
   "one": "{n} not dışa aktarıldı: {path}",
   "other": "{n} not dışa aktarıldı: {path}"
- },
- "已将 {n} 本书加入发送队列 → {device}（演示）": {
-  "one": "{n} kitap {device} için kuyruğa eklendi (demo)",
-  "other": "{n} kitap {device} için kuyruğa eklendi (demo)"
  },
  "已将 {n} 本书移到废纸篓": {
   "one": "1 kitap Çöp Kutusuna taşındı",
@@ -1353,7 +1347,6 @@
  "深度体检": "Derin denetim",
  "深色": "Koyu",
  "添加": "Ekle",
- "添加 Send to Kindle 邮箱": "Send to Kindle e-postası ekle",
  "添加 Send to Kindle 邮箱…": "Send to Kindle e-postası ekle…",
  "添加|date": "Eklenme",
  "添加…": "Ekle…",
@@ -1762,7 +1755,6 @@
  "默认只发送书名、作者与你的笔记；正文从不上传，除非开启此项": "Varsayılan olarak yalnızca başlıklar, yazarlar ve notlarınız gönderilir; bu açılmadıkça kitap metni asla yüklenmez",
  "默认格式": "Varsayılan biçim",
  "默认视图": "Varsayılan görünüm",
- "默认设备": "varsayılan cihaz",
  "默认跟随系统设置": "Varsayılan olarak sistem ayarını izler",
  "默认高亮颜色": "Varsayılan vurgu rengi",
  "（其中 {n} 个组合列不迁移）": " ({n} bileşik sütun taşınmaz)",

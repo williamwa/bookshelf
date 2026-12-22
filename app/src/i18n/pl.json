@@ -590,7 +590,6 @@
  "发送书籍…": "Wyślij książki…",
  "发送书籍到设备": "Wyślij książki na urządzenie",
  "发送到 Kindle": "Wyślij na Kindle",
- "发送到 {device}": "Wyślij na {device}",
  "发送到设备": "Wyślij na urządzenie",
  "发送到默认设备": "Wyślij na domyślne urządzenie",
  "发送前总是询问格式": "Zawsze pytaj o format przed wysłaniem",
@@ -844,7 +843,6 @@
   "many": "Dodano {n} książek do „{name}”",
   "other": "Dodano {n} książki do „{name}”"
  },
- "已加入发送队列：《{title}》（演示）": "Dodano „{title}” do kolejki wysyłania (demo)",
  "已匹配": "Dopasowano",
  "已取消": "Anulowano",
  "已取消导入：已新增 {n} 本": "Anulowano import: dodano {n}",
@@ -872,12 +870,6 @@
   "few": "Wyeksportowano {n} notatki do {path}",
   "many": "Wyeksportowano {n} notatek do {path}",
   "other": "Wyeksportowano {n} notatki do {path}"
- },
- "已将 {n} 本书加入发送队列 → {device}（演示）": {
-  "one": "Dodano {n} książkę do kolejki na {device} (demo)",
-  "few": "Dodano {n} książki do kolejki na {device} (demo)",
-  "many": "Dodano {n} książek do kolejki na {device} (demo)",
-  "other": "Dodano {n} książki do kolejki na {device} (demo)"
  },
  "已将 {n} 本书移到废纸篓": {
   "one": "Przeniesiono 1 książkę do kosza",
@@ -1493,7 +1485,6 @@
  "深度体检": "Dokładna kontrola",
  "深色": "Ciemny",
  "添加": "Dodaj",
- "添加 Send to Kindle 邮箱": "Dodaj adres e-mail Send to Kindle",
  "添加 Send to Kindle 邮箱…": "Dodaj adres e-mail Send to Kindle…",
  "添加|date": "Dodano",
  "添加…": "Dodaj…",
@@ -1908,7 +1899,6 @@
  "默认只发送书名、作者与你的笔记；正文从不上传，除非开启此项": "Domyślnie wysyłane są tylko tytuły, autorzy i Twoje notatki; tekst książek nigdy nie jest wysyłany, chyba że ta opcja jest włączona",
  "默认格式": "Format domyślny",
  "默认视图": "Widok domyślny",
- "默认设备": "domyślne urządzenie",
  "默认跟随系统设置": "Domyślnie zgodnie z ustawieniem systemu",
  "默认高亮颜色": "Domyślny kolor zakreślenia",
  "（其中 {n} 个组合列不迁移）": " (kolumny złożone nie są migrowane: {n})",

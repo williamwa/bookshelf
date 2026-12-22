@@ -503,7 +503,6 @@
  "发送书籍…": "Gửi sách…",
  "发送书籍到设备": "Gửi sách đến thiết bị",
  "发送到 Kindle": "Gửi đến Kindle",
- "发送到 {device}": "Gửi đến {device}",
  "发送到设备": "Gửi đến thiết bị",
  "发送到默认设备": "Gửi đến thiết bị mặc định",
  "发送前总是询问格式": "Luôn hỏi định dạng trước khi gửi",
@@ -721,7 +720,6 @@
  "已加入「{name}」：{n} 本": {
   "other": "Đã thêm {n} cuốn vào “{name}”"
  },
- "已加入发送队列：《{title}》（演示）": "Đã thêm “{title}” vào hàng đợi gửi (demo)",
  "已匹配": "Đã khớp",
  "已取消": "Đã hủy",
  "已取消导入：已新增 {n} 本": "Đã hủy nhập: đã thêm {n} cuốn",
@@ -740,9 +738,6 @@
  "已完成": "Đã xong",
  "已导出 {n} 条笔记：{path}": {
   "other": "Đã xuất {n} ghi chú vào {path}"
- },
- "已将 {n} 本书加入发送队列 → {device}（演示）": {
-  "other": "Đã thêm {n} cuốn vào hàng đợi gửi đến {device} (demo)"
  },
  "已将 {n} 本书移到废纸篓": {
   "other": "Đã chuyển {n} cuốn sách vào thùng rác"
@@ -1283,7 +1278,6 @@
  "深度体检": "Kiểm tra sâu",
  "深色": "Tối",
  "添加": "Thêm",
- "添加 Send to Kindle 邮箱": "Thêm email Send to Kindle",
  "添加 Send to Kindle 邮箱…": "Thêm email Send to Kindle…",
  "添加|date": "Ngày thêm",
  "添加…": "Thêm…",
@@ -1689,7 +1683,6 @@
  "默认只发送书名、作者与你的笔记；正文从不上传，除非开启此项": "Mặc định chỉ gửi tên sách, tác giả và ghi chú của bạn; nội dung sách không bao giờ được tải lên trừ khi bật mục này",
  "默认格式": "Định dạng mặc định",
  "默认视图": "Chế độ xem mặc định",
- "默认设备": "thiết bị mặc định",
  "默认跟随系统设置": "Mặc định theo cài đặt hệ thống",
  "默认高亮颜色": "Màu tô sáng mặc định",
  "（其中 {n} 个组合列不迁移）": " ({n} cột tổng hợp không được chuyển)",

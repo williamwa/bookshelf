@@ -561,7 +561,6 @@
  "发送书籍…": "Enviar libros…",
  "发送书籍到设备": "Enviar libros al dispositivo",
  "发送到 Kindle": "Enviar a Kindle",
- "发送到 {device}": "Enviar a {device}",
  "发送到设备": "Enviar al dispositivo",
  "发送到默认设备": "Enviar al dispositivo predeterminado",
  "发送前总是询问格式": "Preguntar siempre el formato antes de enviar",
@@ -803,7 +802,6 @@
   "many": "{n} libros añadidos a “{name}”",
   "other": "{n} libros añadidos a “{name}”"
  },
- "已加入发送队列：《{title}》（演示）": "“{title}” en cola de envío (demo)",
  "已匹配": "Emparejado",
  "已取消": "Cancelado",
  "已取消导入：已新增 {n} 本": "Importación cancelada: añadidos {n}",
@@ -828,11 +826,6 @@
   "one": "{n} nota exportada a {path}",
   "many": "{n} notas exportadas a {path}",
   "other": "{n} notas exportadas a {path}"
- },
- "已将 {n} 本书加入发送队列 → {device}（演示）": {
-  "one": "{n} libro en cola para {device} (demo)",
-  "many": "{n} libros en cola para {device} (demo)",
-  "other": "{n} libros en cola para {device} (demo)"
  },
  "已将 {n} 本书移到废纸篓": {
   "one": "{n} libro movido a la papelera",
@@ -1423,7 +1416,6 @@
  "深度体检": "Revisión a fondo",
  "深色": "Oscuro",
  "添加": "Añadir",
- "添加 Send to Kindle 邮箱": "Añadir correo de Send to Kindle",
  "添加 Send to Kindle 邮箱…": "Añadir correo de Send to Kindle…",
  "添加|date": "Añadido",
  "添加…": "Añadir…",
@@ -1835,7 +1827,6 @@
  "默认只发送书名、作者与你的笔记；正文从不上传，除非开启此项": "Por defecto solo se envían títulos, autores y tus notas; el texto de los libros nunca se sube salvo que actives esta opción",
  "默认格式": "Formato predeterminado",
  "默认视图": "Vista predeterminada",
- "默认设备": "dispositivo predeterminado",
  "默认跟随系统设置": "Sigue el ajuste del sistema por defecto",
  "默认高亮颜色": "Color de resaltado predeterminado",
  "（其中 {n} 个组合列不迁移）": " ({n} columnas compuestas no se migran)",
