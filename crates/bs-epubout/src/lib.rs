@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
+pub mod cfi;
 mod kepub;
 mod opf;
 mod util;

@@ -414,6 +414,36 @@ impl Store {
         }
     }
 
+    /// A device annotation imported earlier without a position (`old` id,
+    /// empty cfi) that can now be located: re-key it to `a.id` and give it
+    /// `a`'s cfi and sort position; `a.extra` keys are added to its extra.
+    /// What the user changed (note, colour, …) stays; an empty note is filled
+    /// from `a` as in `import_ann`. Returns false — and
+    /// changes nothing — when `old` is missing or already has a position, or
+    /// an annotation with the new id exists.
+    pub fn relocate_ann(&self, b: &BookRef, old: &str, a: &Ann) -> R<bool> {
+        let c = self.db.lock().unwrap();
+        let row: Option<(String, Option<String>)> =
+            c.query_row("SELECT cfi, extra FROM anns WHERE lib=?1 AND book=?2 AND id=?3", params![b.lib, b.book, old], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(e)?;
+        let Some((cfi, extra)) = row else { return Ok(false) };
+        let taken: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM anns WHERE lib=?1 AND book=?2 AND id=?3)", params![b.lib, b.book, a.id], |r| r.get(0)).map_err(e)?;
+        if !cfi.is_empty() || taken || a.cfi.is_empty() {
+            return Ok(false);
+        }
+        let mut x = extra.and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).filter(|v| v.is_object()).unwrap_or_else(|| serde_json::json!({}));
+        if let Some(add) = a.extra.as_ref().and_then(|v| v.as_object()) {
+            for (k, v) in add {
+                x[k] = v.clone();
+            }
+        }
+        c.execute(
+            "UPDATE anns SET id=?4, cfi=?5, pos=?6, extra=?7, updated=?8, note=CASE WHEN note='' THEN ?9 ELSE note END WHERE lib=?1 AND book=?2 AND id=?3",
+            params![b.lib, b.book, old, a.id, a.cfi, a.pos, x.to_string(), now_ms(), a.note],
+        )
+        .map_err(e)?;
+        Ok(true)
+    }
+
     /// Carry a book's reading data to another key (Calibre → Bookshelf
     /// migration). Data already at the target wins: progress/status fill
     /// only empty fields, annotations with the same id are kept. Returns

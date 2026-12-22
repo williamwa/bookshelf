@@ -54,3 +54,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "objc2-core-foundation", "NSData", "NSError", "NSProcessInfo", "NSString", "NSObject"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration"] }
 block2 = "0.6"
+
+[dev-dependencies]
+# a small EPUB for the Kobo highlight-position test
+zip = { version = "9", default-features = false, features = ["deflate"] }

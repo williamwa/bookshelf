@@ -93,6 +93,12 @@ pub struct KoboBookmark {
     pub chapter_index: Option<i64>,
     pub color: Option<i64>,
     pub hidden: bool,
+    /// Where the highlight starts / ends in the chapter: `span#kobo\.12\.3` (KEPUB) or a
+    /// path (EPUB), plus the offset into it. Empty / `None` when the firmware has no such column.
+    pub start_path: String,
+    pub start_offset: Option<i64>,
+    pub end_path: String,
+    pub end_offset: Option<i64>,
 }
 
 #[derive(Debug, Default)]
@@ -167,12 +173,16 @@ fn read_conn(c: &Connection) -> Result<KoboDb> {
     let vi = if cc.contains("VolumeIndex") { "(SELECT VolumeIndex FROM content c WHERE c.ContentID IN (b.ContentID, b.ContentID || '-1') AND c.ContentID <> b.VolumeID LIMIT 1)" } else { "NULL" };
     let sql = format!(
         "SELECT b.BookmarkID, b.VolumeID, COALESCE(b.ContentID,''), COALESCE(b.Text,''), COALESCE(b.Annotation,''), b.DateCreated, {}, {}, {}, {},
-           (SELECT Title FROM content c WHERE c.ContentID IN (b.ContentID, b.ContentID || '-1') AND c.ContentID <> b.VolumeID LIMIT 1), {vi}
+           (SELECT Title FROM content c WHERE c.ContentID IN (b.ContentID, b.ContentID || '-1') AND c.ContentID <> b.VolumeID LIMIT 1), {vi}, {}, {}, {}, {}
          FROM Bookmark b",
         o(&bc, "Type"),
         o(&bc, "ChapterProgress"),
         o(&bc, "Hidden"),
         o(&bc, "Color"),
+        o(&bc, "StartContainerPath"),
+        o(&bc, "StartOffset"),
+        o(&bc, "EndContainerPath"),
+        o(&bc, "EndOffset"),
     );
     let mut s = c.prepare(&sql)?;
     let bookmarks = s
@@ -208,6 +218,10 @@ fn read_conn(c: &Connection) -> Result<KoboDb> {
                 color: r.get(9)?,
                 chapter: r.get::<_, Option<String>>(10)?.filter(|x| !x.is_empty()),
                 chapter_index: r.get(11)?,
+                start_path: r.get::<_, Option<String>>(12)?.unwrap_or_default(),
+                start_offset: r.get(13)?,
+                end_path: r.get::<_, Option<String>>(14)?.unwrap_or_default(),
+                end_offset: r.get(15)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

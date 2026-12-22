@@ -42,10 +42,12 @@ struct Conv {
     para: u32,
     seg: u32,
     new_para: bool,
+    /// Every span written: (paragraph, segment, byte range of the wrapped content in the *source*).
+    spans: Spans,
 }
 
 impl Conv {
-    fn open_span(&mut self) {
+    fn open_span(&mut self, src: std::ops::Range<usize>) {
         if self.new_para {
             self.para += 1;
             self.seg = 0;
@@ -53,21 +55,24 @@ impl Conv {
         }
         self.seg += 1;
         let (p, s) = (self.para, self.seg);
+        self.spans.push((p, s, src.start, src.end));
         let pfx = &self.pfx;
         self.out.push_str(&format!("<{pfx}span class=\"koboSpan\" id=\"kobo.{p}.{s}\">"));
     }
     fn close_span(&mut self) {
         self.out.push_str(&format!("</{}span>", self.pfx));
     }
-    /// Emit a raw text run (escaped XML, may contain references), wrapping segments in spans.
-    fn text(&mut self, raw: &str, split: bool) {
+    /// Emit a raw text run (escaped XML, may contain references) found at byte `at` of the source,
+    /// wrapping segments in spans.
+    fn text(&mut self, raw: &str, at: usize, split: bool) {
         let segs: Vec<&str> = if split { split_sentences(raw) } else { vec![raw] };
         for seg in segs {
             let body = seg.trim_start_matches(is_xml_ws);
             let lead = &seg[..seg.len() - body.len()];
             self.out.push_str(lead);
             if !body.is_empty() {
-                self.open_span();
+                let b = at + (body.as_ptr() as usize - raw.as_ptr() as usize);
+                self.open_span(b..b + body.len());
                 self.out.push_str(body);
                 self.close_span();
             }
@@ -143,12 +148,26 @@ pub(crate) fn split_sentences(raw: &str) -> Vec<&str> {
 
 /// Convert one XHTML content document. `Err` = leave the file unchanged (message for the warning).
 pub fn convert(src: &str) -> Result<String, String> {
+    convert_spans(src).map(|x| x.0)
+}
+
+/// koboSpan `(paragraph, segment, start, end)`: the byte range of the source
+/// document's body that span `kobo.<paragraph>.<segment>` wraps.
+pub type Spans = Vec<(u32, u32, usize, usize)>;
+
+/// Where each `kobo.N.M` span of [`convert`]'s output comes from: `(N, M, start..end)` byte
+/// range of the wrapped content in `src` (text spans: part of one text node; image spans: the `<img>` tag).
+pub fn span_map(src: &str) -> Result<Spans, String> {
+    convert_spans(src).map(|x| x.1)
+}
+
+fn convert_spans(src: &str) -> Result<(String, Spans), String> {
     if src.contains("koboSpan") {
         return Err("already contains koboSpan".into());
     }
     let mut r = quick_xml::Reader::from_str(src);
     r.config_mut().check_comments = true;
-    let mut c = Conv { out: String::with_capacity(src.len() + src.len() / 3 + 256), pfx: String::new(), para: 0, seg: 0, new_para: true };
+    let mut c = Conv { out: String::with_capacity(src.len() + src.len() / 3 + 256), pfx: String::new(), para: 0, seg: 0, new_para: true, spans: Vec::new() };
     // (local name lowercased, opened a skip region)
     let mut stack: Vec<(String, bool)> = Vec::new();
     let mut skip = 0usize;
@@ -164,7 +183,7 @@ pub fn convert(src: &str) -> Result<String, String> {
                 let raw = &src[a..b];
                 let parent = stack.last().map(|(n, _)| n.as_str()).unwrap_or("");
                 if body_depth.is_some() && skip == 0 && !NO_TEXT.contains(&parent) {
-                    c.text(raw, pre == 0);
+                    c.text(raw, a, pre == 0);
                 } else {
                     c.out.push_str(raw);
                 }
@@ -233,7 +252,7 @@ pub fn convert(src: &str) -> Result<String, String> {
                     let open = raw.trim_end_matches('>').trim_end_matches('/').trim_end();
                     c.out.push_str(&format!("{open}><{p}div id=\"book-columns\"><{p}div id=\"book-inner\"></{p}div></{p}div></{}>", e.name().as_ref()));
                 } else if body_depth.is_some() && skip == 0 && local == "img" && !NO_TEXT.contains(&stack.last().map(|(n, _)| n.as_str()).unwrap_or("")) {
-                    c.open_span();
+                    c.open_span(start..pos);
                     c.out.push_str(raw);
                     c.close_span();
                 } else {
@@ -270,5 +289,5 @@ pub fn convert(src: &str) -> Result<String, String> {
     if !body_seen {
         return Err("no <body>".into());
     }
-    Ok(c.out)
+    Ok((c.out, c.spans))
 }

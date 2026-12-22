@@ -579,8 +579,20 @@ pub struct ImportSummary {
 }
 
 /// Import highlights/notes (and Kobo reading state) from `d` into `store`.
-/// `resolve` maps a device book to a library book.
-pub fn import_into(d: &Device, books: &[DeviceBook], resolve: &dyn Fn(&DeviceBook) -> Option<BookRef>, store: &Store, cancel: &AtomicBool, progress: &dyn Fn(usize, usize, &str)) -> Result<ImportSummary, String> {
+/// `resolve` maps a device book to a library book; `epub_of` gives the
+/// library EPUB the reader opens for it, where Kobo highlights are located
+/// (`bs_device::kobo_loc`): a located highlight gets the reader's CFI as its
+/// position and id (like the reader's own highlights), others keep
+/// `kobo-<BookmarkID>` and no position.
+pub fn import_into(
+    d: &Device,
+    books: &[DeviceBook],
+    resolve: &dyn Fn(&DeviceBook) -> Option<BookRef>,
+    epub_of: &dyn Fn(&BookRef) -> Option<PathBuf>,
+    store: &Store,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(usize, usize, &str),
+) -> Result<ImportSummary, String> {
     let mut s = ImportSummary::default();
     let mut unmatched = BTreeMap::new();
     let put = |b: &BookRef, a: &Ann, s: &mut ImportSummary| -> Result<(), String> {
@@ -597,6 +609,7 @@ pub fn import_into(d: &Device, books: &[DeviceBook], resolve: &dyn Fn(&DeviceBoo
             let by_cid: HashMap<&str, &DeviceBook> = books.iter().filter_map(|b| b.content_id.as_deref().map(|c| (c, b))).collect();
             let mut refs: HashMap<String, Option<BookRef>> = HashMap::new();
             let mut matched = HashSet::new();
+            let mut epubs: HashMap<String, Option<bs_epubout::cfi::Epub>> = HashMap::new();
             let total = db.bookmarks.len() + books.len();
             for (i, bm) in db.bookmarks.iter().enumerate() {
                 if cancel.load(Ordering::Relaxed) {
@@ -622,20 +635,35 @@ pub fn import_into(d: &Device, books: &[DeviceBook], resolve: &dyn Fn(&DeviceBoo
                     progress(i, total, &db_book.title);
                 }
                 matched.insert(b.book.clone());
+                let loc = epubs.entry(b.book.clone()).or_insert_with(|| epub_of(&b).and_then(|p| bs_epubout::cfi::Epub::open(&p).ok())).as_mut().and_then(|e| bs_device::kobo_loc::locate(e, bm));
+                let legacy = format!("kobo-{}", bm.id);
+                let mut extra = json!({ "source": "kobo", "device": d.id, "chapterProgress": bm.chapter_progress, "koboId": bm.id });
+                let (id, cfi, pos) = match &loc {
+                    Some(l) => {
+                        extra["index"] = json!(l.index);
+                        (l.cfi.clone(), l.cfi.clone(), l.order)
+                    }
+                    None => (legacy.clone(), String::new(), bm.chapter_index.unwrap_or(0).max(0) as f64 + bm.chapter_progress.unwrap_or(0.0).clamp(0.0, 0.999)),
+                };
                 let a = Ann {
-                    id: format!("kobo-{}", bm.id),
+                    id,
                     kind: "hl".into(),
-                    cfi: String::new(),
+                    cfi,
                     color: bs_device::kobo::color_name(bm.color).or(Some("yellow".into())),
                     text: bm.text.trim().to_string(),
                     note: bm.annotation.trim().to_string(),
                     chapter: bm.chapter.clone().unwrap_or_default(),
-                    pos: bm.chapter_index.unwrap_or(0).max(0) as f64 + bm.chapter_progress.unwrap_or(0.0).clamp(0.0, 0.999),
+                    pos,
                     fraction: None,
-                    extra: Some(json!({ "source": "kobo", "device": d.id, "chapterProgress": bm.chapter_progress })),
+                    extra: Some(extra),
                     created: bm.created.as_deref().and_then(bs_device::kobo::date_ms).unwrap_or(0),
                     updated: 0,
                 };
+                // imported before it could be located: give that one its position
+                if loc.is_some() && store.relocate_ann(&b, &legacy, &a)? {
+                    s.filled += 1;
+                    continue;
+                }
                 put(&b, &a, &mut s)?;
             }
             // reading state: finished / reading, never downgrading what the user set
@@ -749,8 +777,15 @@ pub async fn device_import(app: tauri::AppHandle, state: St<'_>, id: String) -> 
             let sent = with_man(false, |man| man.sent.get(&d.id).cloned().map(|s| BTreeMap::from([(d.id.clone(), s)])).unwrap_or_default());
             let lib = &l.lib;
             let resolve = |b: &DeviceBook| resolve(&d.id, &lib_id, &m, &u, &sent, b).map(|(r, _)| book_ref(&lib_id, lib, r));
+            // the file the reader opens (EPUB before KEPUB), so CFIs fit it
+            let epub_of = |b: &BookRef| -> Option<PathBuf> {
+                let r = u.get(&b.book).copied().or_else(|| lib.ids.iter().position(|&i| i == b.bid))?;
+                let files = lib.format_files(r).ok()?;
+                let f = files.iter().find(|x| x.0 == "EPUB").or_else(|| files.iter().find(|x| x.0 == "KEPUB"))?;
+                crate::hardening::library_file(lib, &f.1).ok()
+            };
             let prog = |i: usize, n: usize, cur: &str| jobs::progress(&app, job, i, n, 0, cur);
-            import_into(&d, &books, &resolve, st.ud(), &cancel, &prog)
+            import_into(&d, &books, &resolve, &epub_of, st.ud(), &cancel, &prog)
         })();
         match r {
             Ok(s) => {
@@ -814,7 +849,7 @@ mod tests {
         ];
         let store = Store::memory();
         let no = AtomicBool::new(false);
-        let s = import_into(&d, &books, &santi, &store, &no, &|_, _, _| {}).unwrap();
+        let s = import_into(&d, &books, &santi, &|_| None, &store, &no, &|_, _, _| {}).unwrap();
         assert_eq!((s.added, s.filled, s.skipped, s.books, s.status, s.bookmarks), (2, 0, 0, 1, 1, 1));
         assert_eq!(s.unmatched, vec!["Other".to_string()]);
         let anns = store.anns("L", "u-santi").unwrap();
@@ -825,9 +860,61 @@ mod tests {
         let b = santi(&books[0]).unwrap();
         assert_eq!(store.reading(&b).unwrap().status.as_deref(), Some("done"));
         // again: nothing changes
-        let s2 = import_into(&d, &books, &santi, &store, &no, &|_, _, _| {}).unwrap();
+        let s2 = import_into(&d, &books, &santi, &|_| None, &store, &no, &|_, _, _| {}).unwrap();
         assert_eq!((s2.added, s2.filled, s2.skipped, s2.status), (0, 0, 2, 0));
         assert_eq!(store.anns("L", "u-santi").unwrap(), anns);
+    }
+
+    /// A one-chapter EPUB holding the two highlighted passages of `kobo_device`.
+    fn santi_epub(path: &Path) {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        let files = [
+            ("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#),
+            ("content.opf", r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>三体</dc:title><dc:identifier id="id">x</dc:identifier></metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#),
+            ("c1.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>一</title></head><body><p>给岁月以文明，而不是给文明以岁月。</p><p>弱小和无知不是生存的障碍，傲慢才是。</p></body></html>"),
+        ];
+        for (n, d) in files {
+            z.start_file(n, o).unwrap();
+            z.write_all(d.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn kobo_import_locates_highlights() {
+        let t = tempfile::tempdir().unwrap();
+        let d = kobo_device(&t.path().join("dev"));
+        let file = t.path().join("santi.epub");
+        santi_epub(&file);
+        let books = vec![book("三体", &["刘慈欣"], Some("file:///mnt/onboard/Bookshelf/三体 - 刘慈欣.kepub.epub"), Some(2))];
+        let store = Store::memory();
+        let no = AtomicBool::new(false);
+        let epub_of = |_: &BookRef| Some(file.clone());
+        // imported before highlights could be located: no position
+        import_into(&d, &books, &santi, &|_| None, &store, &no, &|_, _, _| {}).unwrap();
+        let b = santi(&books[0]).unwrap();
+        store.put(&b, Ann { color: Some("blue".into()), ..store.anns("L", "u-santi").unwrap()[0].clone() }).unwrap();
+        // now they get the reader's CFI as position and id; the user's colour stays
+        let s = import_into(&d, &books, &santi, &epub_of, &store, &no, &|_, _, _| {}).unwrap();
+        assert_eq!((s.added, s.filled, s.skipped), (0, 2, 0));
+        let anns = store.anns("L", "u-santi").unwrap();
+        let got: Vec<_> = anns.iter().map(|a| (a.id.as_str(), a.cfi.as_str(), a.color.as_deref(), a.note.as_str())).collect();
+        assert_eq!(got, vec![("epubcfi(/6/2!/4/2,/1:0,/1:6)", "epubcfi(/6/2!/4/2,/1:0,/1:6)", Some("blue"), ""), ("epubcfi(/6/2!/4/4,/1:0,/1:5)", "epubcfi(/6/2!/4/4,/1:0,/1:5)", Some("yellow"), "傲慢才是")]);
+        let x = anns[1].extra.as_ref().unwrap();
+        assert_eq!((x["source"].as_str(), x["koboId"].as_str(), x["index"].as_u64()), (Some("kobo"), Some("b2"), Some(0)));
+        assert!(anns[0].pos < anns[1].pos);
+        // again: nothing changes
+        let s = import_into(&d, &books, &santi, &epub_of, &store, &no, &|_, _, _| {}).unwrap();
+        assert_eq!((s.added, s.filled, s.skipped), (0, 0, 2));
+        assert_eq!(store.anns("L", "u-santi").unwrap(), anns);
+        // a fresh store gets them located straight away
+        let fresh = Store::memory();
+        let s = import_into(&d, &books, &santi, &epub_of, &fresh, &no, &|_, _, _| {}).unwrap();
+        assert_eq!(s.added, 2);
+        assert_eq!(fresh.anns("L", "u-santi").unwrap()[1].id, "epubcfi(/6/2!/4/4,/1:0,/1:5)");
     }
 
     #[test]
@@ -840,21 +927,21 @@ mod tests {
         let store = Store::memory();
         let no = AtomicBool::new(false);
         // no clippings file yet: nothing to do
-        let s = import_into(&d, &[], &santi, &store, &no, &|_, _, _| {}).unwrap();
+        let s = import_into(&d, &[], &santi, &|_| None, &store, &no, &|_, _, _| {}).unwrap();
         assert_eq!(s, ImportSummary::default());
         let clip = "\u{feff}三体 (刘慈欣)\n- 您在位置 #180-182的标注 | 添加于 2024年1月5日星期五 下午3:04:05\n\n给岁月以文明\n==========\n\
                     Unknown Book (Nobody)\n- Your Highlight at location 1-2 | Added on Monday, January 1, 2024 10:00:00 AM\n\nhi\n==========\n";
         std::fs::write(t.path().join("documents/My Clippings.txt"), clip).unwrap();
-        let s = import_into(&d, &[], &santi, &store, &no, &|_, _, _| {}).unwrap();
+        let s = import_into(&d, &[], &santi, &|_| None, &store, &no, &|_, _, _| {}).unwrap();
         assert_eq!((s.added, s.books, s.unmatched.clone()), (1, 1, vec!["Unknown Book".to_string()]));
         // a note added on the device later is merged into the imported highlight
         let more = format!("{clip}三体 (刘慈欣)\n- 您在位置 #182 的笔记 | 添加于 2024年1月6日星期六 上午9:00:00\n\n好\n==========\n");
         std::fs::write(t.path().join("documents/My Clippings.txt"), more).unwrap();
-        let s = import_into(&d, &[], &santi, &store, &no, &|_, _, _| {}).unwrap();
+        let s = import_into(&d, &[], &santi, &|_| None, &store, &no, &|_, _, _| {}).unwrap();
         assert_eq!((s.added, s.filled), (0, 1));
         let a = &store.anns("L", "u-santi").unwrap()[0];
         assert_eq!((a.text.as_str(), a.note.as_str(), a.pos), ("给岁月以文明", "好", 180.0));
-        let s = import_into(&d, &[], &santi, &store, &no, &|_, _, _| {}).unwrap();
+        let s = import_into(&d, &[], &santi, &|_| None, &store, &no, &|_, _, _| {}).unwrap();
         assert_eq!((s.added, s.filled, s.skipped), (0, 0, 1));
     }
 }
