@@ -21,7 +21,7 @@
 .lib-insp .ed-rate .lib-stars span{cursor:pointer}
 .lib-insp .ed-rate .lib-stars span:hover{opacity:.7}
 .lib-insp .ed-chips{display:flex;flex-wrap:wrap;align-items:center;gap:0;min-height:26px;padding:2px 4px 0;border:1px solid var(--line-2);border-radius:5px;background:var(--surface);cursor:text}
-.lib-insp .ed-chips .tag{height:20px;margin-block:0 2px;cursor:default}
+.lib-insp .ed-chips .tag{min-height:20px;margin-block:0 2px;cursor:default}
 .lib-insp .ed-chips .tag .x{cursor:pointer}
 .lib-insp .ed-chips input{flex:1;min-width:60px;height:22px;border:0;outline:0;background:none;font-size:12.5px;margin-bottom:2px}
 .lib-insp .ed .actions .btn kbd{margin-inline-start:4px;font-size:10px;padding:0 4px;opacity:.85}

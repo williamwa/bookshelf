@@ -113,12 +113,12 @@
 .lib-insp .sm{font-size:12px}.lib-insp .xs{font-size:11.5px}
 .lib-insp .rate{margin-top:6px;cursor:pointer}
 .lib-insp .rate .lib-stars span:hover{color:var(--accent);opacity:.7}
-.lib-insp .actions{display:flex;gap:6px;margin:14px 0}
+.lib-insp .actions{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
 .lib-insp .actions.wrap{flex-wrap:wrap}
 .lib-insp .actions .btn{height:30px}
 .lib-insp .actions .btn.primary{flex:1;justify-content:center}
 .lib-insp .stbtns{display:inline-flex;border:1px solid var(--line-2);border-radius:7px;overflow:hidden;background:var(--surface)}
-.lib-insp .stbtns button{padding:3px 11px;font-size:12px;color:var(--text-2);border-inline-end:1px solid var(--line)}
+.lib-insp .stbtns button{white-space:nowrap;padding:3px 9px;font-size:12px;color:var(--text-2);border-inline-end:1px solid var(--line)}
 .lib-insp .stbtns button:last-child{border-inline-end:0}
 .lib-insp .stbtns button:hover{color:var(--text)}
 .lib-insp .stbtns button.on{background:var(--accent-soft);color:var(--text);font-weight:500}
@@ -131,7 +131,7 @@
 .lib-insp .fmtc{display:inline-flex;align-items:center;gap:2px;margin-inline-end:8px;font-size:12px}
 .lib-insp .ident{font-size:12px}
 .lib-insp .ident code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-2)}
-.lib-insp .tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:var(--surface);border:1px solid var(--line-2);font-size:12px;margin-block:0 4px;margin-inline:0 4px;gap:4px;cursor:pointer}
+.lib-insp .tag{display:inline-flex;align-items:center;min-height:22px;max-width:100%;line-height:1.3;padding:2px 8px;border-radius:11px;background:var(--surface);border:1px solid var(--line-2);font-size:12px;margin-block:0 4px;margin-inline:0 4px;gap:4px;cursor:pointer}
 .lib-insp .tag:hover{border-color:var(--text-3)}
 .lib-insp .tag.part{border-style:dashed;color:var(--text-2)}
 .lib-insp .tag small{color:var(--text-3);font-size:10.5px}

@@ -32,6 +32,9 @@ CONFIGS = [
 ]
 # --i18n: layout check in other UI languages (long German words, CJK glyphs, RTL)
 I18N_SCENES = ["wall", "list", "book", "home", "notes", "settings", "devices", "palette", "menu", "onboarding", "reader"]
+# --m2: M2 screens on a Bookshelf library (edit, batch, inbox, trash, shelves, full-text, migrate, activity, doctor)
+M2_SCENES = ["wall", "home", "edit", "batch", "inbox", "trash", "content", "shelf", "migrate", "activity", "maint", "menu"]
+CONFIGS_M2 = [{"name": l, "lang": l, "theme": "light", "scenes": M2_SCENES} for l in ["zh", "en"]]
 CONFIGS_I18N = [{"name": l, "lang": l, "theme": "light", "scenes": I18N_SCENES, "pq": "a"} for l in ["ja", "de", "ar"]]
 
 
@@ -53,6 +56,7 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "docs/images"))
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--i18n", action="store_true", help="UI-language layout check (ja/de/ar…) instead of README shots")
+    ap.add_argument("--m2", action="store_true", help="M2 screens (use a Bookshelf library) in zh/en, or --langs")
     ap.add_argument("--langs", nargs="*", help="with --i18n: languages to shoot (default ja de ar)")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -62,7 +66,9 @@ def main():
     subprocess.run(["swiftc", "-O", "-o", swift_bin, str(tmp / "w.swift")], check=True)
     data = tmp / "data"  # shared by configs, so highlights made in `en` show up later
     configs = CONFIGS
-    if a.i18n:
+    if a.m2:
+        configs = [{**CONFIGS_M2[0], "name": "m2-" + l, "lang": l} for l in (a.langs or ["zh", "en"])]
+    elif a.i18n:
         configs = [{**CONFIGS_I18N[0], "name": l, "lang": l} for l in a.langs] if a.langs else CONFIGS_I18N
     for cfg in configs:
         if a.only and cfg["name"] not in a.only:
@@ -74,7 +80,7 @@ def main():
         env = {**os.environ, "BS_BENCH": "shot", "BS_BENCH_OUT": str(tmp / "r.json"),
                "BS_LIB": a.lib, "BS_DATA_DIR": str(data), "BS_BENCH_PARAMS": json.dumps(cfg)}
         p = subprocess.Popen([str(app_bin())], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=open(log, "w"))
-        seen, t_end = set(), time.time() + 120
+        seen, t_end = set(), time.time() + max(120, 20 * len(cfg.get("scenes", [])))
         while p.poll() is None and time.time() < t_end:
             time.sleep(0.15)
             for line in log.read_text(errors="replace").splitlines():

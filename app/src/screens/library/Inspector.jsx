@@ -184,8 +184,10 @@ function Multi({ ids }) {
           {tg}{c < k && <small>{c}/{k}</small>}{editable && <span className="x" title={t('从全部移除')} onClick={e => { e.stopPropagation(); removeTags(ids, [tg]) }}>×</span>}</span>)}
         {editable && <AddTag ids={ids} />}
       </div></div>
-      <div className="field"><label>{t('评分')}</label><div className="v">{mv("r", ratings, v => <Stars rating={v * 2} />)}
-        {editable && <div title={t('点击为全部设置评分')}><Stars rating={0} size={13} onPick={k => setRating(ids, k)} /></div>}</div></div>
+      <div className="field"><label>{t('评分')}</label><div className="v">{editable && ratings.length <= 1
+        ? <span title={t('点击为全部设置评分')}><Stars rating={(ratings[0]?.[0] || 0) * 2} onPick={k => setRating(ids, k)} /></span>
+        : <>{mv("r", ratings, v => <Stars rating={v * 2} />)}
+          {editable && <div title={t('点击为全部设置评分')}><Stars rating={0} size={13} onPick={k => setRating(ids, k)} /></div>}</>}</div></div>
       <div className="field"><label>{t('格式')}</label><div className="v">{[...fmtCount.entries()].map(([f, c]) => <span key={f} className="fmtc"><span className="fmt">{f}</span><span className="muted">×{c}</span></span>)}</div></div>
       <div className="field"><label>{t('状态')}</label><div className="v"><div className="stbtns">{Object.entries(STATUS_T).map(([st, label]) => <button key={st} onClick={() => mark(st)}>{label}</button>)}</div></div></div>
     </div>
