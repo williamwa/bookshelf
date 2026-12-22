@@ -2,7 +2,7 @@
 // Content: real file via foliate-js when bookfile:// serves it; otherwise the built-in demo book.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { get, goBack, nav, openOverlay } from '../../store.js'
-import { annDel, annPut, bookDetail, bookFileUrl, readerPrefsGet, readerPrefsSet, readingGet, saveProgress, windowButtons, windowButtonsInfo } from '../../api.js'
+import { annDel, annPut, bookDetail, bookFileUrl, readerPrefsGet, readerPrefsSet, readingGet, saveProgress, windowButtons, windowButtonsInfo, openExternal } from '../../api.js'
 import { Icon, toast, MOD } from '../../ui/kit.jsx'
 import { DemoEngine } from './demoEngine.js'
 import { FoliateEngine } from './foliateEngine.js'
@@ -440,7 +440,14 @@ export function Reader({ params = {} }) {
     mark: ({ id: mid, rect }) => setBar({ mode: 'mark', id: mid, rect }),
     pointerDown: () => { setBar(null); setFn(null); setTypoOpen(false); setNoteFor(null) },
     footnote: f => { setBar(null); setFn(f) },
-    externalLink: href => { if (href) toast(t('外部链接：{url}', { url: href }), { icon: 'export', ms: 5000 }) },
+    externalLink: href => {
+      if (!href) return
+      const ok = /^(https?:|mailto:)/i.test(href)
+      toast(t('外部链接：{url}', { url: href }), {
+        icon: 'export', ms: 8000,
+        action: ok ? { label: t('在浏览器中打开'), run: () => openExternal(href).catch(e => toast(String(e))) } : undefined,
+      })
+    },
     key: onKey,
     activity: wake,
   }

@@ -1,0 +1,4 @@
+{
+ "_note": "Translate the values (English → Bahasa Indonesia); keep {placeholders}. Plural values need exactly: other. Then: node scripts/i18n.mjs --apply id src/i18n/missing/id.json",
+ "在浏览器中打开": "Open in browser"
+}

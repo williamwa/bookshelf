@@ -1,0 +1,4 @@
+{
+ "_note": "Translate the values (English → Nederlands); keep {placeholders}. Plural values need exactly: one, other. Then: node scripts/i18n.mjs --apply nl src/i18n/missing/nl.json",
+ "在浏览器中打开": "Open in browser"
+}

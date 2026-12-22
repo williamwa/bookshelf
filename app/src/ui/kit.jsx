@@ -62,6 +62,7 @@ export function Toaster() {
   }, [])
   return <div className="toasts">{list.map(it =>
     <div className="toast" key={it.id}>{it.icon && <Icon name={it.icon} />}<span>{it.msg}</span>
+      {it.action && <button onClick={() => { it.action.run(); setList(l => l.filter(x => x !== it)) }}>{it.action.label}</button>}
       {it.undo && <button onClick={() => { it.undo(); setList(l => l.filter(x => x !== it)) }}>{t('撤销')}</button>}</div>)}</div>
 }
 

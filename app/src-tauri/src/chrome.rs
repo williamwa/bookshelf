@@ -109,3 +109,35 @@ pub async fn shot_capture(window: tauri::WebviewWindow, path: String) -> Result<
         Err("shot_capture is macOS-only".into())
     }
 }
+
+/// Open a link from a book in the system browser. Only after the user clicked
+/// "open in browser" (reader toast); only http, https and mailto, so a book
+/// cannot launch file:// paths or custom URL handlers.
+#[tauri::command]
+pub fn open_external(url: String) -> Result<(), String> {
+    let u = url.trim();
+    let lower = u.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")) {
+        return Err(format!("refused: {u}"));
+    }
+    if u.len() > 4096 || u.chars().any(|c| c.is_control() || c == ' ') {
+        return Err("refused: malformed URL".into());
+    }
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("/usr/bin/open").arg(u).spawn();
+    #[cfg(target_os = "windows")]
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", u]).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(u).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn open_external_refuses_other_schemes() {
+        for u in ["file:///etc/passwd", "javascript:alert(1)", "smb://x/y", "x-apple-helpviewer://a", "https://a b", "data:text/html,x"] {
+            assert!(super::open_external(u.into()).is_err(), "{u}");
+        }
+    }
+}

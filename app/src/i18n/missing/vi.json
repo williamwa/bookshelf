@@ -1,0 +1,4 @@
+{
+ "_note": "Translate the values (English → Tiếng Việt); keep {placeholders}. Plural values need exactly: other. Then: node scripts/i18n.mjs --apply vi src/i18n/missing/vi.json",
+ "在浏览器中打开": "Open in browser"
+}

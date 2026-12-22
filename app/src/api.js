@@ -270,6 +270,11 @@ export async function windowButtonsInfo() {
   if (!isTauri) return null
   return invoke('reader_traffic_lights')
 }
+/** Open a link from a book in the system browser (http/https/mailto only; Rust re-checks). */
+export async function openExternal(url) {
+  if (!isTauri) { window.open(url, '_blank', 'noopener'); return }
+  return invoke('open_external', { url })
+}
 // ---------------------------------------------------------------- bookshelf library (M2 slice 1, owner: library)
 // Bookshelf's own, writable library (kind 'bookshelf'); Calibre/folder libraries stay read-only and
 // these calls fail there with 'NOT_BOOKSHELF:<kind>' (check `isNotShelf(err)`).

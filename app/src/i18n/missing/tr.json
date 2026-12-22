@@ -1,0 +1,4 @@
+{
+ "_note": "Translate the values (English → Türkçe); keep {placeholders}. Plural values need exactly: one, other. Then: node scripts/i18n.mjs --apply tr src/i18n/missing/tr.json",
+ "在浏览器中打开": "Open in browser"
+}

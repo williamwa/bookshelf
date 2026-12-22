@@ -1,0 +1,4 @@
+{
+ "_note": "Translate the values (English → Polski); keep {placeholders}. Plural values need exactly: one, few, many, other. Then: node scripts/i18n.mjs --apply pl src/i18n/missing/pl.json",
+ "在浏览器中打开": "Open in browser"
+}

@@ -52,7 +52,8 @@ export const preloadEngine = () => loadFoliate().catch(() => {})
 // sandbox is ignored by WebKit. Defense in depth on top, for EPUB and MOBI/KF8:
 // script manifest items are never loaded, and every (X)HTML section gets its own
 // meta CSP (policies intersect, so a book can only tighten it). External links
-// are never followed (see 'external-link' below).
+// are never followed by the WebView: the reader offers "open in browser" (system
+// opener, http/https/mailto only) and the user decides.
 // window.__bsBookCspOff (set only by the CSP probe) disables these extra layers
 // so the probe can show the app CSP alone holds.
 export const BOOK_CSP = "default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; "
@@ -214,9 +215,6 @@ export class FoliateEngine {
       const { value, range } = e.detail
       if (this.anns.has(value)) this.cb.mark({ id: value, rect: this.#rectOf(range) })
     })
-    // Never open a book's external links (default: window.open). Product decision
-    // pending: offer "open in browser" via the system opener instead.
-    view.addEventListener('external-link', e => e.preventDefault())
     const opened = await makeBook(this.opts.file)
     guardBook(opened)
     await view.open(opened)

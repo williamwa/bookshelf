@@ -444,6 +444,7 @@
  "在所有书的正文中搜索 “{q}”": "Rechercher « {q} » dans le texte de tous les livres",
  "在文件夹中显示": "Afficher dans le dossier",
  "在本机运行，内容不离开电脑": "S’exécute sur ce Mac ; rien ne quitte votre ordinateur",
+ "在浏览器中打开": "Ouvrir dans le navigateur",
  "在电脑上读过的位置，下次插入时同步给设备": "Les positions lues sur cet ordinateur sont synchronisées vers l’appareil à la prochaine connexion",
  "在访达中显示": "Afficher dans le Finder",
  "在读": "En cours",

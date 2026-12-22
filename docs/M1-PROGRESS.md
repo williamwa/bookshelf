@@ -180,7 +180,7 @@
 - 排版：字号、行距、边距、字体、分页/滚动，4 个主题（浅 #FFFFFF/#1F1F1F、纸 #F4ECD8/#3B3224、深 #1E1E1E/#D6D2CA、纯黑 #000000/#BDB8AF）。设置存到 `<data_dir>/reader-prefs.json`（全局 + 按书覆盖，键是 书库 id/uuid），不用 localStorage（多个 app 进程共用 WebView 存储）。面板里"应用到：所有书 / 仅本书"切换；旧的 localStorage 设置首次自动导入为全局。
 - 目录面板：点击跳转，当前章节高亮并标"当前"，打开时自动滚到当前章节。
 - 书内搜索：左侧面板"搜索"页，结果按章节分组、关键词高亮，↵/⇧↵ 前后跳转，跳到的结果在正文里闪烁标出；最多 1000 条，带进度条。PDF/CBZ 暂不支持（见限制）。
-- 脚注：点注释标记弹出脚注内容（EPUB noteref、FB2 note 链接），可"跳到注释"。外部链接不在 app 内打开，只提示网址。
+- 脚注：点注释标记弹出脚注内容（EPUB noteref、FB2 note 链接），可"跳到注释"。外部链接不在 app 内打开，提示网址并可"在浏览器中打开"。
 - 书签、高亮、批注、位置沿用 slice 2（readingGet / annPut / progress），未改行为。
 - 笔记导出（F-110）：导出对话框新增 JSON 格式（书 → 高亮：原文、批注、章节、CFI、颜色、时间、来源），Markdown 照旧。笔记面板加来源筛选（全部 / 阅读器 / Kindle）。
 - macOS 窗口按钮（红绿灯）：阅读时随工具栏一起 2.5s 后隐藏，鼠标移动或按键时恢复；任何面板或弹层打开时不隐藏；离开阅读器一定恢复；原生全屏时不管。`tauri.conf.json` 设 `trafficLightPosition {x:12, y:21}`，按钮垂直居中在 46px 的顶栏里，顶栏左侧留出 ≥78px，正文从 46px 以下开始。
@@ -202,7 +202,7 @@
 - pdf.js 用 requestAnimationFrame 绘制页面：窗口被遮挡或在后台时首页会一直等到窗口可见才画出。bench 的长时间进程里 PDF 首页常卡满 15s 等待上限（真实使用窗口可见，不受影响）。**如果 bench 改成窗口放在屏幕外的后台模式，PDF 首页计时可能测不出来，需要复核。**
 - pdf.js 需要 polyfill shim 才能在 macOS 15 WebKit 上运行；以后升级 pdf.js 时要重跑 `app-reader-adapter`。
 - 红绿灯位置是全局窗口设置（书库、引导页的标题栏也跟着移到 y≈23，44px 标题栏里基本居中）。
-- AI 解释、词典侧栏仍是演示数据；外部链接只提示不打开。
+- AI 解释、词典侧栏仍是演示数据。
 - `node scripts/i18n.mjs --check` 会直接改写 en.json / zh-TW.json（删未用键）；本 slice 已还原，新键的英文在 `app/src/i18n/incoming/reader.en.json`。
 
 ## Slice 6 — 多语言（2026-12-22）
@@ -371,9 +371,10 @@ WebKit 上 iframe `sandbox` 不起作用，foliate 的章节是同源 `blob:` if
 - pdf.js 没有传 `wasmUrl`，没有放开 `'wasm-unsafe-eval'`。少数 JPX/JBIG2 图像可能解不出来，这一点与之前相同。
 - `getOrInsertComputed` polyfill 是临时补丁，等 pdf.js 或 WebKit 修好后应去掉。
 - **行为变化：**
-  - Calibre 书库里指向书库外的符号链接（书目录或封面）现在会被拒绝；
-  - 书内外链现在不打开。是否提供"在浏览器中打开"属于产品决定。
-- 机器高负载、窗口被遮挡时，语料里的 PDF 偶尔 15s 内画不出 canvas。6 次运行中出现过 2 次，有 CSP 和无 CSP 都出现过。
+  - Calibre 书库里指向书库外的符号链接（书目录或封面）现在会被拒绝（William 2026-12-22 确认：保持拒绝）；
+  - 书内外链不在 WebView 里打开；点链接弹出提示，带"在浏览器中打开"按钮（William 2026-12-22 决定），
+    由 Rust `open_external` 交给系统浏览器，只允许 http/https/mailto。
+- 机器高负载、窗口被遮挡时，语料里的 PDF 偶尔 15s 内画不出 canvas（很可能是 WebKit 遮挡检测暂停了计时器；合并后 bench 窗口已关闭遮挡检测，之后的批量运行未再出现）。6 次运行中出现过 2 次，有 CSP 和无 CSP 都出现过。
 - 收尾批量运行（load ~17）中：
   - 热启动 p95 为 676ms，同批"索引延后"组 p50 406ms；
   - 封面墙一次运行里出现一帧 26s 的停顿（帧 p50/p95 仍为 17ms）。
