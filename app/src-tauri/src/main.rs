@@ -26,6 +26,7 @@
 //!   BS_THUMBS     thumbnail cache dir            (default <sidecar>/thumbs)
 //!   BS_BENCH      bench mode: startup|scroll|search|hl-write|hl-verify
 //!   BS_BENCH_OUT  where bench_report writes JSON
+//!   BS_BENCH_VISIBLE  show the bench window (default: invisible, no focus, no Dock icon)
 //!   BS_T0_MS      harness spawn time (unix ms) for end-to-end cold start
 //!   BS_ANN        annotation store file          (default <tmp>/bookshelf-m0-ann.json)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -913,11 +914,20 @@ fn main() {
             // A bare (unbundled) binary started from a terminal/harness is not
             // activated on macOS; WebKit then reports visibility=hidden and
             // pauses rAF. Activate + focus so benches measure a visible window.
+            let background = bench && std::env::var_os("BS_BENCH_VISIBLE").is_none();
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Regular);
+            app.set_activation_policy(if background {
+                tauri::ActivationPolicy::Accessory
+            } else {
+                tauri::ActivationPolicy::Regular
+            });
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.set_focus();
+                if background {
+                    chrome::background_window(&w);
+                } else {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
             }
             spawn_watcher(app.handle().clone());
             Ok(())
