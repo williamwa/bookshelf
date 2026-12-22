@@ -435,6 +435,7 @@ dependencies = [
  "anyhow",
  "block2",
  "bs-calibre",
+ "bs-device",
  "bs-epubout",
  "bs-library",
  "bs-online",
@@ -457,6 +458,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "tauri-plugin-updater",
+ "tempfile",
 ]
 
 [[package]]
@@ -498,6 +500,21 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "unicode-normalization",
+ "zip",
+]
+
+[[package]]
+name = "bs-device"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bs-epubout",
+ "bs-library",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
  "zip",
 ]
 

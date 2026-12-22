@@ -3,7 +3,7 @@
 // `keys` is display-only (shown in palette / shortcut sheet); actual bindings live in App.jsx + handleKey below.
 import { get, set, nav, goBack, goFwd, openOverlay } from './store.js'
 import { toast, wip, MOD } from './ui/kit.jsx'
-import { devices } from './mock.js'
+import { getDevices, sendSelected } from './screens/devices/devices.js'
 import { switchLib, addLib, KIND } from './shell/libraries.js'
 import { listMenu } from './screens/library/shelves.js'
 import { t, tn } from './i18n.js'
@@ -16,7 +16,7 @@ const hasSel = s => sel(s).length > 0
 const oneSel = s => sel(s).length === 1
 const selN = () => sel(get()).length
 const firstSel = () => sel(get())[0]
-const defaultDevice = () => devices.find(d => d.connected) || devices[0]
+const defaultDevice = () => getDevices().find(d => d.connected) || getDevices()[0]
 
 function openBookPage() {
   const id = firstSel(); if (id == null) return
@@ -25,9 +25,6 @@ function openBookPage() {
 function readSelected() {
   const id = firstSel(); if (id == null) return
   nav('reader', { id })
-}
-function sendSelected() { // M3 F-302: ⌘⇧D → Send to Kindle (email) dialog
-  if (selN()) openKindle()
 }
 function markDone() {
   const n = selN(); if (!n) return
@@ -68,8 +65,9 @@ export function getCommands() {
     // ---- 书籍（作用于选择） ----
     { id: 'book.read', title: t('阅读'), group: G.book, icon: 'book', keys: '↵', when: oneSel, run: readSelected },
     { id: 'book.page', title: t('打开书籍页'), group: G.book, icon: 'insp', keys: M + 'I', when: oneSel, run: openBookPage },
-    { id: 'book.send', title: t('发送到 Kindle'), group: G.book, icon: 'mail', keys: M + '⇧D', when: hasSel, run: sendSelected },
+    { id: 'book.send', title: t('发送到设备'), group: G.book, icon: 'dev', keys: M + '⇧D', when: hasSel, run: sendSelected },
     { id: 'book.convert', title: t('转换格式…'), group: G.book, icon: 'sync', when: hasSel, run: () => openConvert() },
+    { id: 'book.kindle', title: t('发送到 Kindle…'), group: G.book, icon: 'mail', when: hasSel, run: () => selN() && openKindle() },
     { id: 'book.edit', title: t('编辑元数据'), group: G.book, icon: 'edit', keys: M + 'E', when: hasSel, run: () => startEdit() },
     { id: 'book.fetch', title: t('补全元数据（联网）'), group: G.book, icon: 'sparkle', when: hasSel, run: () => wip(t('联网补全元数据')) },
     { id: 'book.done', title: t('标为读完'), group: G.book, icon: 'done', keys: M + '⇧R', when: hasSel, run: markDone },

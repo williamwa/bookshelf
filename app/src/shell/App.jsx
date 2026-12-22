@@ -4,14 +4,12 @@ import { useEffect, useState } from 'react'
 import '../styles/base.css'
 import { useStore, set, get, nav, goBack, goFwd, openOverlay, closeOverlay } from '../store.js'
 import { Icon, Toaster, MOD, isMac } from '../ui/kit.jsx'
-import * as mock from '../mock.js'
 import { handleKey } from '../commands.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
 import { onLibraryChanged, isTauri, inboxCount, onInboxChanged } from '../api.js'
 
-// Shelves, smart shelves, devices and the inbox count are demo data until their
-// backends land (M2/M3); the real app shows only what is real.
-const devices = isTauri ? [] : mock.devices
+// Devices: real USB readers in the app (screens/devices/devices.js), mock.devices in the browser preview.
+import { useDevices, initDevices } from '../screens/devices/devices.js'
 import { t, tn, fmtNum } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
@@ -62,6 +60,7 @@ export function App() {
   const scr = SCREENS[route.name] || SCREENS.library
 
   useEffect(() => { refreshLibs(); return onLibraryChanged(() => refreshLibs()) }, [])
+  useEffect(() => { initDevices() }, [])
 
   useEffect(() => {
     const onKey = e => {
@@ -147,6 +146,7 @@ function Sidebar({ route }) {
   const total = useStore(s => s.libTotal)
   const own = useStore(s => s.lib?.kind === 'bookshelf')
   const inboxN = useInboxCount()
+  const devices = useDevices()
   const on = (name, params) => route.name === name && Object.entries(params).every(([k, v]) => route.params[k] === v)
   const Item = ({ icon, label, name, params = {}, n, badge, dot, match = params }) =>
     <div className={'nav' + (on(name, match) ? ' on' : '')}
@@ -171,7 +171,7 @@ function Sidebar({ route }) {
     <Item icon="tag" label={t('标签')} name="library" params={{ filter: 'tags' }} />
     <ShelvesSection route={route} />
     {devices.length > 0 && <h6>{t('设备')}</h6>}
-    {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind === 'usb'} />)}
+    {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind !== 'email'} />)}
     <div style={{ height: 12 }} />
     {own && <Item icon="trash" label={t('废纸篓')} name="library" params={{ filter: 'trash' }} />}
     <Item icon="gear" label={t('设置')} name="settings" params={{ tab: 'general' }} match={{}} />
@@ -188,13 +188,14 @@ function LibSwitcher() {
 }
 
 function StatusBar() {
+  const dev = useDevices().find(d => d.connected && d.kind !== 'email')
   const total = useStore(s => s.libTotal), sel = useStore(s => s.selection.length), status = useStore(s => s.status)
   return <footer className="status">
     <span>{total != null ? tn('{n} 本书', total) : t('加载中…')}{sel > 1 ? ' · ' + t('已选 {n}', { n: sel }) : ''}</span>
     <span>{status}</span>
     <span className="sp" />
     <LibLabel />
-    {!isTauri && <span>· ▣ {t('{device} 已连接', { device: 'Kindle Paperwhite' })}</span>}
+    {dev && <span style={{ cursor: "pointer" }} onClick={() => nav("devices", { id: dev.id })}>· ▣ {t('{device} 已连接', { device: dev.name })}</span>}
   </footer>
 }
 

@@ -26,7 +26,7 @@ function timeLabel(ms) {
 /** Stored ann (kind 'hl') → reader/engine highlight. */
 const annToHl = a => ({ id: a.id, color: a.color || 'yellow', index: a.extra?.index, text: a.text || '', chapter: a.chapter || '',
   order: a.pos ?? 0, note: a.note || '', fraction: a.fraction ?? null, created: a.created, time: timeLabel(a.created),
-  extra: a.extra && typeof a.extra === 'object' ? a.extra : null, source: a.extra?.source === 'kindle' ? 'kindle' : 'reader' })
+  extra: a.extra && typeof a.extra === 'object' ? a.extra : null, source: a.extra?.source === 'kindle' || a.extra?.source === 'kobo' ? a.extra.source : 'reader' })
 /** Reader highlight → stored ann. `created` is omitted when unknown (the store fills it). */
 function hlToAnn(h) {
   const a = { id: h.id, kind: 'hl', cfi: h.id, color: h.color || 'yellow', text: h.text || '', note: h.note || '', chapter: h.chapter || '',
@@ -650,12 +650,12 @@ function NoteBox({ at, initial, isDemo, onSave, onCancel }) {
 }
 
 // ---------- notes / AI side panel ----------
-const SOURCES = ['all', 'reader', 'kindle']
+const SOURCES = ['all', 'reader', 'kindle', 'kobo']
 function NotesPanel({ title, hls, bms, bmCur, cur, side, isDemo, onClose, onBack, onReveal, onDelete, onEdit, onBmGo, onBmDel, onExport }) {
   const [q, setQ] = useState('')
   const [off, setOff] = useState(() => new Set())
-  const [srcF, setSrcF] = useState('all')         // 来源 filter: all | reader | kindle
-  const srcLabel = { all: t('来源：全部'), reader: t('来源：阅读器'), kindle: t('来源：Kindle') }
+  const [srcF, setSrcF] = useState('all')         // 来源 filter: all | reader | kindle | kobo
+  const srcLabel = { all: t('来源：全部'), reader: t('来源：阅读器'), kindle: t('来源：Kindle'), kobo: t('来源：Kobo') }
   const list = hls.filter(h => !off.has(h.color) && (srcF === 'all' || (h.source || 'reader') === srcF) && (!q || h.text.includes(q) || (h.note || '').includes(q)))
     .slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   const groups = []

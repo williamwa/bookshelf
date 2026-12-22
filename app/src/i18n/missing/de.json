@@ -1,5 +1,6 @@
 {
  "_note": "Translate the values (English → Deutsch); keep {placeholders}. Plural values need exactly: one, other. Then: node scripts/i18n.mjs --apply de src/i18n/missing/de.json",
+ "发送到 Kindle…": "Send to Kindle…",
  "已发送 {n} 封邮件": {
   "one": "Sent {n} email",
   "other": "Sent {n} emails"
@@ -8,16 +9,109 @@
   "one": "Converted {n} book to {fmt}",
   "other": "Converted {n} books to {fmt}"
  },
+ "导入设备笔记": "Import Device Notes",
+ "还没有发现电子阅读器": "No e-readers found yet",
+ "用 USB 线连接 Kobo 或 Kindle 并解锁，Bookshelf 会自动识别。": "Connect a Kobo or Kindle with a USB cable and unlock it. Bookshelf detects it automatically.",
+ "固件 {v}": "Firmware {v}",
+ "已用 {used} / {total}": "{used} of {total} used",
+ "在书库中选中要发送的书，然后按 {keys} 或右键「发送到设备」": "Select the books to send in the library, then press {keys} or right-click › Send to Device",
+ "发送所选 {n} 本": {
+  "one": "Send {n} Selected Book",
+  "other": "Send {n} Selected Books"
+ },
+ "导入笔记与阅读状态": "Import Notes & Reading Status",
+ "正在发送：{what}": "Sending: {what}",
+ "正在导入笔记…": "Importing notes…",
+ "只有 EPUB 的书需要转换成 AZW3 才能用 USB 发送到 Kindle。安装 Calibre（提供 ebook-convert）后 Bookshelf 会自动转换；也可以改用 Send to Kindle 邮件发送 EPUB。": "Books that only have an EPUB must be converted to AZW3 to send to a Kindle over USB. Install Calibre (it provides ebook-convert) and Bookshelf converts automatically, or send the EPUB with Send to Kindle by email.",
+ "书会放在设备的 Bookshelf 文件夹；EPUB 以 Kepub 格式发送。拔下设备后 Kobo 会自动导入。": "Books go into the Bookshelf folder on the device; EPUBs are sent as Kepub. The Kobo imports them after you unplug it.",
+ "读取设备失败": "Couldn’t read the device",
+ "正在读取设备…": "Reading the device…",
+ "在书库中选中书，按 {keys} 发送到设备": "Select books in the library and press {keys} to send them to the device",
+ "全部 {n}": "All {n}",
+ "在书库中 {n}": "In Library {n}",
+ "仅在设备上 {n}": "Only on Device {n}",
+ "Kobo 商店": "Kobo Store",
+ "已读完": "Finished",
+ "MTP 连接": "MTP connection",
+ "暂不支持通过 MTP 连接的设备": "Devices connected over MTP aren’t supported yet",
+ "较新的 Kindle（2024 年起的型号）通过 MTP 而不是 U 盘模式连接，Bookshelf 还不能直接读写。可以先用 Send to Kindle 邮件发送书籍。": "Newer Kindles (2024 models onwards) connect over MTP instead of as a USB drive, which Bookshelf can’t read or write yet. Use Send to Kindle by email for now.",
+ "用 USB 线连接并解锁设备，Bookshelf 会自动识别。": "Connect the device with a USB cable and unlock it. Bookshelf detects it automatically.",
+ "{device} 已连接（MTP，暂不支持）": "{device} connected (MTP, not supported yet)",
+ "这台设备正在进行另一项操作，请稍后再试": "This device is busy with another operation. Try again shortly",
+ "设备未连接": "Device not connected",
+ "弹出失败：{error}": "Couldn’t eject: {error}",
+ "ebook-convert 转换失败：{error}": "ebook-convert failed: {error}",
+ "没有 {fmt} 文件": "No {fmt} file",
+ "设备空间不足": "Not enough space on the device",
+ "Kindle 不能直接读 EPUB，且没有找到 Calibre 的 ebook-convert：请安装 Calibre，或改用 Send to Kindle 邮件发送": "Kindles can’t read EPUB directly and Calibre’s ebook-convert wasn’t found. Install Calibre, or use Send to Kindle by email",
+ "设备不支持这本书的格式（{fmts}）": "The device doesn’t support this book’s formats ({fmts})",
+ "读取 {file} 失败：{error}": "Couldn’t read {file}: {error}",
+ "My Clippings.txt 过大": "My Clippings.txt is too large",
+ "书库中没有找到这本书": "Not found in the library",
+ "已取消发送": "Sending cancelled",
+ "发送失败：{error}": "Couldn’t send: {error}",
+ "已发送 {n} 本到 {device}，{failed} 本失败": {
+  "one": "Sent {n} book to {device}, {failed} failed",
+  "other": "Sent {n} books to {device}, {failed} failed"
+ },
+ "已发送 {n} 本到 {device}": {
+  "one": "Sent {n} book to {device}",
+  "other": "Sent {n} books to {device}"
+ },
+ "已取消导入": "Import cancelled",
+ "导入笔记失败：{error}": "Couldn’t import notes: {error}",
+ "导入 {n} 条新笔记": {
+  "one": "Imported {n} new note",
+  "other": "Imported {n} new notes"
+ },
+ "没有新的笔记": "No new notes",
+ "更新 {n} 本书的阅读状态": {
+  "one": "updated the reading status of {n} book",
+  "other": "updated the reading status of {n} books"
+ },
+ "{n} 本书不在书库中": {
+  "one": "{n} book isn’t in the library",
+  "other": "{n} books aren’t in the library"
+ },
+ "，": ", ",
+ "查看笔记": "View notes",
+ "已将 {n} 本书加入发送队列 → {device}（演示）": "已将 {n} 本书加入发送队列 → {device}（演示）",
+ "默认设备": "默认设备",
+ "发送 {n} 本到…": {
+  "one": "Send {n} book to…",
+  "other": "Send {n} books to…"
+ },
+ "{device} 通过 MTP 连接，暂不支持直接发送；可改用 Send to Kindle 邮件发送": "{device} is connected over MTP, which isn’t supported yet. Use Send to Kindle by email instead",
+ "没有连接的电子阅读器：用 USB 连接 Kobo 或 Kindle 后再试": "No e-reader connected. Connect a Kobo or Kindle by USB and try again",
+ "正在发送 {n} 本到 {device}…": {
+  "one": "Sending {n} book to {device}…",
+  "other": "Sending {n} books to {device}…"
+ },
+ "从 {device} 删除《{title}》？": "Delete “{title}” from {device}?",
+ "从 {device} 删除 {n} 本书？": {
+  "one": "Delete {n} book from {device}?",
+  "other": "Delete {n} books from {device}?"
+ },
+ "已从设备删除 {n} 本": {
+  "one": "Deleted {n} book from the device",
+  "other": "Deleted {n} books from the device"
+ },
+ "已弹出 {device}": "Ejected {device}",
+ "已弹出 {device}，可以拔下了": "{device} ejected. You can unplug it now",
+ "请在系统中安全弹出 {device} 后再拔下": "Safely eject {device} from your system before unplugging it",
+ "忘记 {device}？下次连接时会重新识别。": "Forget {device}? It will be detected again the next time it’s connected.",
+ "忘记": "Forget",
  "添加转换后的格式": "Add converted format",
  "发送 {n} 本到 Kindle…": {
   "one": "Send {n} book to Kindle…",
   "other": "Send {n} books to Kindle…"
  },
- "发送到 Kindle…": "Send to Kindle…",
  "转换 {n} 本的格式…": {
   "one": "Convert {n} book…",
   "other": "Convert {n} books…"
  },
+ "Kobo 回收": "From Kobo",
+ "来源：Kobo": "Source: Kobo",
  "旧版 Kindle 格式": "Legacy Kindle format",
  "Kindle 格式，USB 传输": "Kindle format, for USB transfer",
  "Kobo 增强 EPUB，无需 Calibre": "Kobo enhanced EPUB, no Calibre needed",

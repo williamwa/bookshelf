@@ -235,6 +235,8 @@ fn text(j: &Job) -> (String, String) {
         "autofetch" => "联网补全元数据",
         "kindle-send" => "发送到 Kindle",
         "convert" => "格式转换",
+        "device-send" => "发送到设备",
+        "device-notes" => "导入设备笔记",
         _ => "后台任务",
     };
     let title = match j.state.as_str() {

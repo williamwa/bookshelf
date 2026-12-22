@@ -2,10 +2,11 @@
 import { useEffect, useState } from 'react'
 import { useStore, set, get, nav } from '../../store.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
-import { devices, HL_COLORS } from '../../mock.js'
+import { HL_COLORS } from '../../mock.js'
+import { useDevices, fmtBytes } from '../devices/devices.js'
 import { isTauri, libWindow, shelfTidy, shelfTrashList, askConfirm, shelfTrashEmpty, shelfRestore } from '../../api.js'
 import { switchLib, addLib, removeLib, openLibMenu, createLib } from '../../shell/libraries.js'
-import { t, tn, langOptions, setLang, langMeta } from '../../i18n.js'
+import { t, tn, langOptions, setLang, langMeta, fmtDate } from '../../i18n.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
 import { MetadataSettings } from '../inbox/MetadataSettings.jsx'
@@ -240,13 +241,17 @@ function NotesTab() {
 function DevicesTab() {
   const [p, setP] = useLocal('st-devices', { pull: true, convert: true, ask: false, eject: true })
   const s = k => v => setP({ ...p, [k]: v })
+  const devices = useDevices()
+  const size = v => typeof v === 'number' ? fmtBytes(v) : (v || '—')
+  const when = d => d.last_seen ? fmtDate(d.last_seen) : d.lastSeen || '—'
   return <>
     <H sub={t('电子书阅读器与 Send to Kindle。')}>{t('设备')}</H>
     <h3 className="st-g">{t('已知设备')}</h3>
     <div className="ctl-card st-card">
+      {!devices.length && <div className="st-dev"><div className="ic off"><Icon name="dev" /></div><div className="b"><b>{t('还没有发现电子阅读器')}</b><small>{t('用 USB 线连接 Kobo 或 Kindle 并解锁，Bookshelf 会自动识别。')}</small></div></div>}
       {devices.map(d => <div key={d.id} className="st-dev" onClick={() => nav('devices', { id: d.id, title: d.name })}>
         <div className={'ic' + (d.connected ? '' : ' off')}><Icon name={d.kind === 'email' ? 'mail' : 'dev'} /></div>
-        <div className="b"><b>{d.name}</b><small>{d.kind === 'email' ? (d.address || t('邮件发送')) : d.connected ? t('USB · 设备上 {n} 本 · 剩余 {free}', { n: d.books ?? 0, free: d.free }) : t('未连接 · 上次 {when}', { when: d.lastSeen || '—' })}</small></div>
+        <div className="b"><b>{d.name}</b><small>{d.kind === 'email' ? (d.address || t('邮件发送')) : d.connected ? t('USB · 设备上 {n} 本 · 剩余 {free}', { n: d.books ?? 0, free: size(d.free) }) : t('未连接 · 上次 {when}', { when: when(d) })}</small></div>
         {d.kind === 'email' ? <Pill kind="ok">{t('已配置')}</Pill> : d.connected ? <Pill kind="ok">{t('已连接')}</Pill> : <Pill kind="mute">{t('未连接')}</Pill>}
         <Icon name="fwd" className="chev" />
       </div>)}

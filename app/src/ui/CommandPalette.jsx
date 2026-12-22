@@ -9,6 +9,7 @@ import { listMenu } from '../screens/library/shelves.js'
 import { Icon, toast, wip, MOD } from './kit.jsx'
 import { t, tn } from '../i18n.js'
 import { openKindle, openConvert } from '../screens/send/send.js'
+import { sendToDevice } from '../screens/devices/devices.js'
 import './palette.css'
 
 const RECENT_KEY = 'bs-palette-recent'
@@ -132,6 +133,7 @@ export function CommandPalette({ prefix = '' }) {
       const acts = [
         { icon: 'book', title: t('阅读'), kbd: MOD + '↵', run: () => nav('reader', { id: b.id, title: b.title }) },
         { icon: 'insp', title: t('打开书籍页'), kbd: '↵', run: () => nav('book', { id: b.id, title: b.title }) },
+        { icon: 'dev', title: t('发送到设备'), kbd: MOD + '⇧D', run: () => sendToDevice([b.id]) },
         { icon: 'mail', title: t('发送到 Kindle…'), run: () => openKindle([b.id]) },
         { icon: 'edit', title: t('编辑元数据'), run: () => wip(t('编辑元数据')) },
         { icon: 'list', title: t('加入书单…'), run: () => listMenu([b.id]) },

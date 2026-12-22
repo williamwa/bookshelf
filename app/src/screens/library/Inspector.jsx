@@ -10,6 +10,7 @@ import { EditForm } from './EditForm.jsx'
 import { BatchForm, AddTag, addTags, removeTags, setRating } from './BatchEdit.jsx'
 import { readOnlyReason, startEdit, doneToast, fail, refreshHistory } from './edit.js'
 import { openKindle } from '../send/send.js'
+import { sendAt } from '../devices/devices.js'
 import './library.css'
 
 export function LibraryInspector() {
@@ -89,6 +90,7 @@ function Single({ id }) {
     <div className="actions">
       <button className="btn primary" onClick={() => nav('reader', ref)}><Icon name="book" />{m.progress > 0 && m.progress < 100 ? t('继续阅读 {pct}%', { pct: m.progress }) : t('阅读')}</button>
       {editable && <button className="btn" title={t('编辑元数据') + ' (F2)'} onClick={() => startEdit([id])}><Icon name="edit" />{t('编辑')}</button>}
+      <button className="btn" onClick={e => sendAt(e.currentTarget, [id])}><Icon name="dev" />{t('发送到设备')}</button>
       <button className="btn" onClick={() => openKindle([id])}><Icon name="mail" />{t('发送到 Kindle')}</button>
       <button className="btn" title={t('更多')} onClick={e => { const b = e.currentTarget.getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: bookMenu(ref, 1) }) }}><Icon name="more" /></button>
     </div>
@@ -193,7 +195,7 @@ function Multi({ ids }) {
       <div className="field"><label>{t('状态')}</label><div className="v"><div className="stbtns">{Object.entries(STATUS_T).map(([st, label]) => <button key={st} onClick={() => mark(st)}>{label}</button>)}</div></div></div>
     </div>
     <div className="actions wrap">
-      <button className="btn" onClick={() => wip(t('发送到设备'))}><Icon name="dev" />{t('发送到设备')}</button>
+      <button className="btn" onClick={e => sendAt(e.currentTarget, ids)}><Icon name="dev" />{t('发送到设备')}</button>
       <button className="btn" onClick={() => openKindle(ids)}><Icon name="mail" />{t('发送到 Kindle')}</button>
       <button className="btn" onClick={() => wip(t('加入书单'))}><Icon name="list" />{t('加入书单')}</button>
       <button className="btn" onClick={() => openOverlay('palette')}>{t('更多命令')} <kbd>{MOD}K</kbd></button>

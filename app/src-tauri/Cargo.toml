@@ -23,6 +23,8 @@ bs-search = { path = "../../crates/bs-search" }
 bs-text = { path = "../../crates/bs-text" }
 bs-send = { path = "../../crates/bs-send" }
 bs-epubout = { path = "../../crates/bs-epubout" }
+bs-device = { path = "../../crates/bs-device" }
+tempfile = "3"
 tauri = { version = "2", features = [] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff"] }
 tauri-plugin-dialog = "2"
