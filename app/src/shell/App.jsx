@@ -6,6 +6,8 @@ import { useStore, set, get, nav, goBack, goFwd, openOverlay, closeOverlay } fro
 import { Icon, Toaster, MOD, isMac } from '../ui/kit.jsx'
 import { shelves, smartShelves, devices } from '../mock.js'
 import { handleKey } from '../commands.js'
+import { refreshLibs, openLibMenu, KIND } from './libraries.js'
+import { onLibraryChanged } from '../api.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
 import { ImportPanel } from '../screens/library/ImportPanel.jsx'
@@ -43,7 +45,10 @@ export function App() {
   const sidebar = useStore(s => s.sidebar)
   const inspector = useStore(s => s.inspector)
   const overlay = useStore(s => s.overlay)
+  const libEpoch = useStore(s => s.libEpoch)
   const scr = SCREENS[route.name] || SCREENS.library
+
+  useEffect(() => { refreshLibs(); return onLibraryChanged(() => refreshLibs()) }, [])
 
   useEffect(() => {
     const onKey = e => {
@@ -67,15 +72,15 @@ export function App() {
   }, [])
 
   const Ov = overlay && OVERLAYS[overlay.name]
-  if (scr.full) return <><scr.Main params={route.params} />{Ov && <Ov {...overlay.props} />}<Toaster /></>
+  if (scr.full) return <><scr.Main params={route.params} key={libEpoch} />{Ov && <Ov {...overlay.props} />}<Toaster /></>
 
   const cls = ['app', !sidebar && 'no-side', !(inspector && scr.Insp) && 'no-insp'].filter(Boolean).join(' ')
   return <>
     <div className={cls}>
       <Toolbar crumb={scr.crumb} route={route} hasInsp={!!scr.Insp} />
       <Sidebar route={route} />
-      <main className="main"><scr.Main params={route.params} key={route.name + JSON.stringify(route.params)} /></main>
-      <aside className="insp">{scr.Insp && inspector && <scr.Insp params={route.params} />}</aside>
+      <main className="main"><scr.Main params={route.params} key={libEpoch + route.name + JSON.stringify(route.params)} /></main>
+      <aside className="insp">{scr.Insp && inspector && <scr.Insp params={route.params} key={libEpoch} />}</aside>
       <StatusBar />
     </div>
     {Ov && <Ov {...overlay.props} />}
@@ -121,6 +126,7 @@ function Sidebar({ route }) {
       {n != null && <span className="n">{n.toLocaleString()}</span>}{badge && <span className="badge">{badge}</span>}
     </div>
   return <nav className="side">
+    <LibSwitcher />
     <Item icon="home" label="首页" name="home" />
     <Item icon="lib" label="书库" name="library" params={{ filter: 'all' }} n={total} />
     <Item icon="inbox" label="待整理" name="library" params={{ filter: 'inbox' }} badge={12} />
@@ -144,13 +150,27 @@ function Sidebar({ route }) {
   </nav>
 }
 
+function LibSwitcher() {
+  const lib = useStore(s => s.lib)
+  return <button className="lib-sw" title="切换书库" onClick={e => openLibMenu(e.currentTarget)}>
+    <span className="ic"><Icon name={lib?.kind === 'folder' ? 'folder' : 'lib'} /></span>
+    <span className="tx"><b>{lib?.name || '书库'}</b><small>{lib ? `${KIND[lib.kind]} · 只读` : '加载中…'}</small></span>
+    <svg className="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m5 6.5 3 3 3-3" /></svg>
+  </button>
+}
+
 function StatusBar() {
   const total = useStore(s => s.libTotal), sel = useStore(s => s.selection.length), status = useStore(s => s.status)
   return <footer className="status">
     <span>{total != null ? `${total.toLocaleString()} 本书` : '加载中…'}{sel > 1 ? ` · 已选 ${sel}` : ''}</span>
     <span>{status}</span>
     <span className="sp" />
-    <span>Calibre 书库 · 只读</span>
+    <LibLabel />
     <span>· ▣ Kindle Paperwhite 已连接</span>
   </footer>
+}
+
+function LibLabel() {
+  const lib = useStore(s => s.lib)
+  return <span title={lib?.path}>{lib ? `${lib.name} · ${KIND[lib.kind]} · 只读` : 'Calibre 书库 · 只读'}</span>
 }

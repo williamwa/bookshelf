@@ -24,4 +24,4 @@ export const DEFAULT_TYPO = {
 }
 
 /** Formats foliate-js can open, in order of preference. */
-export const READABLE = ['EPUB', 'KEPUB', 'AZW3', 'AZW', 'MOBI', 'PRC', 'FB2', 'FBZ', 'CBZ']
+export const READABLE = ['EPUB', 'KEPUB', 'AZW3', 'AZW', 'MOBI', 'PRC', 'FB2', 'FBZ', 'CBZ', 'PDF']

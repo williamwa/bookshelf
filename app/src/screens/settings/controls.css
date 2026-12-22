@@ -59,3 +59,6 @@
 .btn.danger{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,var(--line-2))}
 .btn.danger:hover{background:color-mix(in srgb,var(--err) 8%,transparent)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
+
+.st-libname{display:inline-flex;align-items:center;gap:7px}
+.st-libname svg{color:var(--text-2)}

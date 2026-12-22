@@ -19,6 +19,9 @@ let state = {
   selection: [],                             // book ids (library)
   overlay: null,                             // {name: 'palette'|'shortcuts'|'import'|'export'|'contextmenu', props}
   libTotal: null,                            // set by library screen for status bar
+  lib: null,                                 // active library {id, name, path, kind} (shell/libraries.js)
+  libs: [],                                  // registered libraries
+  libEpoch: 0,                               // bumps on library switch → screens remount
   status: '',                                // free-form status-bar text (e.g. "正在加载索引…")
 }
 const subs = new Set()

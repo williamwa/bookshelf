@@ -4,6 +4,7 @@ import { useStore, set, get, nav } from '../../store.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { devices, HL_COLORS } from '../../mock.js'
 import { isTauri, libWindow } from '../../api.js'
+import { KIND, switchLib, addLib, removeLib, openLibMenu } from '../../shell/libraries.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
 
@@ -84,7 +85,7 @@ function General() {
 
 // ---------------------------------------------------------------- 书库
 function Library() {
-  const total = useStore(s => s.libTotal)
+  const total = useStore(s => s.libTotal), lib = useStore(s => s.lib), libs = useStore(s => s.libs)
   useEffect(() => {
     if (get().libTotal != null) return
     libWindow({ sort: 'added', offset: 0, limit: 1 }).then(r => { if (get().libTotal == null && typeof r?.total === 'number') set({ libTotal: r.total }) }).catch(() => {})
@@ -95,17 +96,34 @@ function Library() {
   return <>
     <H sub="当前书库与文件组织方式。">书库</H>
     <div className="st-lib">
-      <div className="ic"><Icon name="lib" size={22} /></div>
+      <div className="ic"><Icon name={lib?.kind === 'folder' ? 'folder' : 'lib'} size={22} /></div>
       <div className="body">
-        <div className="t"><b>Calibre 书库</b><Pill kind="acc">只读附加</Pill>{!isTauri && <Pill kind="mute">浏览器预览 · 示例数据</Pill>}</div>
-        <div className="sub">{total != null ? `${total.toLocaleString()} 本书` : '正在读取…'} · 打开时直接读取 metadata.db，书库变化会自动刷新</div>
-        <div className="ro"><Icon name="done" size={14} />只读附加，不会修改 Calibre 书库。编辑元数据、阅读进度与笔记将保存在 Bookshelf 自己的数据中。</div>
+        <div className="t"><b>{lib?.name || '书库'}</b><Pill kind="acc">{lib?.kind === 'folder' ? '文件夹 · 只读' : '只读附加'}</Pill>{!isTauri && <Pill kind="mute">浏览器预览 · 示例数据</Pill>}</div>
+        <div className="sub"><span className="st-path sm">{lib?.path}</span></div>
+        <div className="sub">{total != null ? `${total.toLocaleString()} 本书` : '正在读取…'} · {lib?.kind === 'folder'
+          ? '扫描文件夹中的 EPUB/PDF/MOBI 等文件，同名不同格式合并为一本；文件变化会自动刷新'
+          : '打开时直接读取 metadata.db，书库变化会自动刷新'}</div>
+        <div className="ro"><Icon name="done" size={14} />{lib?.kind === 'folder'
+          ? '只读：不会在该文件夹中写入、移动或重命名任何文件。封面缓存、阅读进度与笔记保存在 Bookshelf 自己的数据中。'
+          : '只读附加，不会修改 Calibre 书库。编辑元数据、阅读进度与笔记将保存在 Bookshelf 自己的数据中。'}</div>
       </div>
       <div className="acts">
-        <button className="btn" onClick={() => wip('在访达中显示书库')}><Icon name="folder" />显示</button>
-        <button className="btn" onClick={() => wip('切换书库')}>更换…</button>
+        <button className="btn" onClick={e => openLibMenu(e.currentTarget)}>切换…</button>
       </div>
     </div>
+    <Group title="所有书库">
+      {libs.map(l => <Row key={l.id} label={<span className="st-libname"><Icon name={l.kind === 'folder' ? 'folder' : 'lib'} />{l.name}</span>}
+        hint={<span className="st-path sm">{l.path}</span>}>
+        <Pill kind="mute">{KIND[l.kind]}</Pill>
+        {l.id === lib?.id ? <Pill kind="ok">当前</Pill> : <>
+          <button className="btn" onClick={() => switchLib(l.id)}>切换</button>
+          <button className="btn ghost" title="从列表移除（不会删除任何文件）" onClick={() => removeLib(l.id)}><Icon name="x" size={12} /></button>
+        </>}
+      </Row>)}
+      <Row label="添加书库" hint="选择一个 Calibre 书库（含 metadata.db）或任意存放电子书的文件夹，自动识别类型">
+        <button className="btn primary" onClick={() => addLib()}><Icon name="plus" />添加…</button>
+      </Row>
+    </Group>
     <div className="st-mig">
       <div><b>迁移到 Bookshelf 书库</b><span>获得完整的编辑、整理与导入功能。原 Calibre 书库保持不变，可随时回退。</span></div>
       <button className="btn primary" onClick={() => nav('onboarding')}>开始迁移…</button>

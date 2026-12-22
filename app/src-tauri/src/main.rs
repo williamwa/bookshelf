@@ -8,11 +8,18 @@
 //! * `cover://localhost/<book id>` — thumbnail protocol (async, thread pool,
 //!   on-disk thumbnail cache, `Cache-Control: immutable`).
 //! * `book://localhost/<file name>` — serves corpus files to foliate-js.
-//! * commands: `lib_window` (sorted/filtered window of rows), `bench_config`,
+//!
+//! Libraries: a registry (`<data dir>/libraries.json`) of Calibre libraries
+//! and plain book folders ([`bs_calibre::folder`]); `library_switch` swaps the
+//! active one at runtime. Both kinds are strictly read-only.
+//!
+//! * commands: `lib_window` (sorted/filtered window of rows), `libraries`,
+//!   `library_add`/`library_switch`/`library_remove`, `book_detail`, `bench_config`,
 //!   `bench_report`, `ann_save`/`ann_load` (highlight persistence for spike ③).
 //!
 //! Environment (all optional; used by bench/run.py):
-//!   BS_LIB        Calibre library dir           (default data/synth/lib-50k)
+//!   BS_LIB        library dir (Calibre or folder) to open at startup; overrides
+//!                 the registry's current library (default: registry, else data/synth/lib-50k)
 //!   BS_CORPUS     corpus dir for book://         (default data/corpus)
 //!   BS_DATA_DIR   Bookshelf data dir (sidecars)  (default: platform app-data dir)
 //!   BS_THUMBS     thumbnail cache dir            (default <sidecar>/thumbs)
@@ -23,8 +30,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
-use bs_calibre::{sort::Key, Library};
-use serde::Serialize;
+use bs_calibre::{folder, sort::Key, Library};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -51,7 +58,8 @@ struct Loaded {
 
 /// Rows shown before the full index is ready (default view: recently added).
 struct Fast {
-    att: Attached,
+    /// `None` for a folder library (no fast path: scanning is the index).
+    att: Option<Attached>,
     rows: Vec<FirstRow>,
     total: usize,
     thumbs: PathBuf,
@@ -79,6 +87,9 @@ impl<T: Clone> Slot<T> {
     fn get(&self) -> Option<T> {
         self.v.lock().unwrap().clone()
     }
+    fn clear(&self) {
+        *self.v.lock().unwrap() = None;
+    }
     fn wait_timeout(&self, d: std::time::Duration) {
         let g = self.v.lock().unwrap();
         let _ = self.cv.wait_timeout_while(g, d, |v| v.is_none()).unwrap();
@@ -100,7 +111,44 @@ struct View {
     rows: Arc<Vec<u32>>,
 }
 
+/// One entry of the library registry.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+struct LibEntry {
+    id: String,
+    name: String,
+    path: PathBuf,
+    /// "calibre" | "folder"
+    kind: String,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Registry {
+    current: Option<String>,
+    libs: Vec<LibEntry>,
+}
+
+/// What the watcher polls for the active library.
+#[derive(Clone)]
+enum Src {
+    None,
+    Calibre(Box<Attached>),
+    Folder { root: PathBuf, fp: u64 },
+}
+
+/// The active library. `epoch` bumps on every switch; loads started for an
+/// older epoch are discarded.
+struct Active {
+    epoch: u64,
+    entry: Option<LibEntry>,
+    src: Src,
+}
+
 struct AppState {
+    active: Mutex<Active>,
+    registry: Mutex<Registry>,
+    /// Save registry changes (off in bench mode).
+    persist: bool,
+    gen: std::sync::atomic::AtomicU64,
     fast: Slot<Result<Arc<Fast>, String>>,
     loaded: Slot<Result<Arc<Loaded>, String>>,
     view: Mutex<View>,
@@ -121,6 +169,48 @@ impl AppState {
     fn wait_fast(&self) -> Result<Arc<Fast>, String> {
         self.fast.wait()
     }
+    fn next_gen(&self) -> u64 {
+        self.gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+    }
+    fn save_registry(&self) {
+        if !self.persist {
+            return;
+        }
+        let r = self.registry.lock().unwrap();
+        let p = registry_path();
+        let _ = std::fs::create_dir_all(p.parent().unwrap());
+        let tmp = p.with_extension("tmp");
+        if std::fs::write(&tmp, serde_json::to_vec_pretty(&*r).unwrap()).is_ok() {
+            let _ = std::fs::rename(&tmp, &p);
+        }
+    }
+}
+
+fn registry_path() -> PathBuf {
+    bs_calibre::attach::default_data_dir().join("libraries.json")
+}
+
+fn expand_home(p: &str) -> PathBuf {
+    let p = p.trim();
+    match p.strip_prefix("~/").or((p == "~").then_some("")) {
+        Some(rest) => std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(rest),
+        None => PathBuf::from(p),
+    }
+}
+
+/// Classify a directory as a Calibre library (has `metadata.db`) or a plain folder.
+fn detect(path: &Path) -> Result<LibEntry, String> {
+    let canon = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
+    if !canon.is_dir() {
+        return Err(format!("{} 不是文件夹", canon.display()));
+    }
+    let data = bs_calibre::attach::default_data_dir();
+    if data.canonicalize().is_ok_and(|d| d.starts_with(&canon)) {
+        return Err("不能把 Bookshelf 的数据目录所在的文件夹当作书库".into());
+    }
+    let kind = if canon.join("metadata.db").is_file() { "calibre" } else { "folder" };
+    let name = canon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| canon.display().to_string());
+    Ok(LibEntry { id: format!("{:016x}", folder::hash64(&canon.to_string_lossy())), name, path: canon, kind: kind.into() })
 }
 
 fn authors_of(lib: &Library, r: usize) -> String {
@@ -328,7 +418,7 @@ fn bench_config(state: tauri::State<'_, Arc<AppState>>) -> serde_json::Value {
         _ => (-1.0, -1.0),
     };
     let (fast_at, access) = match state.fast.get() {
-        Some(Ok(f)) => (f.ready_at_ms, serde_json::to_value(&f.att.access).unwrap_or_default()),
+        Some(Ok(f)) => (f.ready_at_ms, f.att.as_ref().map(|a| serde_json::to_value(&a.access).unwrap_or_default()).unwrap_or_default()),
         _ => (-1.0, serde_json::Value::Null),
     };
     serde_json::json!({
@@ -396,24 +486,39 @@ const THUMB_W: u32 = 280; // 2x a 140 css px tile
 
 /// (book uuid, cover file) for `id`, from the full index or, while it loads,
 /// from the fast first-screen rows.
-fn cover_source(state: &AppState, f: &Fast, id: i64) -> Result<(String, PathBuf), String> {
-    if state.loaded.get().is_none() {
+/// For a folder library's PDF, also the PDF to render page 1 from when the
+/// cover file (in our sidecar) doesn't exist yet.
+fn cover_source(state: &AppState, f: &Fast, id: i64) -> Result<(String, PathBuf, Option<PathBuf>), String> {
+    if let (None, Some(att)) = (state.loaded.get(), &f.att) {
         if let Some(r) = f.rows.iter().find(|r| r.id == id) {
             if !r.has_cover {
                 return Err("no cover".into());
             }
-            return Ok((r.uuid.clone(), f.att.root.join(&r.path).join("cover.jpg")));
+            return Ok((r.uuid.clone(), att.root.join(&r.path).join("cover.jpg"), None));
         }
     }
     let l = state.wait_lib()?;
     let lib = &l.lib;
     let row = lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
-    Ok((lib.uuid.get(row).to_string(), lib.cover_path(row).ok_or("no cover")?))
+    let pdf = lib.folder.as_ref().filter(|fd| fd.primary[row] == "PDF").and_then(|fd| fd.files[row].iter().find(|x| x.0 == "PDF").map(|x| x.1.clone()));
+    Ok((lib.uuid.get(row).to_string(), lib.cover_path(row).ok_or("no cover")?, pdf))
 }
+
+/// PDF cover renders are slow and PDFium is single-threaded; one at a time.
+static PDF_RENDER: Mutex<()> = Mutex::new(());
 
 fn thumb_for(state: &AppState, id: i64) -> Result<Vec<u8>, String> {
     let f = state.wait_fast()?;
-    let (uuid, src) = cover_source(state, &f, id)?;
+    let (uuid, src, pdf) = cover_source(state, &f, id)?;
+    if let (Some(pdf), false) = (&pdf, src.exists()) {
+        let _g = PDF_RENDER.lock().unwrap();
+        if !src.exists() {
+            let p = bs_pdf::global().ok_or("PDFium unavailable")?;
+            let jpg = bs_pdf::cover_file(p, pdf, 2 * THUMB_W as i32).map_err(|e| format!("{e:#}"))?;
+            let tmp = src.with_extension("tmp");
+            std::fs::write(&tmp, &jpg).and_then(|_| std::fs::rename(&tmp, &src)).map_err(|e| e.to_string())?;
+        }
+    }
     // Thumbnails live in our sidecar, never in the Calibre library. Keyed by
     // the cover file's mtime+size too, so a replaced cover gets a new thumb.
     let md = std::fs::metadata(&src).map_err(|e| format!("{}: {e}", src.display()))?;
@@ -468,12 +573,184 @@ fn attach_fast(lib_dir: &Path) -> Result<Fast, String> {
     let c = att.connect().map_err(e)?;
     let rows = first_page(&c, FAST_ROWS).map_err(e)?;
     let total: i64 = c.query_row("SELECT count(*) FROM books", [], |r| r.get(0)).map_err(|x| x.to_string())?;
-    let thumbs = std::env::var_os("BS_THUMBS").map(PathBuf::from).unwrap_or_else(|| att.sidecar.join("thumbs"));
-    std::fs::create_dir_all(&thumbs).map_err(|x| format!("{}: {x}", thumbs.display()))?;
+    let thumbs = thumbs_dir(&att.sidecar)?;
     if std::env::var_os("BS_BENCH").is_some() {
         eprintln!("[lib] attached {:?} uuid {}, first {} rows", att.access, att.library_uuid, rows.len());
     }
-    Ok(Fast { att, rows, total: total as usize, thumbs, ready_at_ms: now_ms() })
+    Ok(Fast { att: Some(att), rows, total: total as usize, thumbs, ready_at_ms: now_ms() })
+}
+
+fn thumbs_dir(sidecar: &Path) -> Result<PathBuf, String> {
+    let thumbs = std::env::var_os("BS_THUMBS").map(PathBuf::from).unwrap_or_else(|| sidecar.join("thumbs"));
+    std::fs::create_dir_all(&thumbs).map_err(|x| format!("{}: {x}", thumbs.display()))?;
+    Ok(thumbs)
+}
+
+/// PDF metadata for folder libraries (PDFium's document info dictionary).
+fn pdf_meta(fmt: &str, path: &Path) -> Option<folder::Meta> {
+    if fmt != "PDF" {
+        return None;
+    }
+    let i = bs_pdf::info(bs_pdf::global()?, path).ok()?;
+    let split = |s: &str, seps: &[char]| -> Vec<String> { s.split(seps).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect() };
+    Some(folder::Meta {
+        title: i.title,
+        authors: i.author.map(|a| split(&a, &[';', '&', '、'])).unwrap_or_default(),
+        // CreationDate is when the file was made, not published: not a pubdate.
+        description: i.subject,
+        tags: i.keywords.map(|k| split(&k, &[',', ';', '，', '；']).into_iter().take(12).collect()).unwrap_or_default(),
+        ..Default::default()
+    })
+}
+
+/// Scan a plain folder into a full index (there is no separate fast path).
+fn load_folder(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
+    let t = Instant::now();
+    let sidecar = folder::sidecar_for(&bs_calibre::attach::default_data_dir(), root);
+    let lib = folder::open(root, &sidecar, Some(&pdf_meta)).map_err(|e| format!("{e:#}"))?;
+    let load_ms = t.elapsed().as_secs_f64() * 1000.0;
+    eprintln!("[lib] folder {} : {} books in {load_ms:.0}ms", root.display(), lib.len());
+    let coll = bs_calibre::sort::collator("zh");
+    let added = Arc::new(lib.sorted(Key::Added, &coll));
+    let fast = Fast { att: None, rows: Vec::new(), total: lib.len(), thumbs: thumbs_dir(&sidecar)?, ready_at_ms: now_ms() };
+    Ok((fast, Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() })))
+}
+
+/// Open `entry` for `epoch` and publish it unless a newer switch happened.
+/// `first`: startup, where the full Calibre index waits for the first screen.
+fn open_library(st: &AppState, app: Option<&tauri::AppHandle>, entry: &LibEntry, epoch: u64, first: bool) {
+    let publish_err = |e: String| {
+        eprintln!("[lib] open {} failed: {e}", entry.path.display());
+        let a = st.active.lock().unwrap();
+        if a.epoch == epoch {
+            st.fast.set(Err(e.clone()));
+            st.loaded.set(Err(e));
+        }
+    };
+    let emit = |n: usize| {
+        if let Some(app) = app {
+            let _ = app.emit("library-changed", n);
+        }
+    };
+    if entry.kind == "folder" {
+        let fp = folder::fingerprint(&entry.path);
+        match load_folder(st.next_gen(), &entry.path) {
+            Ok((f, l)) => {
+                let mut a = st.active.lock().unwrap();
+                if a.epoch != epoch {
+                    return;
+                }
+                a.src = Src::Folder { root: entry.path.clone(), fp };
+                let n = l.lib.len();
+                st.fast.set(Ok(Arc::new(f)));
+                st.loaded.set(Ok(l));
+                drop(a);
+                emit(n);
+            }
+            Err(e) => publish_err(e),
+        }
+        return;
+    }
+    match attach_fast(&entry.path) {
+        Ok(f) => {
+            let att = f.att.clone().expect("calibre attach");
+            {
+                let mut a = st.active.lock().unwrap();
+                if a.epoch != epoch {
+                    return;
+                }
+                a.src = Src::Calibre(Box::new(att.clone()));
+                st.fast.set(Ok(Arc::new(f)));
+            }
+            // Building the index uses every core; doing it while the
+            // WebView boots delayed the first screen ~30ms (M1 measurement).
+            // The first screen doesn't need it, so start once that's served.
+            if first {
+                st.first_served.wait_timeout(std::time::Duration::from_secs(1));
+            }
+            let l = load_full(st.next_gen(), &att);
+            let a = st.active.lock().unwrap();
+            if a.epoch != epoch {
+                return;
+            }
+            let n = l.as_ref().map_or(0, |l| l.lib.len());
+            st.loaded.set(l);
+            drop(a);
+            emit(n);
+        }
+        Err(e) => publish_err(e),
+    }
+}
+
+#[derive(Serialize)]
+struct LibsResp {
+    current: Option<String>,
+    libs: Vec<LibEntry>,
+    /// Book count of the current library once loaded.
+    books: Option<usize>,
+    error: Option<String>,
+}
+
+#[tauri::command]
+fn libraries(state: tauri::State<'_, Arc<AppState>>) -> LibsResp {
+    let cur = state.active.lock().unwrap().entry.as_ref().map(|e| e.id.clone());
+    let (books, error) = match state.loaded.get() {
+        Some(Ok(l)) => (Some(l.lib.len()), None),
+        Some(Err(e)) => (None, Some(e)),
+        None => (None, None),
+    };
+    LibsResp { current: cur, libs: state.registry.lock().unwrap().libs.clone(), books, error }
+}
+
+/// Register a Calibre library or book folder (not opened until switched to).
+#[tauri::command]
+async fn library_add(state: tauri::State<'_, Arc<AppState>>, path: String) -> Result<LibEntry, String> {
+    let e = detect(&expand_home(&path))?;
+    {
+        let mut r = state.registry.lock().unwrap();
+        if let Some(x) = r.libs.iter().find(|x| x.id == e.id) {
+            return Ok(x.clone());
+        }
+        r.libs.push(e.clone());
+    }
+    state.save_registry();
+    Ok(e)
+}
+
+/// Make `id` the active library. Returns at once; `library-changed` fires
+/// when it is loaded (commands issued meanwhile wait for it).
+#[tauri::command]
+fn library_switch(app: tauri::AppHandle, state: tauri::State<'_, Arc<AppState>>, id: String) -> Result<LibEntry, String> {
+    let entry = state.registry.lock().unwrap().libs.iter().find(|x| x.id == id).cloned().ok_or("未知书库")?;
+    if !entry.path.is_dir() {
+        return Err(format!("找不到文件夹 {}", entry.path.display()));
+    }
+    let epoch = {
+        let mut a = state.active.lock().unwrap();
+        a.epoch += 1;
+        a.entry = Some(entry.clone());
+        a.src = Src::None;
+        state.fast.clear();
+        state.loaded.clear();
+        a.epoch
+    };
+    state.registry.lock().unwrap().current = Some(entry.id.clone());
+    state.save_registry();
+    let st = state.inner().clone();
+    let e2 = entry.clone();
+    std::thread::spawn(move || open_library(&st, Some(&app), &e2, epoch, false));
+    Ok(entry)
+}
+
+/// Forget a library (its files are never touched). The active one can't be removed.
+#[tauri::command]
+fn library_remove(state: tauri::State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    if state.active.lock().unwrap().entry.as_ref().is_some_and(|e| e.id == id) {
+        return Err("不能移除正在使用的书库，请先切换到其他书库".into());
+    }
+    state.registry.lock().unwrap().libs.retain(|x| x.id != id);
+    state.save_registry();
+    Ok(())
 }
 
 /// Build the full index and warm the default sort.
@@ -496,35 +773,70 @@ fn load_full(gen: u64, att: &Attached) -> Result<Arc<Loaded>, String> {
     Ok(Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() }))
 }
 
-/// Poll the library's database files (three stats) and reload when Calibre
-/// writes. The UI refetches its window on `library-changed`.
+/// Poll the active library and reload when it changes on disk: a Calibre
+/// library's database files (three stats), a folder's file list. The UI
+/// refetches its window on `library-changed`.
 fn spawn_watcher(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let st = app.state::<Arc<AppState>>().inner().clone();
-        let Ok(f) = st.wait_fast() else { return };
-        let _ = st.wait_lib();
-        let mut att = f.att.clone();
-        let mut gen = 1;
+        let mut tick = 0u64;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(1500));
-            if !att.changed() {
-                continue;
-            }
-            // let Calibre finish its burst of writes before re-reading
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            match att.reattach() {
-                Ok(a) => match load_full(gen + 1, &a) {
-                    Ok(l) => {
-                        gen += 1;
-                        let n = l.lib.len();
-                        eprintln!("[lib] library changed: reloaded {n} books ({:?}) in {:.0}ms", a.access, l.load_ms);
-                        st.loaded.set(Ok(l));
-                        att = a;
-                        let _ = app.emit("library-changed", n);
+            tick += 1;
+            let (epoch, src) = {
+                let a = st.active.lock().unwrap();
+                (a.epoch, a.src.clone())
+            };
+            match src {
+                Src::None => {}
+                Src::Calibre(att) => {
+                    if st.loaded.get().is_none() || !att.changed() {
+                        continue;
                     }
-                    Err(e) => eprintln!("[lib] reload failed: {e}"),
-                },
-                Err(e) => eprintln!("[lib] reattach failed: {e:#}"),
+                    // let Calibre finish its burst of writes before re-reading
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    match att.reattach() {
+                        Ok(a) => match load_full(st.next_gen(), &a) {
+                            Ok(l) => {
+                                let mut act = st.active.lock().unwrap();
+                                if act.epoch != epoch {
+                                    continue;
+                                }
+                                let n = l.lib.len();
+                                eprintln!("[lib] library changed: reloaded {n} books ({:?}) in {:.0}ms", a.access, l.load_ms);
+                                st.loaded.set(Ok(l));
+                                act.src = Src::Calibre(Box::new(a));
+                                drop(act);
+                                let _ = app.emit("library-changed", n);
+                            }
+                            Err(e) => eprintln!("[lib] reload failed: {e}"),
+                        },
+                        Err(e) => eprintln!("[lib] reattach failed: {e:#}"),
+                    }
+                }
+                Src::Folder { root, fp } => {
+                    // a folder walk costs more than three stats: every 3s
+                    if !tick.is_multiple_of(2) || folder::fingerprint(&root) == fp {
+                        continue;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    let fp = folder::fingerprint(&root);
+                    match load_folder(st.next_gen(), &root) {
+                        Ok((f, l)) => {
+                            let mut act = st.active.lock().unwrap();
+                            if act.epoch != epoch {
+                                continue;
+                            }
+                            let n = l.lib.len();
+                            st.fast.set(Ok(Arc::new(f)));
+                            st.loaded.set(Ok(l));
+                            act.src = Src::Folder { root, fp };
+                            drop(act);
+                            let _ = app.emit("library-changed", n);
+                        }
+                        Err(e) => eprintln!("[lib] folder rescan failed: {e}"),
+                    }
+                }
             }
         }
     });
@@ -532,8 +844,33 @@ fn spawn_watcher(app: tauri::AppHandle) {
 
 fn main() {
     let t_main = now_ms();
-    let lib_dir = env_path("BS_LIB", "data/synth/lib-50k");
+    let bench = std::env::var_os("BS_BENCH").is_some();
+    let mut registry: Registry = if bench {
+        Registry::default()
+    } else {
+        std::fs::read(registry_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    };
+    // Startup library: BS_LIB, else the registry's current, else the dev default.
+    let pick = std::env::var_os("BS_LIB")
+        .map(PathBuf::from)
+        .or_else(|| registry.current.as_ref().and_then(|c| registry.libs.iter().find(|x| &x.id == c)).map(|x| x.path.clone()))
+        .unwrap_or_else(|| PathBuf::from("data/synth/lib-50k"));
+    let entry = detect(&pick).unwrap_or_else(|e| {
+        eprintln!("[lib] {e}");
+        // keep going: the UI shows the error and lets the user pick another library
+        LibEntry { id: String::new(), name: pick.display().to_string(), path: pick.clone(), kind: "calibre".into() }
+    });
+    if !entry.id.is_empty() {
+        if !registry.libs.iter().any(|x| x.id == entry.id) {
+            registry.libs.push(entry.clone());
+        }
+        registry.current = Some(entry.id.clone());
+    }
     let state = Arc::new(AppState {
+        active: Mutex::new(Active { epoch: 1, entry: Some(entry.clone()), src: Src::None }),
+        registry: Mutex::new(registry),
+        persist: !bench,
+        gen: Default::default(),
         fast: Slot::new(),
         loaded: Slot::new(),
         view: Mutex::new(View::default()),
@@ -545,29 +882,16 @@ fn main() {
     });
     // Load the index on a thread started before Tauri/WebView init so the
     // two overlap (starting it in `setup` cost ~165ms of serial WebView boot).
+    state.save_registry();
     {
         let st = state.clone();
-        std::thread::spawn(move || match attach_fast(&lib_dir) {
-            Ok(f) => {
-                let att = f.att.clone();
-                st.fast.set(Ok(Arc::new(f)));
-                // Building the index uses every core; doing it while the
-                // WebView boots delayed the first screen ~30ms (M1 measurement).
-                // The first screen doesn't need it, so start once that's served.
-                st.first_served.wait_timeout(std::time::Duration::from_secs(1));
-                st.loaded.set(load_full(1, &att));
-            }
-            Err(e) => {
-                eprintln!("[lib] attach failed: {e}");
-                st.fast.set(Err(e.clone()));
-                st.loaded.set(Err(e));
-            }
-        });
+        std::thread::spawn(move || open_library(&st, None, &entry, 1, true));
     }
     let pool = Arc::new(rayon::ThreadPoolBuilder::new().num_threads(6).thread_name(|i| format!("cover-{i}")).build().unwrap());
     let pool2 = pool.clone();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .setup(move |app| {
             // A bare (unbundled) binary started from a terminal/harness is not
@@ -617,7 +941,7 @@ fn main() {
                 });
             });
         })
-        .invoke_handler(tauri::generate_handler![lib_window, book_detail, bench_config, bench_report, bench_log, ann_save, ann_load])
+        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

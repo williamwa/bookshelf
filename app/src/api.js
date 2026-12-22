@@ -16,8 +16,10 @@ export async function libWindow({ sort = 'added', query = '', offset = 0, limit 
 export function coverUrl(row) {
   if (!row.cover) return null
   if (!isTauri) return null
-  return `${convertFileSrc(String(row.id), 'cover')}?v=${row.v}`
+  // cover:// responses are cached as immutable: key by library too (ids repeat across libraries)
+  return `${convertFileSrc(String(row.id), 'cover')}?v=${row.v}&l=${libKey}`
 }
+let libKey = ''
 
 /** Full metadata for one book:
  * {id, title, sort, authors[], author_sort, series, series_index, tags[], publisher, pubdate, timestamp,
@@ -38,6 +40,43 @@ export function onLibraryChanged(cb) {
   if (!isTauri) return () => {}
   const p = listen('library-changed', e => cb(e.payload))
   return () => { p.then(un => un()) }
+}
+
+// ---------------------------------------------------------------- libraries
+// Entry: {id, name, path, kind: 'calibre'|'folder'}. Both kinds are read-only.
+const MOCK_LIBS = [
+  { id: 'mock-calibre', name: 'Calibre Library', path: '~/Calibre Library', kind: 'calibre' },
+  { id: 'mock-folder', name: 'books', path: '~/Documents/books', kind: 'folder' },
+]
+let mockCur = 'mock-calibre'
+
+/** {current, libs:[entry], books, error} */
+export async function libraries() {
+  const r = isTauri ? await invoke('libraries') : { current: mockCur, libs: MOCK_LIBS, books: 5000, error: null }
+  libKey = r.current || ''
+  return r
+}
+/** Register a Calibre library or plain book folder by path (auto-detected). Returns entry. */
+export async function libraryAdd(path) {
+  if (!isTauri) { const e = { id: 'mock-' + path, name: path.split('/').pop() || path, path, kind: 'folder' }; MOCK_LIBS.push(e); return e }
+  return invoke('library_add', { path })
+}
+/** Switch the active library. Resolves at once; 'library-changed' fires when it's loaded. */
+export async function librarySwitch(id) {
+  if (!isTauri) { mockCur = id; libKey = id; return MOCK_LIBS.find(l => l.id === id) }
+  const e = await invoke('library_switch', { id })
+  libKey = e.id
+  return e
+}
+export async function libraryRemove(id) {
+  if (!isTauri) { const i = MOCK_LIBS.findIndex(l => l.id === id); if (i >= 0) MOCK_LIBS.splice(i, 1); return }
+  return invoke('library_remove', { id })
+}
+/** Native folder picker → path or null. */
+export async function pickFolder() {
+  if (!isTauri) return prompt('书库文件夹路径（Calibre 书库或普通电子书文件夹）', '~/Documents/books')
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  return open({ directory: true, multiple: false, title: '选择 Calibre 书库或电子书文件夹' })
 }
 
 /** App-side reading data that Calibre doesn't have (status/progress/notes/device). Demo until M2. */

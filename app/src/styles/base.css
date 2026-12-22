@@ -101,3 +101,12 @@ svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stro
 .btn.ghost:hover{background:var(--accent-soft);color:var(--text)}
 .crumb .sep{color:var(--text-3)}
 .app>.side{grid-column:1;grid-row:2}.app>.main{grid-column:2;grid-row:2}.app>.insp{grid-column:3;grid-row:2}
+
+/* library switcher (sidebar top) */
+.lib-sw{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;text-align:left;font:inherit}
+.lib-sw:hover{border-color:var(--accent)}
+.lib-sw .ic{width:26px;height:26px;border-radius:6px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.lib-sw .tx{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.25}
+.lib-sw b{font-weight:600;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lib-sw small{font-size:11px;color:var(--text-3)}
+.lib-sw .chev{color:var(--text-3);flex:none}

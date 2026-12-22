@@ -135,6 +135,8 @@ pub struct Library {
     /// lowercase "title\x1fauthors\x1ftags\x1fseries\x1fpublisher" per book
     pub haystack: StrCol,
     pub timings: LoadTimings,
+    /// Set for a plain-folder library ([`folder`]); `None` for Calibre.
+    pub folder: Option<folder::FolderData>,
 }
 
 #[derive(Default, Debug, Clone, serde::Serialize)]
@@ -524,6 +526,7 @@ impl Library {
             custom,
             haystack: StrCol::default(),
             timings: LoadTimings::default(),
+            folder: None,
         };
         let t_h = Instant::now();
         lib.build_haystack();
@@ -606,6 +609,9 @@ impl Library {
 
     /// Lazy per-book long text (not part of the startup index).
     pub fn comments(&self, row: usize) -> Result<Option<String>> {
+        if let Some(f) = &self.folder {
+            return Ok(f.comments[row].clone());
+        }
         let c = open_ro(&self.db)?;
         Ok(c
             .query_row("SELECT text FROM comments WHERE book=?", [self.ids[row]], |r| r.get(0))
@@ -615,6 +621,9 @@ impl Library {
     /// Format files of one book from Calibre's `data` table:
     /// (FORMAT, absolute path, uncompressed size). Lazy, not part of the index.
     pub fn format_files(&self, row: usize) -> Result<Vec<(String, PathBuf, u64)>> {
+        if let Some(f) = &self.folder {
+            return Ok(f.files[row].clone());
+        }
         let c = open_ro(&self.db)?;
         let mut st = c.prepare("SELECT format, name, uncompressed_size FROM data WHERE book=? ORDER BY format")?;
         let dir = self.root.join(self.path.get(row));
@@ -631,6 +640,9 @@ impl Library {
 
     /// Raw Calibre date strings (timestamp, pubdate, last_modified) for display.
     pub fn raw_dates(&self, row: usize) -> Result<(String, String, String)> {
+        if let Some(f) = &self.folder {
+            return Ok(f.dates[row].clone());
+        }
         let c = open_ro(&self.db)?;
         Ok(c.query_row("SELECT timestamp, pubdate, last_modified FROM books WHERE id=?", [self.ids[row]], |r| {
             Ok((r.get(0).unwrap_or_default(), r.get(1).unwrap_or_default(), r.get(2).unwrap_or_default()))
@@ -638,6 +650,9 @@ impl Library {
     }
 
     pub fn cover_path(&self, row: usize) -> Option<PathBuf> {
+        if let Some(f) = &self.folder {
+            return self.has_cover[row].then(|| f.covers[row].clone()).flatten();
+        }
         self.has_cover[row].then(|| self.root.join(self.path.get(row)).join("cover.jpg"))
     }
 
@@ -697,6 +712,7 @@ pub fn fold(s: &str) -> String {
 }
 
 pub mod attach;
+pub mod folder;
 pub mod sort;
 
 #[cfg(test)]

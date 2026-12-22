@@ -4,6 +4,7 @@
 import { get, set, nav, goBack, goFwd, openOverlay } from './store.js'
 import { toast, wip, MOD } from './ui/kit.jsx'
 import { devices } from './mock.js'
+import { switchLib, addLib, KIND } from './shell/libraries.js'
 
 const M = MOD // '⌘' on mac, 'Ctrl+' elsewhere
 const sel = s => (s && Array.isArray(s.selection) ? s.selection : [])
@@ -74,6 +75,8 @@ export const commands = [
   { id: 'lib.import', title: '导入书籍…', group: '书库', icon: 'import', keys: M + 'O', run: () => openOverlay('import') },
   { id: 'lib.export', title: '导出全部笔记…', group: '书库', icon: 'export', run: () => openOverlay('export', { scope: 'all' }) },
   { id: 'lib.smart', title: '保存当前搜索为智能书架', group: '书库', icon: 'smart', when: s => !!s.query, run: () => wip('智能书架') },
+  { id: 'lib.add', title: '添加书库（Calibre 书库或电子书文件夹）…', group: '书库', icon: 'plus', run: () => addLib() },
+  { id: 'lib.manage', title: '管理书库…', group: '书库', icon: 'gear', run: () => nav('settings', { tab: 'library' }) },
   { id: 'lib.migrate', title: '重新运行迁移向导…', group: '书库', icon: 'sync', run: () => nav('onboarding') },
 
   // ---- 帮助 ----
@@ -83,11 +86,15 @@ export const commands = [
 
 /** Commands available in the current state. */
 export function availableCommands(state = get()) {
-  return commands.filter(c => { try { return !c.when || c.when(state) } catch { return false } })
+  // one "切换到…" command per other registered library
+  const libs = (state.libs || []).filter(l => l.id !== state.lib?.id).map(l => ({
+    id: 'lib.switch.' + l.id, title: `切换书库：${l.name}（${KIND[l.kind]}）`, group: '书库', icon: l.kind === 'folder' ? 'folder' : 'lib', run: () => switchLib(l.id),
+  }))
+  return [...commands, ...libs].filter(c => { try { return !c.when || c.when(state) } catch { return false } })
 }
 /** Run a command by id (used by context menus / other screens). */
 export function runCommand(id) {
-  const c = commands.find(x => x.id === id)
+  const c = availableCommands().find(x => x.id === id) || commands.find(x => x.id === id)
   if (!c) return false
   try { c.run() } catch (e) { console.warn('command', id, e) }
   return true
