@@ -648,8 +648,26 @@ fn thumbs_dir(sidecar: &Path) -> Result<PathBuf, String> {
     Ok(thumbs)
 }
 
-/// PDF metadata for folder libraries (PDFium's document info dictionary).
+/// Metadata for folder libraries beyond EPUB: PDF (PDFium's document info
+/// dictionary) and MOBI/AZW3 (MOBI header + EXTH, [`bs_library::extract::mobi`]).
 fn pdf_meta(fmt: &str, path: &Path) -> Option<folder::Meta> {
+    if matches!(fmt, "MOBI" | "AZW" | "AZW3" | "PRC") {
+        let m = bs_library::extract::mobi(path)?;
+        let ser = m.series.first();
+        return Some(folder::Meta {
+            title: m.title,
+            authors: m.authors,
+            publisher: m.publisher,
+            pubdate: m.pubdate,
+            languages: m.languages,
+            description: m.description,
+            tags: m.tags,
+            series: ser.map(|s| s.0.clone()),
+            series_index: ser.and_then(|s| s.1),
+            identifiers: m.identifiers,
+            cover: None,
+        });
+    }
     if fmt != "PDF" {
         return None;
     }
