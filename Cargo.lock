@@ -470,6 +470,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bs-epubout"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "quick-xml",
+ "serde",
+ "zip",
+]
+
+[[package]]
 name = "bs-library"
 version = "0.0.1"
 dependencies = [
