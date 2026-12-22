@@ -42,6 +42,10 @@ mod search;
 mod userdata;
 mod shelves;
 mod fts;
+mod prefs;
+mod jobs;
+mod crash;
+mod updates;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -86,7 +90,7 @@ impl Loaded {
     fn ranks(&self) -> &bs_calibre::sort::Ranks {
         self.ranks.get_or_init(|| {
             let t = Instant::now();
-            let r = bs_calibre::sort::Ranks::compute(&self.lib, &bs_calibre::sort::collator("zh"));
+            let r = bs_calibre::sort::Ranks::compute(&self.lib, &bs_calibre::sort::collator(&prefs::sort_locale()));
             eprintln!("[lib] sort ranks gen {} in {:.0}ms", self.gen, t.elapsed().as_secs_f64() * 1000.0);
             r
         })
@@ -447,7 +451,7 @@ async fn lib_window(
         let perm = match v.sorts.get(&sort_by) {
             Some(p) => p.clone(),
             None => {
-                let coll = bs_calibre::sort::collator("zh");
+                let coll = bs_calibre::sort::collator(&prefs::sort_locale());
                 let p = Arc::new(lib.sorted_ranked(sort_key(&sort_by), l.ranks(), &coll));
                 v.sorts.insert(sort_by.clone(), p.clone());
                 p
@@ -980,8 +984,14 @@ fn main() {
     let pool = Arc::new(rayon::ThreadPoolBuilder::new().num_threads(6).thread_name(|i| format!("cover-{i}")).build().unwrap());
     let pool2 = pool.clone();
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    crash::install(prefs::get().crash_reports);
+    let mut ctx = tauri::generate_context!();
+    let updater = updates::configure(&mut ctx);
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_notification::init());
+    if updater {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(hardening::nav_guard())
         .manage(state)
         .setup(move |app| {
@@ -1005,6 +1015,7 @@ fn main() {
             }
             spawn_watcher(app.handle().clone());
             hardening::maybe_bg_bench(app.handle().clone());
+            updates::auto_check(app.handle());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("cover", move |ctx, req, responder| {
@@ -1052,7 +1063,9 @@ fn main() {
             inbox::shelf_inbox_settings_get, inbox::shelf_inbox_settings_set, inbox::shelf_inbox_list, inbox::shelf_inbox_count, inbox::shelf_inbox_scan, inbox::shelf_inbox_accept, inbox::shelf_inbox_accept_rule, inbox::shelf_inbox_reject, inbox::shelf_locks_get, inbox::shelf_locks_set, inbox::shelf_merge, inbox::shelf_set_cover, inbox::shelf_online_lookup, inbox::shelf_online_cover, inbox::shelf_online_apply,
             shelves::shelves_list, shelves::shelves_preview, shelves::shelves_create, shelves::shelves_update, shelves::shelves_delete, shelves::shelves_order, shelves::shelves_add, shelves::shelves_remove, shelves::shelves_reorder, shelves::shelves_of_book,
             fts::fts_status, fts::fts_build, fts::fts_cancel, fts::fts_delete, fts::fts_search,
-            migrate::shelf_migrate_preview, migrate::shelf_migrate_start, migrate::shelf_migrate_report])
-        .run(tauri::generate_context!())
+            migrate::shelf_migrate_preview, migrate::shelf_migrate_start, migrate::shelf_migrate_report,
+            prefs::prefs_get, prefs::prefs_set, jobs::jobs_list, jobs::job_cancel, jobs::job_retry, jobs::job_errors, jobs::jobs_clear, reading::reading_stats,
+            crash::crash_report_js, crash::crash_list, crash::crash_get, crash::crash_delete, crash::crash_open_folder, updates::update_status, updates::update_check, updates::update_install])
+        .run(ctx)
         .expect("error while running tauri application");
 }

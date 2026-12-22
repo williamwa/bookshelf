@@ -22,6 +22,24 @@ pub fn collator(locale: &str) -> CollatorBorrowed<'static> {
     Collator::try_new((&loc).into(), CollatorOptions::default()).expect("compiled collation data")
 }
 
+/// Collation locale for a UI language code (`zh`, `zh-TW`, `en`, `ar-u-nu-latn`, …):
+/// Simplified Chinese sorts by pinyin, Traditional by stroke (CLDR defaults for
+/// zh-TW / zh-HK), every other language by its own CLDR rules. Unicode
+/// extensions (`-u-nu-latn`) are dropped; unknown input falls back to `zh`.
+pub fn sort_locale(ui: &str) -> String {
+    let base = ui.trim().split("-u-").next().unwrap_or("").replace('_', "-");
+    let lower = base.to_ascii_lowercase();
+    if lower.is_empty() || lower.parse::<icu_locale::Locale>().is_err() {
+        return "zh".into();
+    }
+    match lower.as_str() {
+        "zh" | "zh-cn" | "zh-hans" | "zh-sg" | "zh-hans-cn" => "zh".into(),
+        "zh-tw" | "zh-hant" | "zh-hant-tw" => "zh-TW".into(),
+        "zh-hk" | "zh-mo" | "zh-hant-hk" => "zh-HK".into(),
+        _ => base,
+    }
+}
+
 fn nocase(a: &str, b: &str) -> Ordering {
     a.bytes().map(|c| c.to_ascii_lowercase()).cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
 }
@@ -120,5 +138,24 @@ mod tests {
                 assert_eq!(rank[i] == rank[j], coll.compare(words[i], words[j]) == Ordering::Equal, "{} {}", words[i], words[j]);
             }
         }
+    }
+
+    #[test]
+    fn ui_language_picks_collation() {
+        assert_eq!(sort_locale("zh"), "zh");
+        assert_eq!(sort_locale("zh-CN"), "zh");
+        assert_eq!(sort_locale("zh-TW"), "zh-TW");
+        assert_eq!(sort_locale("ar-u-nu-latn"), "ar");
+        assert_eq!(sort_locale("pt-BR"), "pt-BR");
+        assert_eq!(sort_locale(""), "zh");
+        // pinyin for Simplified Chinese: 阿 (a) < 北 (bei) < 张 (zhang)
+        let zh = collator(&sort_locale("zh"));
+        assert_eq!(zh.compare("阿Q正传", "北京"), Ordering::Less);
+        assert_eq!(zh.compare("北京", "张三"), Ordering::Less);
+        // Swedish puts ä after z; German sorts it with a
+        let sv = collator(&sort_locale("sv"));
+        let de = collator(&sort_locale("de"));
+        assert_eq!(sv.compare("äpple", "zebra"), Ordering::Greater);
+        assert_eq!(de.compare("äpple", "zebra"), Ordering::Less);
     }
 }

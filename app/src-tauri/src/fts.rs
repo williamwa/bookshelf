@@ -117,7 +117,11 @@ struct Event {
 /// Returns at once; progress arrives as `fts-progress`.
 #[tauri::command]
 pub async fn fts_build(app: tauri::AppHandle, state: St<'_>) -> Result<(), String> {
-    let st = state.inner().clone();
+    start_build(app, state.inner().clone())
+}
+
+/// `fts_build` (also the activity centre's retry).
+pub(crate) fn start_build(app: tauri::AppHandle, st: Arc<AppState>) -> Result<(), String> {
     let e = entry(&st)?;
     let cancel = Arc::new(AtomicBool::new(false));
     {
@@ -127,12 +131,15 @@ pub async fn fts_build(app: tauri::AppHandle, state: St<'_>) -> Result<(), Strin
         }
         *j = Some(Job { lib: e.id.clone(), cancel: cancel.clone(), progress: Progress::default() });
     }
+    let c2 = cancel.clone();
+    let jid = crate::jobs::start(&app, "fts", (e.id.clone(), e.name.clone(), e.path.display().to_string()), None, Some(Box::new(move || c2.store(true, Ordering::SeqCst))));
+    let app2 = app.clone();
     std::thread::Builder::new()
         .name("fts-build".into())
         .spawn(move || {
             let _busy = hardening::busy();
             let lib_id = e.id.clone();
-            let r = build(&st, &e, &cancel, &app);
+            let r = build(&st, &e, &cancel, &app, jid);
             let progress = JOB.lock().unwrap().take().map(|j| j.progress).unwrap_or_default();
             let (result, error) = match r {
                 Ok(s) => (Some(s), None),
@@ -141,16 +148,24 @@ pub async fn fts_build(app: tauri::AppHandle, state: St<'_>) -> Result<(), Strin
             if let Some(s) = &result {
                 eprintln!("[fts] {lib_id}: +{} -{} ={} failed {} in {:.0}ms{}", s.added, s.removed, s.unchanged, s.failed, s.ms, if s.cancelled { " (cancelled)" } else { "" });
             }
+            let state = match (&result, &error) {
+                (Some(s), _) if s.cancelled => "cancelled",
+                (Some(_), _) => "done",
+                _ => "failed",
+            };
+            crate::jobs::progress(&app, jid, progress.done, progress.total, progress.failed, "");
+            crate::jobs::finish(&app, jid, state, error.clone(), vec![], result.as_ref().and_then(|s| serde_json::to_value(s).ok()));
             let _ = app.emit("fts-progress", Event { lib: lib_id, progress, finished: true, result, error });
         })
         .map_err(|x| {
             *JOB.lock().unwrap() = None;
+            crate::jobs::finish(&app2, jid, "failed", Some(x.to_string()), vec![], None);
             x.to_string()
         })?;
     Ok(())
 }
 
-fn build(st: &AppState, e: &LibEntry, cancel: &AtomicBool, app: &tauri::AppHandle) -> Result<content::UpdateStats, String> {
+fn build(st: &AppState, e: &LibEntry, cancel: &AtomicBool, app: &tauri::AppHandle, jid: u64) -> Result<content::UpdateStats, String> {
     let l = st.wait_lib()?;
     let lib = &l.lib;
     let files = lib.all_format_files().map_err(|x| format!("{x:#}"))?;
@@ -172,6 +187,7 @@ fn build(st: &AppState, e: &LibEntry, cancel: &AtomicBool, app: &tauri::AppHandl
         if let Some(j) = JOB.lock().unwrap().as_mut() {
             j.progress = p.clone();
         }
+        crate::jobs::progress(app, jid, p.done, p.total, p.failed, "");
         if last.elapsed().as_millis() >= 250 || p.done == p.total {
             last = Instant::now();
             let _ = app.emit("fts-progress", Event { lib: lib_id.clone(), progress: p.clone(), finished: false, result: None, error: None });

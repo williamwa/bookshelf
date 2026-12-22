@@ -96,6 +96,18 @@ pub async fn shelf_migrate_start(app: tauri::AppHandle, state: St<'_>, source: S
     .await
 }
 
+/// Run `job` again (activity centre retry); no-op when it is already running.
+pub(crate) fn resume(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64, src: std::path::PathBuf) -> Result<(), String> {
+    {
+        let mut g = RUNNING.lock().unwrap();
+        if !g.get_or_insert_with(HashSet::new).insert(job) {
+            return Ok(());
+        }
+    }
+    run(app, st, shelf, job, src);
+    Ok(())
+}
+
 /// Report of a migration job (the latest one when `job` is absent); also
 /// merges any reading data still pending.
 #[tauri::command]
@@ -117,7 +129,11 @@ fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64, sr
         .spawn(move || {
             let last_emit = Mutex::new(Instant::now() - Duration::from_secs(1));
             let last_reload = Mutex::new((Instant::now(), 0usize));
+            let s2 = shelf.clone();
+            let jid = crate::jobs::start(&app, "migrate", crate::jobs::lib_of(&st), Some(job), Some(Box::new(move || s2.cancel_job(job))));
+            crate::jobs::set_source(jid, &src.display().to_string());
             let r = shelf.run_job(job, threads(), &|p: &Progress| {
+                crate::jobs::progress(&app, jid, p.done, p.total, p.failed, &p.current);
                 if let Ok(mut t) = last_emit.try_lock() {
                     if t.elapsed() >= Duration::from_millis(100) {
                         *t = Instant::now();
@@ -151,6 +167,14 @@ fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64, sr
                 g.remove(&job);
             }
             let _ = app.emit("import-progress", &p);
+            crate::jobs::progress(&app, jid, p.done, p.total, p.failed, "");
+            let (error, summary) = if done["ok"].as_bool() == Some(true) {
+                (None, Some(serde_json::json!({ "imported": p.imported, "duplicates": p.duplicates, "failed": p.failed, "text": done["report"]["summary"] })))
+            } else {
+                (done["error"].as_str().map(String::from).or_else(|| (p.state == "failed").then(|| p.current.clone())), None)
+            };
+            let errors = if p.failed > 0 { crate::jobs::item_errors(&shelf, job) } else { vec![] };
+            crate::jobs::finish(&app, jid, if error.is_some() && p.state != "cancelled" { "failed" } else { &p.state }, error, errors, summary);
             let _ = app.emit("migrate-done", done);
         })
         .expect("spawn migrate thread");
