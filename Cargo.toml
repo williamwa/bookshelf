@@ -9,6 +9,7 @@ members = [
     "crates/bs-online",
     "crates/bs-text",
     "crates/bs-epubout",
+    "crates/bs-device",
     "app/src-tauri",
 ]
 

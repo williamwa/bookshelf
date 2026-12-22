@@ -470,6 +470,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "bs-device"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bs-library",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "bs-epubout"
 version = "0.0.1"
 dependencies = [
