@@ -1,5 +1,6 @@
 // Demo data for UI features whose backend doesn't exist yet, and for running in a plain browser.
 // Workers may ADD exports here (append at the end of the file, under a comment with your worker name).
+import { collate } from './i18n.js'
 export function rnd(s) { const x = Math.sin(s * 9301 + 49297) * 233280; return x - Math.floor(x) }
 export function hash(str) { let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) }
 
@@ -37,7 +38,7 @@ const byId = new Map(books.map(b => [b.id, b]))
 export function libWindow({ sort, query, offset, limit }) {
   let list = books
   if (query) { const q = query.toLowerCase(); list = list.filter(b => (b.title + ' ' + b.authors.join(' ') + ' ' + b.tags.join(' ')).toLowerCase().includes(q)) }
-  const cmp = { title: (a, b) => a.title.localeCompare(b.title, 'zh'), author: (a, b) => a.authors[0].localeCompare(b.authors[0], 'zh'), pubdate: (a, b) => b.pubdate.localeCompare(a.pubdate) }[sort]
+  const cmp = { title: (a, b) => collate(a.title, b.title), author: (a, b) => collate(a.authors[0], b.authors[0]), pubdate: (a, b) => b.pubdate.localeCompare(a.pubdate) }[sort]
   if (cmp) list = list.slice().sort(cmp)
   return Promise.resolve({ total: list.length, offset, rust_ms: 0, rows: list.slice(offset, offset + limit).map(b => ({ id: b.id, title: b.title, authors: b.authors.join(' & '), cover: b.cover, v: b.v })) })
 }

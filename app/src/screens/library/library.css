@@ -259,3 +259,27 @@
 /* RTL UI with Latin/CJK book data: dir=auto on title/author/library name makes the
    ellipsis cut the end of the text, not its start; keep the column alignment. */
 [dir=rtl] .lib .card .meta>[dir=auto],[dir=rtl] .lib .row>[dir=auto]{text-align:right}
+/* list view at narrow widths: drop low-priority columns (tags → series → rating → added → progress) so 格式 stays visible.
+   Columns: 1 cover 2 title 3 author 4 series 5 tags 6 rating 7 progress 8 formats 9 added */
+.lib{container-type:inline-size;container-name:lib}
+.lib .row>div:nth-child(8){text-overflow:clip}
+@container lib (max-width:900px){
+  .lib .cols{grid-template-columns:40px minmax(150px,2.2fr) minmax(90px,1fr) minmax(90px,1fr) 84px 96px minmax(84px,auto) 84px}
+  .lib .cols>:nth-child(5){display:none}
+}
+@container lib (max-width:780px){
+  .lib .cols{grid-template-columns:40px minmax(140px,2.2fr) minmax(90px,1fr) 84px 96px minmax(84px,auto) 84px}
+  .lib .cols>:nth-child(4){display:none}
+}
+@container lib (max-width:660px){
+  .lib .cols{grid-template-columns:40px minmax(130px,2fr) minmax(80px,1fr) 92px minmax(80px,auto) 84px}
+  .lib .cols>:nth-child(6){display:none}
+}
+@container lib (max-width:560px){
+  .lib .cols{grid-template-columns:40px minmax(120px,2fr) minmax(70px,1fr) 88px minmax(76px,auto)}
+  .lib .cols>:nth-child(9){display:none}
+}
+@container lib (max-width:440px){
+  .lib .cols{grid-template-columns:36px minmax(110px,2fr) minmax(60px,1fr) minmax(70px,auto)}
+  .lib .cols>:nth-child(7){display:none}
+}

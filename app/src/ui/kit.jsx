@@ -5,6 +5,7 @@ import { t } from '../i18n.js'
 
 // 16×16 stroke icons, same style as design/*.html
 export const ICONS = {
+  pulse: '<path d="M1.5 8.5h3l2-5 3 9 2-4h3"/>',
   home: '<path d="M2.5 7 8 2.5 13.5 7v6a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5Z"/>',
   lib: '<path d="M3 2.5v11M6 2.5v11M9.5 3l3 10"/>',
   inbox: '<path d="M2.5 9h3l1 2h3l1-2h3M3.5 3.5h9l1 5.5v4H2.5V9Z"/>',

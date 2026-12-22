@@ -214,13 +214,16 @@ pub(crate) fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8)
 }
 
-fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {
+pub(crate) fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {
     std::thread::Builder::new()
         .name(format!("import-{job}"))
         .spawn(move || {
             let last_emit = Mutex::new(Instant::now() - Duration::from_secs(1));
             let last_reload = Mutex::new((Instant::now(), 0usize));
+            let s2 = shelf.clone();
+            let jid = crate::jobs::start(&app, "import", crate::jobs::lib_of(&st), Some(job), Some(Box::new(move || s2.cancel_job(job))));
             let r = shelf.run_job(job, threads(), &|p: &Progress| {
+                crate::jobs::progress(&app, jid, p.done, p.total, p.failed, &p.current);
                 if let Ok(mut t) = last_emit.try_lock() {
                     if t.elapsed() >= Duration::from_millis(100) {
                         *t = Instant::now();
@@ -236,14 +239,19 @@ fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {
                 }
             });
             reload(&st, &app, &shelf);
-            crate::inbox::after_import(&app, &shelf, job); // F-205/F-204: rules + opt-in auto-fetch
+            crate::inbox::after_import(&app, &st, &shelf, job); // F-205/F-204: rules + opt-in auto-fetch
             match r {
                 Ok(p) => {
                     let _ = app.emit("import-progress", &p);
+                    crate::jobs::progress(&app, jid, p.done, p.total, p.failed, "");
+                    let summary = serde_json::json!({ "imported": p.imported, "duplicates": p.duplicates, "failed": p.failed });
+                    let errors = if p.failed > 0 { crate::jobs::item_errors(&shelf, job) } else { vec![] };
+                    crate::jobs::finish(&app, jid, &p.state, None, errors, Some(summary));
                 }
                 Err(x) => {
                     let p = Progress { job_id: job, state: "failed".into(), current: format!("{x:#}"), ..Default::default() };
                     let _ = app.emit("import-progress", &p);
+                    crate::jobs::finish(&app, jid, "failed", Some(format!("{x:#}")), vec![], None);
                 }
             }
         })

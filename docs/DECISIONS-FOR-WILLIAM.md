@@ -5,7 +5,7 @@
 > 回答方式：在每项后面写“同意推荐”或你的选择即可；我会把结果写回对应 ADR。
 >
 > **已回答（2026-12-21）**：D1（b）、D2（a）、D3（a）、D5（a）、D6（a）——你的回复是“全部按推荐”；D7（a）、D10（个人账号）、D9 的临时方案（CI runner 先出数据；实机问题仍未定）。
-> **仍未回答**：D4、D8、D9（实体机）、D11–D15。
+> **仍未回答**：D4、D8、D9（实体机）、D11–D17（D16、D17 为 2026-12-22 新增：自动更新密钥与崩溃报告后端）。
 
 ## A. M1 开始前需要回答（除 D9 实体机外均已回答）
 
@@ -105,6 +105,47 @@
 - **问题**：目前没有任何付费意愿数据，而且所有收费项都在 1.0 之后。是否同意在 M2 Beta 里做一次价格问卷，并接受“1.0 之前没有收入”？
 - **推荐**：同意。若问卷结果很弱，同步里程碑开始前再重新评估（例如一次性买断）。
 - ADR-0016
+
+### D16 自动更新：需要你提供签名密钥和发布地址（F-211，脚手架已就绪）
+代码已接好 `tauri-plugin-updater`，但**没有配置时完全不启用**（插件不注册，设置页显示“未配置”，自动检查开关不可用）。要启用，需要你做这几件事：
+1. **生成 minisign 密钥对**（只做一次，在你自己的机器上）：
+   `cd app && pnpm tauri signer generate -w ~/.tauri/bookshelf.key`
+   会得到私钥 `~/.tauri/bookshelf.key`（带密码）和公钥 `~/.tauri/bookshelf.key.pub`。**私钥丢了就再也不能给已安装的用户推更新**，请离线备份。
+2. **私钥放进 CI secret**（GitHub Actions → Settings → Secrets）：
+   - `TAURI_SIGNING_PRIVATE_KEY`：私钥文件内容（或路径）；
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`：生成时设的密码。
+3. **公钥和地址交给构建**（二选一）：
+   - 构建环境变量（推荐，不改仓库）：`BS_UPDATER_PUBKEY`＝`.key.pub` 文件的内容；`BS_UPDATER_ENDPOINT`＝更新清单地址，可含 `{{channel}}`（运行时替换为 `stable` 或 `beta`），插件还会替换 `{{target}}`、`{{arch}}`、`{{current_version}}`；
+   - 或在 `app/src-tauri/tauri.conf.json` 写 `"plugins": { "updater": { "pubkey": "…", "endpoints": ["https://…/{{channel}}/latest.json"] } }`。
+4. **打开更新包产物**：发布构建时在 `tauri.conf.json` 的 `bundle` 里加 `"createUpdaterArtifacts": true`（没有私钥时打开会让构建失败，所以现在没开）。构建会额外产出 `.app.tar.gz`（macOS）、`.nsis.zip` 或 `-setup.exe`（Windows）、`.AppImage`（Linux）以及对应的 `.sig`。
+5. **托管更新清单**（推荐 GitHub Releases，免费）：每个通道一个固定 tag 的 release（例如 `updater-stable`、`updater-beta`），里面放 `latest.json`，地址形如
+   `https://github.com/<owner>/bookshelf/releases/download/updater-{{channel}}/latest.json`。
+   `latest.json` 格式（静态 JSON；`signature` 是对应 `.sig` 文件的**内容**）：
+   ```json
+   {
+     "version": "0.3.0",
+     "notes": "更新说明（可选）",
+     "pub_date": "2027-01-15T12:00:00Z",
+     "platforms": {
+       "darwin-aarch64": { "signature": "<.app.tar.gz.sig 的内容>", "url": "https://github.com/<owner>/bookshelf/releases/download/v0.3.0/Bookshelf_aarch64.app.tar.gz" },
+       "darwin-x86_64":  { "signature": "…", "url": "…/Bookshelf_x64.app.tar.gz" },
+       "windows-x86_64": { "signature": "…", "url": "…/Bookshelf_0.3.0_x64-setup.exe" },
+       "linux-x86_64":   { "signature": "…", "url": "…/Bookshelf_0.3.0_amd64.AppImage" }
+     }
+   }
+   ```
+   `tauri-action`（GitHub Action）能自动生成并上传这个文件。其他托管方式：任意静态主机或 S3/R2（同样放 `latest.json`），或自建动态接口（无更新时返回 204）。
+- **需要你决定**：a) 用 GitHub Releases（推荐，零成本）；b) 自己的静态主机或 CDN。另外，beta 通道是否在 M2 Beta 就开放？
+- 说明：macOS 上自动更新还要求 app 已经过 Developer ID 签名和公证，否则替换后的 app 会被 Gatekeeper 拦下（与 D11 的 Windows 签名是同类问题）。
+
+### D17 崩溃报告的后端（F-211，当前只存本机）
+- 现在：崩溃报告**默认关闭**，用户在 设置 › 高级 打开后，Rust panic 和界面 JS 错误会写到 `<数据目录>/crash-reports/`。默认去掉书名、文件名和路径；用户可以对单份报告选择“包含书名与路径”再复制。**没有任何上传**。
+- 以后如果要自动收集，选项：
+  - a) **自托管 GlitchTip**（兼容 Sentry SDK 协议，单机 Docker，资源占用小）；
+  - b) **自托管 Sentry**（功能最全，但部署重，需要 16GB 内存级别的机器）；
+  - c) Sentry SaaS（不用运维，但数据出境，与“隐私优先”的说法有冲突）；
+  - d) 不做自动上传，只让用户在 issue 里粘贴报告（当前做法）。
+- **推荐**：M2 Beta 维持 d；公开 Beta 用户多了再上 a。上传必须是单独的明确同意（不能沿用“记录崩溃报告”这个开关），并且只发送去敏版本。
 
 ## D. 不需要你回答、但你应当知道的更正
 

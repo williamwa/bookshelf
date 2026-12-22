@@ -7,8 +7,10 @@ const isTauri = !!window.__TAURI_INTERNALS__
 const cfg = isTauri ? await invoke('bench_config') : { mode: '' }
 window.__cfg = cfg
 window.blog = m => isTauri ? invoke('bench_log', { msg: String(m) }).catch(() => {}) : console.log(m)
-addEventListener('error', e => blog('error: ' + (e.error?.stack ?? e.message)))
-addEventListener('unhandledrejection', e => blog('unhandled: ' + (e.reason?.stack ?? e.reason)))
+// F-211: also hand JS errors to the local crash-report store (Rust drops them unless the user opted in)
+const crash = (message, stack) => isTauri && invoke('crash_report_js', { message: String(message).slice(0, 2000), stack: stack ? String(stack).slice(0, 8000) : null, route: location.hash.split('?')[0] || null }).catch(() => {})
+addEventListener('error', e => { blog('error: ' + (e.error?.stack ?? e.message)); crash(e.message, e.error?.stack) })
+addEventListener('unhandledrejection', e => { blog('unhandled: ' + (e.reason?.stack ?? e.reason)); crash(e.reason?.message ?? e.reason, e.reason?.stack) })
 
 const root = createRoot(document.getElementById('root'))
 if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {

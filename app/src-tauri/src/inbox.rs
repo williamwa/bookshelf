@@ -113,11 +113,26 @@ pub async fn shelf_inbox_scan(app: tauri::AppHandle, state: St<'_>, ids: Option<
     let st = state.inner().clone();
     blocking(move || {
         let s = active(&st)?;
-        let n = s.scan(ids.as_deref()).map_err(e)?;
-        emit_count(&app, &s);
-        Ok(n)
+        scan_tracked(&app, &st, &s, ids.as_deref())
     })
     .await
+}
+
+/// Inbox scan reported to the activity centre.
+pub(crate) fn scan_tracked(app: &tauri::AppHandle, st: &crate::AppState, s: &Shelf, ids: Option<&[i64]>) -> Result<usize, String> {
+    let jid = crate::jobs::start(app, "inbox-scan", crate::jobs::lib_of(st), None, None);
+    match s.scan(ids).map_err(e) {
+        Ok(n) => {
+            emit_count(app, s);
+            crate::jobs::progress(app, jid, n, n, 0, "");
+            crate::jobs::finish(app, jid, "done", None, vec![], Some(json!({ "flagged": n })));
+            Ok(n)
+        }
+        Err(x) => {
+            crate::jobs::finish(app, jid, "failed", Some(x.clone()), vec![], None);
+            Err(x)
+        }
+    }
 }
 
 #[tauri::command]
@@ -285,11 +300,13 @@ fn current_fields(b: &bs_library::opf::BookFull) -> Map<String, Value> {
 /// terms (the dialog lets the user edit them); default: the book's ISBN,
 /// title and first author.
 #[tauri::command]
-pub async fn shelf_online_lookup(state: St<'_>, id: i64, query: Option<Query>) -> Result<OnlineLookup, String> {
+pub async fn shelf_online_lookup(app: tauri::AppHandle, state: St<'_>, id: i64, query: Option<Query>) -> Result<OnlineLookup, String> {
     let st = state.inner().clone();
     blocking(move || {
         let s = active(&st)?;
         let b = s.book(id).map_err(e)?;
+        let jid = crate::jobs::start(&app, "online-lookup", crate::jobs::lib_of(&st), None, None);
+        crate::jobs::progress(&app, jid, 0, 1, 0, &b.title);
         let q = query.unwrap_or_else(|| Query {
             isbn: b.identifiers.iter().find(|(k, _)| k == "isbn").map(|(_, v)| v.clone()),
             title: Some(b.title.clone()),
@@ -299,6 +316,10 @@ pub async fn shelf_online_lookup(state: St<'_>, id: i64, query: Option<Query>) -
         let (ol, gb) = providers(&c);
         let ps: [&dyn Provider; 2] = [&ol, &gb];
         let r = bs_online::lookup(http(), &ps, &q);
+        let failed = !r.errors.is_empty() && r.candidates.is_empty();
+        crate::jobs::progress(&app, jid, 1, 1, usize::from(failed), &b.title);
+        let errs: Vec<String> = r.errors.iter().map(|(p, m)| format!("{p}: {m}")).collect();
+        crate::jobs::finish(&app, jid, if failed { "failed" } else { "done" }, failed.then(|| errs.join("; ")), errs, Some(json!({ "book": b.title, "candidates": r.candidates.len() })));
         let candidates = r.candidates.into_iter().take(10).map(|c| OnlineCandidate { fields: candidate_fields(&c, &b.identifiers), candidate: c }).collect();
         Ok(OnlineLookup { query: q, current: current_fields(&b), locks: s.locks(id).map_err(e)?, candidates, errors: r.errors })
     })
@@ -337,7 +358,7 @@ pub async fn shelf_online_apply(app: tauri::AppHandle, state: St<'_>, id: i64, f
 
 /// Called on the import thread when a job ends: cleanup rules (if on), then
 /// the opt-in ISBN auto-fetch on a background thread.
-pub fn after_import(app: &tauri::AppHandle, shelf: &std::sync::Arc<Shelf>, job: i64) {
+pub fn after_import(app: &tauri::AppHandle, st: &crate::AppState, shelf: &std::sync::Arc<Shelf>, job: i64) {
     if shelf.auto_rules() {
         if let Err(x) = shelf.scan_job(job) {
             eprintln!("[inbox] scan job {job}: {x:#}");
@@ -348,14 +369,25 @@ pub fn after_import(app: &tauri::AppHandle, shelf: &std::sync::Arc<Shelf>, job: 
     if !c.auto_fetch {
         return;
     }
-    let (app, shelf) = (app.clone(), shelf.clone());
+    let (app, shelf, lib) = (app.clone(), shelf.clone(), crate::jobs::lib_of(st));
     let _ = std::thread::Builder::new().name(format!("autofetch-{job}")).spawn(move || {
         let (ol, gb) = providers(&c);
         // keyless Google shares a near-zero quota: only use it with the user's key
         let ps: Vec<&dyn Provider> = if gb.key.is_some() { vec![&ol, &gb] } else { vec![&ol] };
-        let ids = shelf.job_books(job).unwrap_or_default();
-        let mut n = 0;
-        for id in ids.into_iter().take(200) {
+        let ids: Vec<i64> = shelf.job_books(job).unwrap_or_default().into_iter().take(200).collect();
+        if ids.is_empty() {
+            return;
+        }
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let s2 = stop.clone();
+        let jid = crate::jobs::start(&app, "autofetch", lib, None, Some(Box::new(move || s2.store(true, std::sync::atomic::Ordering::SeqCst))));
+        let total = ids.len();
+        let (mut n, mut errors, mut limited) = (0, Vec::new(), false);
+        for (i, id) in ids.into_iter().enumerate() {
+            if stop.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+            crate::jobs::progress(&app, jid, i, total, errors.len(), "");
             let Ok(b) = shelf.book(id) else { continue };
             // ISBN only: no title/author searches without the user looking
             let Some(isbn) = b.identifiers.iter().find(|(k, _)| k == "isbn").map(|(_, v)| v.clone()) else { continue };
@@ -365,15 +397,24 @@ pub fn after_import(app: &tauri::AppHandle, shelf: &std::sync::Arc<Shelf>, job: 
                 f.remove("identifiers");
                 n += shelf.suggest_online(id, &f, 0.8, &best.source).unwrap_or(0);
             }
+            if !r.errors.is_empty() && errors.len() < 50 {
+                errors.push(format!("{}: {}", b.title, r.errors.iter().map(|(p, m)| format!("{p} {m}")).collect::<Vec<_>>().join("; ")));
+            }
             if r.errors.len() == ps.len() && r.errors.iter().all(|(_, m)| m.contains("429")) {
                 // providers are throttling us: stop rather than hammer them
                 eprintln!("[inbox] auto-fetch stopped: rate limited");
+                limited = true;
                 break;
             }
         }
         if n > 0 {
             emit_count(&app, &shelf);
         }
+        let state = if stop.load(std::sync::atomic::Ordering::SeqCst) { "cancelled" } else if limited { "failed" } else { "done" };
+        if state == "done" {
+            crate::jobs::progress(&app, jid, total, total, errors.len(), "");
+        }
+        crate::jobs::finish(&app, jid, state, limited.then(|| "在线来源限流（HTTP 429），已停止".to_string()), errors, Some(json!({ "suggested": n })));
     });
 }
 

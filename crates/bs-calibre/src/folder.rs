@@ -195,6 +195,10 @@ pub fn norm_date(s: &str) -> Option<String> {
     Some(format!("{y}-{m}-{d} 00:00:00+00:00"))
 }
 
+fn is_mobi(fmt: &str) -> bool {
+    matches!(fmt, "MOBI" | "AZW" | "AZW3" | "PRC")
+}
+
 fn title_sort(t: &str) -> String {
     for a in ["The ", "A ", "An "] {
         if t.len() > a.len() && t.is_char_boundary(a.len()) && t[..a.len()].eq_ignore_ascii_case(a) {
@@ -533,7 +537,9 @@ pub fn open(root: &Path, sidecar: &Path, extra: Option<Extra>) -> Result<Library
             let f = &b.files[b.primary];
             if let Some(c) = cache.get(&f.rel) {
                 let cover_ok = c.meta.cover.as_ref().is_none_or(|n| covers_dir.join(n).exists());
-                if c.size == f.size && c.mtime_ns == f.mtime_ns.to_string() && cover_ok {
+                // MOBI/AZW3 had no extractor before (cached as empty): read the header again
+                let stale_mobi = c.meta.title.is_none() && is_mobi(&f.fmt);
+                if c.size == f.size && c.mtime_ns == f.mtime_ns.to_string() && cover_ok && !stale_mobi {
                     return (c.meta.clone(), false);
                 }
             }
@@ -597,7 +603,10 @@ pub fn open(root: &Path, sidecar: &Path, extra: Option<Extra>) -> Result<Library
         // EPUB metadata is usually curated; PDF/other embedded info is often
         // junk (tool names, ads, "Microsoft Word - x.doc"), while a file name
         // in a hand-kept folder is meaningful: trust it unless it looks generated.
-        let trusted = matches!(f.fmt.as_str(), "EPUB" | "KEPUB");
+        // MOBI/AZW3 carry the full title in the MOBI header / EXTH 503 (set by the
+        // converter); a bare PalmDOC name is the 31-byte PDB name with underscores.
+        let trusted = matches!(f.fmt.as_str(), "EPUB" | "KEPUB")
+            || is_mobi(&f.fmt) && meta_title.as_deref().is_some_and(|t| !generated_name(t) && !t.contains('_'));
         let (t, mut authors) = if trusted {
             (meta_title.unwrap_or(fn_title), m.authors.clone())
         } else if generated_name(&fn_title) {
@@ -820,6 +829,31 @@ mod tests {
         std::fs::write(root.path().join("new.pdf"), b"%PDF-1.4").unwrap();
         open(root.path(), side.path(), Some(&hook)).unwrap();
         assert_eq!(calls.load(Ordering::Relaxed), 4, "only the new file");
+    }
+
+    /// MOBI/AZW3 in a folder: the embedded (MOBI header / EXTH) title wins over
+    /// a non-generated file name like `pg11-images-kf8`; a PDB-style name
+    /// (underscores) does not. Entries cached before the MOBI hook existed
+    /// (no title) are read again.
+    #[test]
+    fn mobi_title_from_header() {
+        let root = tempfile::tempdir().unwrap();
+        let side = tempfile::tempdir().unwrap();
+        for n in ["pg11-images-kf8.mobi", "pg11.mobi", "Some Title.azw3"] {
+            std::fs::write(root.path().join(n), b"BOOKMOBI").unwrap();
+        }
+        let empty = |_: &str, _: &Path| -> Option<Meta> { None };
+        open(root.path(), side.path(), Some(&empty)).unwrap();
+        let hook = |_: &str, p: &Path| -> Option<Meta> {
+            let n = p.file_name()?.to_str()?;
+            let title = if n.starts_with("pg11-") { "Alice's Adventures in Wonderland" } else if n == "pg11.mobi" { "Alice_s_Adventures" } else { "Embedded" };
+            Some(Meta { title: Some(title.into()), authors: vec!["Lewis Carroll".into()], ..Default::default() })
+        };
+        let lib = open(root.path(), side.path(), Some(&hook)).unwrap();
+        let titles: Vec<String> = (0..lib.len()).map(|r| lib.title.get(r).to_string()).collect();
+        assert!(titles.iter().any(|t| t == "Alice's Adventures in Wonderland"), "{titles:?}");
+        assert!(titles.iter().any(|t| t == "Alice_s_Adventures"), "generated file name: the embedded name is still better {titles:?}");
+        assert!(titles.iter().any(|t| t == "Embedded"), "{titles:?}");
     }
 
     fn snapshot(p: &Path) -> Vec<(String, Vec<u8>)> {

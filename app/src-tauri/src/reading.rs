@@ -93,6 +93,13 @@ pub async fn reading_progress(state: St<'_>, id: i64, cfi: String, fraction: f64
     tauri::async_runtime::spawn_blocking(move || st.ud().progress(&book_ref(&st, id)?, &cfi, fraction)).await.map_err(|e| e.to_string())?
 }
 
+/// Home page statistics (see `userdata::Stats`).
+#[tauri::command]
+pub async fn reading_stats(state: St<'_>, tz: i64, year_start: i64) -> Result<crate::userdata::Stats, String> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || st.ud().stats(tz, year_start)).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn reading_status(state: St<'_>, id: i64, status: Option<String>) -> Result<(), String> {
     let st = state.inner().clone();

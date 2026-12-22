@@ -1,19 +1,20 @@
-// Home (UI.md §8 #5: shown by default). Real: 继续阅读 (readingList), 最近添加 (libWindow), 最近笔记 (notesList).
-// Demo: stats, shelves, inbox.
+// Home (UI.md §8 #5: shown by default). Real: 继续阅读 (readingList), 最近添加 (libWindow), 最近笔记 (notesList),
+// reading stats (userdata read_log / finished), lists + smart shelves, inbox count, activity link.
 import { useEffect, useState } from 'react'
-import { libWindow, readingList, notesList, useReadingVersion, onLibraryChanged } from '../../api.js'
+import { libWindow, readingList, notesList, useReadingVersion, onLibraryChanged, readingStats, inboxCount, onInboxChanged, isTauri } from '../../api.js'
 import { nav, useStore, openOverlay, set, get } from '../../store.js'
 import { Icon } from '../../ui/kit.jsx'
-import { t, tn, uiLocale } from '../../i18n.js'
-import { shelves, smartShelves, HL_COLORS } from '../../mock.js'
+import { t, tn, uiLocale, fmtNum } from '../../i18n.js'
+import { HL_COLORS } from '../../mock.js'
+import { useShelves, shelfLabel, refreshShelves } from '../library/shelves.js'
+import { useRunning, setPanel } from '../activity/activity.js'
 import { toNote, openNote } from '../notes/Notes.jsx'
 import { Cover, ago } from '../settings/controls.jsx'
 import './home.css'
 
 const locale = uiLocale
-// Mon..Sun weekday names in the UI language (2024-01-01 was a Monday)
-const weekdays = style => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: style }))
-const WEEK = [42, 18, 0, 36, 55, 21, 14] // demo pages per day, Mon..Sun
+// the last 7 local days (6 days ago … today) as weekday names in the UI language
+const lastDays = style => Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString(locale(), { weekday: style }))
 const DAY = 86400e3
 const daysAgo = ms => ms ? Math.max(0, Math.floor((Date.now() - ms) / DAY)) : null
 /** Re-run `load` when reading data changes or the library changes; returns its result (null while loading). */
@@ -68,6 +69,7 @@ export function Home() {
       <div className="hm-quick">
         <button className="btn" onClick={() => openOverlay('import')}><Icon name="import" />{t('导入书籍')}</button>
         <button className="btn" onClick={() => openOverlay('palette')}><Icon name="search" />{t('搜索一切')}</button>
+        <ActivityLink />
       </div>
     </header>
 
@@ -137,23 +139,25 @@ function Card({ icon, title, action, children, className = '' }) {
 }
 
 function Stats() {
-  const max = Math.max(...WEEK), sum = WEEK.reduce((a, b) => a + b, 0)
-  const todayIdx = (new Date().getDay() + 6) % 7
-  const short = weekdays('short'), narrow = weekdays('narrow')
-  return <Card icon="read" title={t('读书统计')} className="stats" action={<span className="hm-demo">{t('示例数据')}</span>}>
+  const raw = useReadingData(readingStats), st = raw && !Array.isArray(raw) ? raw : null
+  const week = st?.week || [0, 0, 0, 0, 0, 0, 0]
+  const max = Math.max(...week, 1), sum = week.reduce((a, b) => a + b, 0)
+  const short = lastDays('short'), narrow = lastDays('narrow')
+  const fmtMin = m => m < 60 ? t('{n} 分钟', { n: m }) : t('{h} 小时 {m} 分', { h: Math.floor(m / 60), m: m % 60 })
+  return <Card icon="read" title={t('读书统计')} className="stats">
     <div className="hm-kpis">
-      <div><b>12</b><span>{t('连续阅读天数')}</span></div>
-      <div><b>{sum}</b><span>{t('本周页数')}</span></div>
-      <div><b>23</b><span>{t('今年读完')}</span></div>
+      <div><b>{st ? fmtNum(st.streak) : '–'}</b><span>{t('连续阅读天数')}</span></div>
+      <div><b>{st ? fmtNum(Math.round(sum)) : '–'}</b><span>{t('本周阅读分钟')}</span></div>
+      <div><b>{st ? fmtNum(st.finished_year) : '–'}</b><span>{t('今年读完')}</span></div>
     </div>
-    <div className="hm-chart" role="img" aria-label={t('本周每日阅读页数：{list}', { list: WEEK.join(', ') })}>
-      {WEEK.map((v, i) => <div key={i} className={'col' + (i === todayIdx ? ' today' : '')} title={t('{day} · {n} 页', { day: short[i], n: v })}>
+    <div className="hm-chart" role="img" aria-label={t('最近 7 天每日阅读分钟：{list}', { list: week.join(', ') })}>
+      {week.map((v, i) => <div key={i} className={'col' + (i === 6 ? ' today' : '')} title={t('{day} · {n}', { day: short[i], n: fmtMin(v) })}>
         <span className="v">{v || ''}</span>
         <div className="bar" style={{ height: `${Math.max(v / max * 100, v ? 6 : 2)}%` }} />
         <span className="d">{narrow[i]}</span>
       </div>)}
     </div>
-    <div className="hm-goal"><span>{t('年度目标 {done} / {goal} 本', { done: 23, goal: 30 })}</span><span className="ctl-bar"><i style={{ width: '76%' }} /></span></div>
+    <div className="hm-goal"><span>{st ? t('今年已读 {t} · 共读完 {n} 本', { t: fmtMin(st.minutes_year), n: fmtNum(st.finished_total) }) : '\u00a0'}</span></div>
   </Card>
 }
 
@@ -171,23 +175,40 @@ function RecentNotes() {
 }
 
 function Shelves() {
+  const list = useShelves()
+  useEffect(() => { refreshShelves() }, [])
   return <Card icon="list" title={t('书单')}>
     <div className="hm-shelves">
-      {shelves.map(s => <button key={s.id} className="hm-sh" onClick={() => nav('library', { filter: s.id })}>
-        <Icon name="list" /><span>{s.name}</span><em>{s.n}</em></button>)}
-      {smartShelves.map(s => <button key={s.id} className="hm-sh" onClick={() => nav('library', { filter: s.id })}>
-        <Icon name="smart" /><span>{s.name}</span><em className="rule">{s.rule}</em></button>)}
-      <button className="hm-sh add" onClick={() => nav('library', { filter: 'all' })}><Icon name="plus" /><span>{t('新建书单…')}</span></button>
+      {list.slice(0, 8).map(s => <button key={s.id} className="hm-sh" onClick={() => nav('library', { filter: 'shelf:' + s.id })}>
+        <Icon name={s.kind === 'manual' ? 'list' : 'smart'} /><span dir="auto">{shelfLabel(s)}</span>{s.count != null && <em>{fmtNum(s.count)}</em>}</button>)}
+      <button className="hm-sh add" onClick={() => openOverlay('shelf', { kind: 'manual' })}><Icon name="plus" /><span>{t('新建书单…')}</span></button>
     </div>
   </Card>
 }
 
+function useInbox() {
+  const lib = useStore(s => s.lib)
+  const [n, setN] = useState(isTauri ? null : 12)
+  useEffect(() => {
+    if (!isTauri) return
+    const load = () => inboxCount().then(setN, () => setN(0))
+    load()
+    const a = onInboxChanged(x => setN(x)), b = onLibraryChanged(load)
+    return () => { a(); b() }
+  }, [lib?.id])
+  return n
+}
+
 function Inbox() {
-  const items = [[t('缺少封面'), 3, 'folder'], [t('元数据不完整'), 5, 'tag'], [t('可能重复'), 4, 'copy']]
-  return <Card icon="inbox" title={t('待整理')} className="inbox" action={<span className="ctl-pill acc">12</span>}>
-    <p className="hm-inbox-lead">{t('最近导入的书里有 {n} 本需要你看一眼。', { n: 12 })}</p>
-    <div className="hm-inbox">{items.map(([k, n, ic]) => <div key={k} onClick={() => nav('library', { filter: 'inbox' })}>
-      <Icon name={ic} /><span>{k}</span><b>{n}</b></div>)}</div>
-    <button className="btn primary" onClick={() => nav('library', { filter: 'inbox' })}>{t('开始整理')}</button>
+  const n = useInbox()
+  const go = () => nav('library', { filter: 'inbox' })
+  return <Card icon="inbox" title={t('待整理')} className="inbox" action={n ? <span className="ctl-pill acc">{fmtNum(n)}</span> : null}>
+    <p className="hm-inbox-lead">{n == null ? '\u00a0' : n ? tn('有 {n} 本书需要你看一眼：缺少封面、元数据不完整或可能重复。', n) : t('没有需要整理的书。')}</p>
+    {n > 0 && <button className="btn primary" onClick={go}>{t('开始整理')}</button>}
   </Card>
+}
+
+function ActivityLink() {
+  const n = useRunning()
+  return <button className="btn" onClick={() => setPanel(true)}><Icon name="pulse" />{n ? tn('{n} 个任务进行中', n) : t('活动')}</button>
 }

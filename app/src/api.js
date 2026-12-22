@@ -429,6 +429,12 @@ export async function pickNewLibFolder() {
 // Suggestion: {id, book_id|null, title, authors, kind: metadata|duplicate|broken|weak, rule, field, old, new,
 //   other_book, other_title, confidence, note, created_at}. Accepting edits is undoable (shelfUndo).
 export async function inboxList() { return isTauri ? invoke('shelf_inbox_list') : [] }
+/** Home reading stats (F-210 gaps): minutes per day (6 days ago … today), streak, finished this year. */
+export async function readingStats() {
+  const now = new Date()
+  if (!isTauri) return { week: [42, 18, 0, 36, 55, 21, 14], streak: 4, finished_year: 3, finished_total: 9, reading: 2, minutes_year: 1260 }
+  return invoke('reading_stats', { tz: -now.getTimezoneOffset(), yearStart: new Date(now.getFullYear(), 0, 1).getTime() })
+}
 export async function inboxCount() { return isTauri ? invoke('shelf_inbox_count') : 0 }
 export async function inboxScan(ids = null) { return isTauri ? invoke('shelf_inbox_scan', { ids }) : 0 }
 /** → {grp, applied, locked, stale, not_applicable} */

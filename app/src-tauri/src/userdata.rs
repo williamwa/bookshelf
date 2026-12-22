@@ -106,6 +106,19 @@ pub struct NoteRow {
     pub ann: Ann,
 }
 
+/// Home page reading statistics.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Stats {
+    /// Minutes read per day, 6 days ago … today (local days).
+    pub week: [i64; 7],
+    /// Consecutive reading days ending today (or yesterday).
+    pub streak: i64,
+    pub finished_year: i64,
+    pub finished_total: i64,
+    pub reading: i64,
+    pub minutes_year: i64,
+}
+
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -124,6 +137,12 @@ CREATE TABLE IF NOT EXISTS anns(
   created INTEGER NOT NULL, updated INTEGER NOT NULL,
   PRIMARY KEY(lib, book, id));
 CREATE INDEX IF NOT EXISTS anns_time ON anns(created);
+CREATE TABLE IF NOT EXISTS read_log(
+  minute INTEGER NOT NULL, lib TEXT NOT NULL, book TEXT NOT NULL,
+  PRIMARY KEY(minute, lib, book));
+CREATE TABLE IF NOT EXISTS finished(
+  lib TEXT NOT NULL, book TEXT NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY(lib, book));
 PRAGMA user_version = 1;
 ";
 
@@ -229,6 +248,8 @@ impl Store {
             params![b.lib, b.book, cfi, f, now_ms()],
         )
         .map_err(e)?;
+        // reading time: one row per (minute, book) with a position save
+        c.execute("INSERT OR IGNORE INTO read_log(minute, lib, book) VALUES(?1, ?2, ?3)", params![now_ms() / 60_000, b.lib, b.book]).map_err(e)?;
         Ok(())
     }
 
@@ -241,7 +262,55 @@ impl Store {
         let c = self.db.lock().unwrap();
         Self::touch_book(&c, b)?;
         c.execute("UPDATE books SET status=?3, updated=?4 WHERE lib=?1 AND book=?2", params![b.lib, b.book, status, now_ms()]).map_err(e)?;
+        if status == Some("done") {
+            c.execute("INSERT OR IGNORE INTO finished(lib, book, at) VALUES(?1, ?2, ?3)", params![b.lib, b.book, now_ms()]).map_err(e)?;
+        } else {
+            c.execute("DELETE FROM finished WHERE lib=?1 AND book=?2", params![b.lib, b.book]).map_err(e)?;
+        }
         Ok(())
+    }
+
+    /// Reading statistics (home page). `tz`: local offset east of UTC in
+    /// minutes; `year_start`: ms of local Jan 1st 00:00. Minutes read = minutes
+    /// with at least one position save (page turns), so idle time doesn't count.
+    pub fn stats(&self, tz: i64, year_start: i64) -> R<Stats> {
+        Self::stats_at(&self.db.lock().unwrap(), tz, year_start, now_ms())
+    }
+
+    fn stats_at(c: &Connection, tz: i64, year_start: i64, now: i64) -> R<Stats> {
+        let today = (now / 60_000 + tz).div_euclid(1440);
+        let mut s = c.prepare_cached("SELECT (minute + ?1) / 1440 AS d, COUNT(DISTINCT minute) FROM read_log WHERE minute >= ?2 GROUP BY d ORDER BY d DESC").map_err(e)?;
+        let since = (today - 400) * 1440 - tz;
+        let days: Vec<(i64, i64)> = s.query_map(params![tz, since], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let mut week = [0i64; 7];
+        for (d, m) in &days {
+            let back = today - d;
+            if (0..7).contains(&back) {
+                week[6 - back as usize] = *m;
+            }
+        }
+        // consecutive days up to today (or yesterday, if today has no reading yet)
+        let mut streak = 0;
+        let mut want = if days.first().is_some_and(|x| x.0 == today) { today } else { today - 1 };
+        for (d, _) in &days {
+            if *d > want {
+                continue;
+            }
+            if *d != want {
+                break;
+            }
+            streak += 1;
+            want -= 1;
+        }
+        let q = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> R<i64> { c.query_row(sql, p, |r| r.get(0)).map_err(e) };
+        Ok(Stats {
+            week,
+            streak,
+            finished_year: q("SELECT COUNT(*) FROM finished WHERE at >= ?1", &[&year_start])?,
+            finished_total: q("SELECT COUNT(*) FROM books WHERE status='done'", &[])?,
+            reading: q("SELECT COUNT(*) FROM books WHERE status='reading'", &[])?,
+            minutes_year: q("SELECT COUNT(DISTINCT minute) FROM read_log WHERE minute*60000 >= ?1", &[&year_start])?,
+        })
     }
 
     pub fn anns(&self, lib: &str, book: &str) -> R<Vec<Ann>> {
@@ -490,5 +559,30 @@ mod tests {
         assert_eq!(s.reading(&bk("L", "u")).unwrap().fraction, Some(0.25));
         drop(s);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reading_stats() {
+        let s = Store::memory();
+        let c = s.db.lock().unwrap();
+        let day = 1440 * 60_000i64;
+        let now = 20_000 * day + 12 * 3_600_000; // noon UTC
+        let m = |ms: i64| ms / 60_000;
+        for (t, book) in [(now, "a"), (now - 60_000, "a"), (now - 60_000, "b"), (now - day, "a"), (now - 2 * day, "a"), (now - 4 * day, "a")] {
+            c.execute("INSERT OR IGNORE INTO read_log(minute, lib, book) VALUES(?1,'L',?2)", params![m(t), book]).unwrap();
+        }
+        c.execute("INSERT INTO finished(lib, book, at) VALUES('L','a',?1)", [now - 3 * day]).unwrap();
+        let st = Store::stats_at(&c, 0, now - 10 * day, now).unwrap();
+        assert_eq!(st.week, [0, 0, 1, 0, 1, 1, 2]);
+        assert_eq!(st.streak, 3);
+        assert_eq!(st.finished_year, 1);
+        assert_eq!(st.minutes_year, 5);
+        // the next day, nothing read yet: the streak still counts up to yesterday
+        let st = Store::stats_at(&c, 0, now - 10 * day, now + day).unwrap();
+        assert_eq!((st.week[5], st.week[6]), (2, 0));
+        assert_eq!(st.streak, 3);
+        // UTC+14: 02:00 the next local day, both minutes fall on that local day
+        let st = Store::stats_at(&c, 14 * 60, now - 10 * day, now).unwrap();
+        assert_eq!(st.week[6], 2);
     }
 }
