@@ -159,7 +159,7 @@ function LibSwitcher() {
   const lib = useStore(s => s.lib)
   return <button className="lib-sw" title={t('切换书库')} onClick={e => openLibMenu(e.currentTarget)}>
     <span className="ic"><Icon name={lib?.kind === 'folder' ? 'folder' : 'lib'} /></span>
-    <span className="tx"><b>{lib?.name || t('书库')}</b><small>{lib ? (lib.kind === 'bookshelf' ? KIND.bookshelf : t('{kind} · 只读', { kind: KIND[lib.kind] })) : t('加载中…')}</small></span>
+    <span className="tx"><b dir="auto">{lib?.name || t('书库')}</b><small>{lib ? (lib.kind === 'bookshelf' ? KIND.bookshelf : t('{kind} · 只读', { kind: KIND[lib.kind] })) : t('加载中…')}</small></span>
     <svg className="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m5 6.5 3 3 3-3" /></svg>
   </button>
 }

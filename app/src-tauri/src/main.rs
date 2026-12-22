@@ -34,6 +34,7 @@
 mod reader;
 mod chrome;
 mod bookshelf;
+mod hardening;
 mod reading;
 mod search;
 mod userdata;
@@ -61,8 +62,31 @@ struct Loaded {
     gen: u64,
     lib: Arc<Library>,
     added: Arc<Vec<u32>>,
+    /// ICU collation ranks for title/author, filled by a background thread
+    /// right after publish (M0 §4.6); a sort request that comes first waits.
+    ranks: std::sync::OnceLock<bs_calibre::sort::Ranks>,
     load_ms: f64,
     ready_at_ms: f64,
+}
+
+impl Loaded {
+    fn new(gen: u64, lib: Library, added: Arc<Vec<u32>>, load_ms: f64) -> Arc<Self> {
+        let l = Arc::new(Loaded { gen, lib: Arc::new(lib), added, ranks: Default::default(), load_ms, ready_at_ms: now_ms() });
+        let l2 = l.clone();
+        std::thread::spawn(move || {
+            let _busy = hardening::busy();
+            l2.ranks();
+        });
+        l
+    }
+    fn ranks(&self) -> &bs_calibre::sort::Ranks {
+        self.ranks.get_or_init(|| {
+            let t = Instant::now();
+            let r = bs_calibre::sort::Ranks::compute(&self.lib, &bs_calibre::sort::collator("zh"));
+            eprintln!("[lib] sort ranks gen {} in {:.0}ms", self.gen, t.elapsed().as_secs_f64() * 1000.0);
+            r
+        })
+    }
 }
 
 /// Rows shown before the full index is ready (default view: recently added).
@@ -350,6 +374,7 @@ fn book_file(state: &AppState, path: &str) -> Result<(&'static str, Vec<u8>), St
     let r = l.lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
     let files = l.lib.format_files(r).map_err(|e| e.to_string())?;
     let (_, p, _) = files.into_iter().find(|f| f.0 == fmt).ok_or_else(|| format!("book {id} has no {fmt}"))?;
+    let p = hardening::library_file(&l.lib, &p)?;
     let ctype = match fmt.as_str() {
         "EPUB" | "KEPUB" => "application/epub+zip",
         "PDF" => "application/pdf",
@@ -411,7 +436,7 @@ async fn lib_window(
             Some(p) => p.clone(),
             None => {
                 let coll = bs_calibre::sort::collator("zh");
-                let p = Arc::new(lib.sorted(sort_key(&sort), &coll));
+                let p = Arc::new(lib.sorted_ranked(sort_key(&sort), l.ranks(), &coll));
                 v.sorts.insert(sort.clone(), p.clone());
                 p
             }
@@ -449,6 +474,7 @@ fn bench_config(state: tauri::State<'_, Arc<AppState>>) -> serde_json::Value {
         "fast_ready_at_ms": fast_at,
         "access": access,
         "fast_windows": state.fast_windows.load(std::sync::atomic::Ordering::Relaxed),
+        "pdfium_loaded": bs_pdf::loaded(),
         "os": std::env::consts::OS,
         "books": std::env::var("BS_BOOKS").unwrap_or_default(),
         "params": std::env::var("BS_BENCH_PARAMS").ok().and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()),
@@ -513,14 +539,16 @@ fn cover_source(state: &AppState, f: &Fast, id: i64) -> Result<(String, PathBuf,
             if !r.has_cover {
                 return Err("no cover".into());
             }
-            return Ok((r.uuid.clone(), att.root.join(&r.path).join("cover.jpg"), None));
+            return Ok((r.uuid.clone(), hardening::calibre_file(&att.root, &att.root.join(&r.path).join("cover.jpg"))?, None));
         }
     }
     let l = state.wait_lib()?;
     let lib = &l.lib;
     let row = lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
     let pdf = lib.folder.as_ref().filter(|fd| fd.primary[row] == "PDF").and_then(|fd| fd.files[row].iter().find(|x| x.0 == "PDF").map(|x| x.1.clone()));
-    Ok((lib.uuid.get(row).to_string(), lib.cover_path(row).ok_or("no cover")?, pdf))
+    let src = lib.cover_path(row).ok_or("no cover")?;
+    let src = if lib.folder.is_some() { src } else { hardening::calibre_file(&lib.root, &src)? };
+    Ok((lib.uuid.get(row).to_string(), src, pdf))
 }
 
 /// PDF cover renders are slow and PDFium is single-threaded; one at a time.
@@ -624,6 +652,7 @@ fn pdf_meta(fmt: &str, path: &Path) -> Option<folder::Meta> {
 
 /// Scan a plain folder into a full index (there is no separate fast path).
 fn load_folder(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
+    let _busy = hardening::busy();
     let t = Instant::now();
     let sidecar = folder::sidecar_for(&bs_calibre::attach::default_data_dir(), root);
     let lib = folder::open(root, &sidecar, Some(&pdf_meta)).map_err(|e| format!("{e:#}"))?;
@@ -632,12 +661,13 @@ fn load_folder(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
     let coll = bs_calibre::sort::collator("zh");
     let added = Arc::new(lib.sorted(Key::Added, &coll));
     let fast = Fast { att: None, rows: Vec::new(), total: lib.len(), thumbs: thumbs_dir(&sidecar)?, ready_at_ms: now_ms() };
-    Ok((fast, Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() })))
+    Ok((fast, Loaded::new(gen, lib, added, load_ms)))
 }
 
 /// Open `entry` for `epoch` and publish it unless a newer switch happened.
 /// `first`: startup, where the full Calibre index waits for the first screen.
 fn open_library(st: &AppState, app: Option<&tauri::AppHandle>, entry: &LibEntry, epoch: u64, first: bool) {
+    let _busy = hardening::busy();
     let publish_err = |e: String| {
         eprintln!("[lib] open {} failed: {e}", entry.path.display());
         let a = st.active.lock().unwrap();
@@ -780,6 +810,7 @@ fn library_remove(state: tauri::State<'_, Arc<AppState>>, id: String) -> Result<
 
 /// Build the full index and warm the default sort.
 fn load_full(gen: u64, att: &Attached) -> Result<Arc<Loaded>, String> {
+    let _busy = hardening::busy();
     // Bench knob: emulate a slower machine / bigger library to exercise the
     // fast first-screen path (only honoured in bench mode).
     if gen == 1 && std::env::var_os("BS_BENCH").is_some() {
@@ -795,7 +826,7 @@ fn load_full(gen: u64, att: &Attached) -> Result<Arc<Loaded>, String> {
     }
     let coll = bs_calibre::sort::collator("zh");
     let added = Arc::new(lib.sorted(Key::Added, &coll));
-    Ok(Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() }))
+    Ok(Loaded::new(gen, lib, added, load_ms))
 }
 
 /// Poll the active library and reload when it changes on disk: a Calibre
@@ -918,6 +949,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(hardening::nav_guard())
         .manage(state)
         .setup(move |app| {
             // A bare (unbundled) binary started from a terminal/harness is not
@@ -939,12 +971,14 @@ fn main() {
                 }
             }
             spawn_watcher(app.handle().clone());
+            hardening::maybe_bg_bench(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("cover", move |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let path = req.uri().path().trim_start_matches('/').to_string();
             pool.spawn(move || {
+                let _busy = hardening::busy();
                 let st = app.state::<Arc<AppState>>();
                 let r = path.parse::<i64>().map_err(|e| e.to_string()).and_then(|id| thumb_for(&st, id));
                 responder.respond(match r {
@@ -956,6 +990,9 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("book", move |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let name = pct_decode(req.uri().path());
+            if !hardening::bench_only() {
+                return responder.respond(respond(StatusCode::FORBIDDEN, "text/plain", b"bench only".to_vec(), false));
+            }
             pool2.spawn(move || {
                 let st = app.state::<Arc<AppState>>();
                 let r = safe_corpus_path(&st.corpus, &name).ok_or("bad path".to_string()).and_then(|p| std::fs::read(&p).map_err(|e| e.to_string()));
@@ -976,7 +1013,8 @@ fn main() {
                 });
             });
         })
-        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text, reader::reader_prefs_get, reader::reader_prefs_set, reader::reader_traffic_lights, chrome::window_buttons, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy])
+        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text, reader::reader_prefs_get, reader::reader_prefs_set, reader::reader_traffic_lights, chrome::window_buttons,
+            chrome::shot_capture, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

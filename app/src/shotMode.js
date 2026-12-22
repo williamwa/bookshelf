@@ -35,12 +35,20 @@ export async function runShots(cfg) {
   const find = re => w.rows.find(r => re.test(r.title))?.id
   const book = find(/pride/i) ?? w.rows[0].id
   const scene = async (name, settle = 1500) => {
+    invoke('bench_log', { msg: 'scene-start ' + name })
     await sleep(settle)
     // wait for every visible image (covers) to decode
     try { await until(() => [...document.images].every(i => i.complete && i.naturalWidth > 0), 15000, 'images') } catch {}
     await sleep(300)
-    await invoke('bench_log', { msg: 'SCENE ' + name })
-    await sleep(p.hold ?? 1800) // capture window
+    if (p.shot_dir) {
+      // in-app WKWebView snapshot: works while the bench window is invisible
+      const path = `${p.shot_dir}/${p.name}-${name}.png`
+      try { await invoke('bench_log', { msg: 'capture ' + name }); await invoke('shot_capture', { path }) } catch (e) { await invoke('bench_log', { msg: 'SHOT-ERR ' + name + ' ' + e }) }
+      await invoke('bench_log', { msg: 'SCENE ' + name })
+    } else {
+      await invoke('bench_log', { msg: 'SCENE ' + name })
+      await sleep(p.hold ?? 1800) // screencapture window (BS_BENCH_VISIBLE)
+    }
   }
   await sleep(2500) // covers decode
   for (const s of p.scenes || []) {

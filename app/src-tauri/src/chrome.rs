@@ -45,6 +45,21 @@ pub fn background_window(window: &tauri::WebviewWindow) {
             ns.setHasShadow(false);
             ns.orderFrontRegardless();
         }
+        // WebKit pauses timers/rAF of pages whose window it thinks is occluded; an
+        // invisible window sometimes counts as occluded (depends on what else is on
+        // screen), which stalled bench probes at random points. Opt out.
+        let _ = window.with_webview(|wv| unsafe {
+            use objc2::runtime::{AnyObject, Bool, Sel};
+            use objc2::{msg_send, sel};
+            let view = wv.inner() as *mut AnyObject;
+            let s: Sel = sel!(_setWindowOcclusionDetectionEnabled:);
+            let ok: Bool = msg_send![view, respondsToSelector: s];
+            if ok.as_bool() {
+                let _: () = msg_send![view, _setWindowOcclusionDetectionEnabled: Bool::NO];
+            } else {
+                eprintln!("[bench] WKWebView has no occlusion-detection switch");
+            }
+        });
     }
     #[cfg(not(target_os = "macos"))]
     {

@@ -408,8 +408,8 @@ const Card = memo(function Card({ row, i, x, y, w, sel, focus, q }) {
       </div>}
     </div>
     <div className="meta">
-      <div className="t" title={row.title}><Hl text={row.title} q={q} /></div>
-      <div className="a"><Hl text={row.authors} q={q} /></div>
+      <div className="t" dir="auto" title={row.title}><Hl text={row.title} q={q} /></div>
+      <div className="a" dir="auto"><Hl text={row.authors} q={q} /></div>
     </div>
   </div>
 })
@@ -438,10 +438,10 @@ const Row = memo(function Row({ row, i, y, sel, focus, q, d }) {
   return <div className={'row cols' + (sel ? ' sel' : '') + (focus ? ' focus' : '')} data-i={i} style={style}>
     <div>{url ? <img className="mini" src={url} alt="" loading="lazy" decoding="async" draggable={false} />
       : <span className="mini" style={{ background: phColor(row.title) }} />}</div>
-    <div className="tt" title={row.title}><Hl text={row.title} q={q} /></div>
-    <div><Hl text={row.authors} q={q} /></div>
-    <div className="muted">{wait || (d?.series ? `${d.series} #${fmtIdx(d.series_index)}` : '—')}</div>
-    <div className="muted">{wait || (d?.tags?.length ? d.tags.join(', ') : '—')}</div>
+    <div className="tt" dir="auto" title={row.title}><Hl text={row.title} q={q} /></div>
+    <div dir="auto"><Hl text={row.authors} q={q} /></div>
+    <div className="muted" dir="auto">{wait || (d?.series ? `${d.series} #${fmtIdx(d.series_index)}` : '—')}</div>
+    <div className="muted" dir="auto">{wait || (d?.tags?.length ? d.tags.join(', ') : '—')}</div>
     <div>{wait || <Stars rating={d?.rating} />}</div>
     <div><ReadingCell id={row.id} /></div>
     <div>{wait || (d?.formats || []).map(f => <span key={f.fmt} className="fmt">{f.fmt}</span>)}</div>

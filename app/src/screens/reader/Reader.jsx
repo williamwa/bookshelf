@@ -363,7 +363,7 @@ export function Reader({ params = {} }) {
   })
 
   // test hook for the `ui-reader` bench probe (bench mode only)
-  if (['ui-reader', 'shot'].includes(window.__cfg?.mode)) window.__bsReader = {
+  if (['ui-reader', 'shot', 'csp-probe'].includes(window.__cfg?.mode)) window.__bsReader = {
     eng, addHL, saveNote, bookmark, exit, runSearch, showResult, openSearch, closeSearch, exportNotes,
     setTypo: p => setTypo(o => ({ ...o, ...p })), setScope: changeScope, flushPrefs, setTocOpen,
     get: () => ({ phase, src, hls, bms, loc, typo, scope, caps, toc, sres, sprog, scur, fn, tocOpen, leftTab, idle, wb, wbState: { ...wbState.current }, panels: { tocOpen, notesOpen, side: !!side, typoOpen, bar: !!bar, noteFor: !!noteFor, fn: !!fn } }),

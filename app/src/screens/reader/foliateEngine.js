@@ -23,9 +23,9 @@ const SHIM = '/reader-shim/'   // polyfills the vendored pdf.js needs on the sys
 function loadFoliate() {
   loading ||= (async () => {
     await import(/* @vite-ignore */ SHIM + 'polyfills.mjs')
-    await import(/* @vite-ignore */ FOLIATE + 'view.js')
+    const { makeBook } = await import(/* @vite-ignore */ FOLIATE + 'view.js')
     const [{ Overlayer }, CFI] = await Promise.all([import(/* @vite-ignore */ FOLIATE + 'overlayer.js'), import(/* @vite-ignore */ FOLIATE + 'epubcfi.js')])
-    return { Overlayer, CFI }
+    return { Overlayer, CFI, makeBook }
   })().catch(e => { loading = null; throw e })
   return loading
 }
@@ -46,6 +46,46 @@ const isPdf = async file => { try { return new TextDecoder().decode(await file.s
 
 /** Preload the engine (e.g. when the reader route is about to open). */
 export const preloadEngine = () => loadFoliate().catch(() => {})
+
+// Book content is untrusted (ADR-0020). The app CSP (tauri.conf.json) is the main
+// layer: sections are same-origin blob: iframes, which inherit it, and iframe
+// sandbox is ignored by WebKit. Defense in depth on top, for EPUB and MOBI/KF8:
+// script manifest items are never loaded, and every (X)HTML section gets its own
+// meta CSP (policies intersect, so a book can only tighten it). External links
+// are never followed (see 'external-link' below).
+// window.__bsBookCspOff (set only by the CSP probe) disables these extra layers
+// so the probe can show the app CSP alone holds.
+export const BOOK_CSP = "default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; "
+  + "style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; frame-src blob:"
+const META = `<meta http-equiv="Content-Security-Policy" content="${BOOK_CSP}"/>`
+export function withBookCsp(html) {
+  if (/<head\b[^>]*\/>/i.test(html)) return html.replace(/<head\b([^>]*)\/>/i, `<head$1>${META}</head>`)
+  if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, m => m + META)
+  if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, m => `${m}<head>${META}</head>`)
+  return META + html
+}
+// SVG documents ignore <meta> CSP, so strip what could run: <script>, on* handlers, javascript: links.
+// (The app CSP already blocks these; this is the second layer when an SVG is a spine item.)
+export function defangSvg(str) {
+  const doc = new DOMParser().parseFromString(str, 'image/svg+xml')
+  if (doc.querySelector('parsererror')) return '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  for (const el of [...doc.querySelectorAll('script')]) el.remove()
+  for (const el of doc.querySelectorAll('*')) for (const a of [...el.attributes]) {
+    if (/^on/i.test(a.localName) || (/href$/i.test(a.localName) && /^\s*javascript:/i.test(a.value))) el.removeAttributeNode(a)
+  }
+  return new XMLSerializer().serializeToString(doc)
+}
+
+function guardBook(book) {
+  if (globalThis.__bsBookCspOff) return
+  const tt = book.transformTarget; if (!tt) return
+  tt.addEventListener('load', e => { if (e.detail.isScript) e.detail.allow = false })
+  tt.addEventListener('data', e => {
+    const d = e.detail
+    if (/html/.test(d.type)) d.data = Promise.resolve(d.data).then(x => typeof x === 'string' ? withBookCsp(x) : x)
+    else if (/svg/.test(d.type)) d.data = Promise.resolve(d.data).then(x => typeof x === 'string' ? defangSvg(x) : x)
+  })
+}
 
 const langStr = x => !x ? '' : typeof x === 'string' ? x : x[Object.keys(x)[0]] || ''
 const contributor = a => !a ? '' : Array.isArray(a) ? a.map(contributor).filter(Boolean).join(' & ')
@@ -130,7 +170,7 @@ export class FoliateEngine {
 
   async open(typo) {
     const t0 = performance.now()
-    const { Overlayer, CFI } = await loadFoliate()
+    const { Overlayer, CFI, makeBook } = await loadFoliate()
     if (await isPdf(this.opts.file)) {
       await preparePdf()
       // previous PDF's destroy should settle in a few ms; if it is stuck, swap in a fresh worker
@@ -174,7 +214,12 @@ export class FoliateEngine {
       const { value, range } = e.detail
       if (this.anns.has(value)) this.cb.mark({ id: value, rect: this.#rectOf(range) })
     })
-    await view.open(this.opts.file)
+    // Never open a book's external links (default: window.open). Product decision
+    // pending: offer "open in browser" via the system opener instead.
+    view.addEventListener('external-link', e => e.preventDefault())
+    const opened = await makeBook(this.opts.file)
+    guardBook(opened)
+    await view.open(opened)
     const tParsed = performance.now()
     const book = view.book
     this.fixed = !!view.isFixedLayout

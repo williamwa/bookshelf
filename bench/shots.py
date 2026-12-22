@@ -4,8 +4,11 @@
     python3 -I bench/shots.py --lib "<folder of public-domain books>" --out docs/images
 
 Launches the release binary in `shot` mode once per config; the app walks its
-scenes and logs `SCENE <name>`; we capture the window with `screencapture -l`
-(macOS; needs Screen Recording permission for the terminal). App data goes to a
+scenes, snapshots its own web view (WKWebView, `shot_capture`) into --out and
+logs `SCENE <name>`. The bench window stays invisible, so nothing flashes on
+screen. With BS_BENCH_VISIBLE=1 the window is shown and captured with
+`screencapture -l` instead (includes the native title bar; needs Screen
+Recording permission for the terminal). App data goes to a
 temp dir; the user's UI prefs are saved/restored by app/src/shotMode.js.
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
@@ -65,6 +68,9 @@ def main():
         if a.only and cfg["name"] not in a.only:
             continue
         log = tmp / f"{cfg['name']}.log"
+        visible = bool(os.environ.get("BS_BENCH_VISIBLE"))
+        if not visible:
+            cfg = {**cfg, "shot_dir": str(out.resolve())}  # the app snapshots itself; no window on screen
         env = {**os.environ, "BS_BENCH": "shot", "BS_BENCH_OUT": str(tmp / "r.json"),
                "BS_LIB": a.lib, "BS_DATA_DIR": str(data), "BS_BENCH_PARAMS": json.dumps(cfg)}
         p = subprocess.Popen([str(app_bin())], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=open(log, "w"))
@@ -77,11 +83,12 @@ def main():
                     if s in seen:
                         continue
                     seen.add(s)
-                    wid = window_id(swift_bin, p.pid)
                     dst = out / f"{cfg['name']}-{s}.png"
-                    if wid:
-                        subprocess.run(["screencapture", "-x", "-o", f"-l{wid}", str(dst)])
-                    print(("captured " if wid and dst.exists() else "MISSED ") + str(dst))
+                    if visible:
+                        wid = window_id(swift_bin, p.pid)
+                        if wid:
+                            subprocess.run(["screencapture", "-x", "-o", f"-l{wid}", str(dst)])
+                    print(("captured " if dst.exists() else "MISSED ") + str(dst))
         r = tmp / "r.json"
         if r.exists():
             print("  report:", r.read_text()[:600]); r.unlink()
@@ -91,7 +98,7 @@ def main():
         for line in log.read_text(errors="replace").splitlines():
             if "error" in line.lower() or "fatal" in line.lower():
                 print("  ", line[:300])
-    shutil.rmtree(tmp, ignore_errors=True)
+    if not os.environ.get("BS_SHOTS_KEEP"): shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

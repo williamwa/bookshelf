@@ -90,7 +90,7 @@ fn build(gen: u64, shelf: &Shelf) -> Result<(Fast, Arc<Loaded>), String> {
     let thumbs = std::env::var_os("BS_THUMBS").map(PathBuf::from).unwrap_or_else(|| shelf.thumbs_dir());
     std::fs::create_dir_all(&thumbs).map_err(|x| format!("{}: {x}", thumbs.display()))?;
     let fast = Fast { att: None, rows: Vec::new(), total: lib.len(), thumbs, ready_at_ms: now_ms() };
-    Ok((fast, Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() })))
+    Ok((fast, Arc::new(Loaded { gen, lib: Arc::new(lib), added, ranks: Default::default(), load_ms, ready_at_ms: now_ms() })))
 }
 
 /// Open + index (called by `open_library` for kind `bookshelf`).

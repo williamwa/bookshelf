@@ -43,7 +43,7 @@
 .lib .scroll-hint.show{opacity:1}
 
 /* cover wall */
-.lib .card{position:absolute;inset-inline-start:0;top:0;cursor:default;border-radius:6px;contain:layout style}
+.lib .card{position:absolute;left:0;top:0;cursor:default;border-radius:6px;contain:layout style}
 .lib .card .cwrap{position:relative}
 .lib .card:hover .lib-cv{transform:translateY(-2px);box-shadow:0 2px 2px rgba(0,0,0,.08),0 10px 20px rgba(40,30,20,.16)}
 .lib .card.sel .lib-cv{outline:3px solid var(--accent);outline-offset:3px}
@@ -252,6 +252,10 @@
 .lib-imp-prog .bar i{display:block;height:100%;background:var(--accent);transition:width .2s}
 /* RTL: the virtualized wall positions cards with translate(x) from the left; mirror the
    whole spacer and un-mirror each card's content so the wall flows right-to-left. */
+/* RTL wall: cards are placed from the physical left (x in JS), then the spacer is mirrored */
 [dir=rtl] .lib .lib-sp:has(>.card){transform:scaleX(-1)}
 [dir=rtl] .lib .card>.cwrap,[dir=rtl] .lib .card>.meta{transform:scaleX(-1)}
 [dir=rtl] .lib .row.focus{box-shadow:inset -2px 0 0 var(--accent)}
+/* RTL UI with Latin/CJK book data: dir=auto on title/author/library name makes the
+   ellipsis cut the end of the text, not its start; keep the column alignment. */
+[dir=rtl] .lib .card .meta>[dir=auto],[dir=rtl] .lib .row>[dir=auto]{text-align:right}
