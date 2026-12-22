@@ -129,5 +129,7 @@ fn kill_during_import() {
     let staging = root.join(".bookshelf/staging");
     assert!(!staging.exists() || std::fs::read_dir(&staging).unwrap().next().is_none());
     eprintln!("{killed_mid}/{loops} kills landed mid-run; final {n} books, consistent");
-    assert!(killed_mid >= 20.min(loops), "too few kills landed mid-run ({killed_mid}); machine too fast for the delays");
+    // Once every book is in, later imports are all duplicates and finish fast, so on
+    // quick machines (CI) only the first ~half of the kills land mid-run.
+    assert!(killed_mid >= (loops / 3).max(1), "too few kills landed mid-run ({killed_mid}); machine too fast for the delays");
 }
