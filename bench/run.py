@@ -339,6 +339,37 @@ def step_reader_ui(args, R):
     R["app_reader_ui"] = {"write": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
 
 
+def step_library(args, R):
+    """M2 slice 1 — the Bookshelf library in the real app: refuse import into a
+    folder library, create one, preview + import the corpus (job + progress
+    events), wall/detail/cover, edit + undo/redo, trash/restore, re-import =
+    duplicates; then ~1000 generated EPUBs for throughput (needs target/release/bslib).
+    Phase 2 (fresh process) checks persistence. Everything lives under bench/tmp."""
+    if not app_bin():
+        R["app_library"] = {"skipped": "app not built"}
+        return
+    corpus = ROOT / "data" / "corpus"
+    if not corpus.is_dir():
+        R["app_library"] = {"skipped": "no corpus"}
+        return
+    work = TMP / "library"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    params = {"phase": "import", "src": str(corpus), "newlib": str(work / "lib")}
+    bslib = BIN / f"bslib{EXE}"
+    n = int(os.environ.get("BS_LIBRARY_N", "1000"))
+    if bslib.exists() and n > 0:
+        subprocess.run([str(bslib), "gen-corpus", str(corpus), str(work / "gen"), str(n)], check=True, stdout=subprocess.DEVNULL)
+        params["big"] = str(work / "gen")
+    env = {"BS_LIB": corpus, "BS_DATA_DIR": work / "data", "BS_CORPUS": corpus}
+    w = run_app("library", {**env, "BS_BENCH_PARAMS": json.dumps(params)}, timeout=900)
+    v = {"skipped": "import phase failed"}
+    if w.get("expect_total") is not None:
+        vp = {"phase": "verify", "expect_total": w["expect_total"], "row": w["row"]}
+        v = run_app("library", {**env, "BS_LIB": work / "lib", "BS_BENCH_PARAMS": json.dumps(vp)})
+    R["app_library"] = {"import": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
+
+
 STEPS = {
     "calibre": step_calibre,
     "cold": step_cold,
@@ -351,6 +382,7 @@ STEPS = {
     "app-reload": lambda a, R: step_reload(a, R),
     "app-userdata": lambda a, R: step_userdata(a, R),
     "app-reader-ui": lambda a, R: step_reader_ui(a, R),
+    "app-library": lambda a, R: step_library(a, R),
 }
 
 
