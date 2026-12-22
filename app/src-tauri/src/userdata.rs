@@ -450,6 +450,27 @@ mod tests {
     }
 
     #[test]
+    fn copy_book_keeps_target_data() {
+        let s = Store::memory();
+        let (cal, bs) = (bk("cal", "u1"), bk("bs-x", "n1"));
+        s.progress(&cal, "epubcfi(/6/4)", 0.4).unwrap();
+        s.put(&cal, ann("a", 1.0)).unwrap();
+        s.put(&cal, ann("b", 2.0)).unwrap();
+        let mut mine = ann("a", 1.0);
+        mine.note = "kept".into();
+        s.put(&bs, mine).unwrap();
+        assert_eq!(s.copy_book("cal", "u1", &bs).unwrap(), 1, "only the missing annotation is copied");
+        let got = s.anns("bs-x", "n1").unwrap();
+        assert_eq!((got.len(), got[0].note.as_str()), (2, "kept"));
+        assert_eq!(s.reading(&bs).unwrap().cfi.as_deref(), Some("epubcfi(/6/4)"));
+        // existing progress at the target wins
+        s.progress(&bs, "epubcfi(/6/8)", 0.8).unwrap();
+        s.copy_book("cal", "u1", &bs).unwrap();
+        assert_eq!(s.reading(&bs).unwrap().cfi.as_deref(), Some("epubcfi(/6/8)"));
+        assert_eq!(s.copy_book("cal", "none", &bs).unwrap(), 0);
+    }
+
+    #[test]
     fn file_store_persists() {
         let dir = std::env::temp_dir().join(format!("bs-ud-test-{}", std::process::id()));
         let p = dir.join("userdata.db");
