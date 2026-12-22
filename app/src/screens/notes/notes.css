@@ -1,6 +1,6 @@
 /* Notes page (W3) — card idiom from design/reader.html notes panel. */
 .nt{flex:1;min-height:0;display:grid;grid-template-columns:232px minmax(0,1fr)}
-.nt-side{border-right:1px solid var(--line);overflow:auto;padding:14px 10px 24px;background:color-mix(in srgb,var(--bg-side) 45%,var(--bg))}
+.nt-side{border-inline-end:1px solid var(--line);overflow:auto;padding:14px 10px 24px;background:color-mix(in srgb,var(--bg-side) 45%,var(--bg))}
 .nt-side h6{margin:16px 8px 6px;font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;display:flex;justify-content:space-between}
 .nt-side h6 span{font-weight:400;font-variant-numeric:tabular-nums}
 .nt-search{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text-3);margin:0 2px}
@@ -13,7 +13,7 @@
 .nt-dot:hover{transform:scale(1.12)}
 .nt-dot.off{opacity:.22}
 [data-theme=dark] .nt-dot{filter:saturate(.75) brightness(.85)}
-.nt-clear{font-size:11.5px;color:var(--text-3);margin-left:auto}.nt-clear:hover{color:var(--accent)}
+.nt-clear{font-size:11.5px;color:var(--text-3);margin-inline-start:auto}.nt-clear:hover{color:var(--accent)}
 .nt-filt{display:flex;flex-direction:column;gap:1px}
 .nt-f{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px;color:var(--text-2);cursor:pointer;white-space:nowrap}
 .nt-f:hover{background:rgba(127,110,90,.10);color:var(--text)}
@@ -43,11 +43,11 @@
 .nt-gh.time{gap:10px;align-items:baseline}
 .nt-gh.time b{font:600 15px var(--serif)}
 .nt-gh.time span{font-size:12px;color:var(--text-3)}
-.nt-chap{font-size:11px;color:var(--text-3);padding:14px 0 2px 14px;letter-spacing:.03em}
+.nt-chap{font-size:11px;color:var(--text-3);padding-block:14px 2px;padding-inline:14px 0;letter-spacing:.03em}
 
-.nt-item{position:relative;margin:6px 0;padding:10px 12px 8px 18px;border-radius:8px;transition:background .12s}
+.nt-item{position:relative;margin:6px 0;padding-block:10px 8px;padding-inline:18px 12px;border-radius:8px;transition:background .12s}
 .nt-item:hover{background:color-mix(in srgb,var(--text) 4%,transparent)}
-.nt-item::before{content:"";position:absolute;left:4px;top:12px;bottom:12px;width:3px;border-radius:2px;background:var(--c)}
+.nt-item::before{content:"";position:absolute;inset-inline-start:4px;top:12px;bottom:12px;width:3px;border-radius:2px;background:var(--c)}
 [data-theme=dark] .nt-item::before{filter:saturate(.75) brightness(.85)}
 .nt-item blockquote{margin:0;font:15px/1.75 var(--serif);color:var(--text)}
 .nt-item mark{background:color-mix(in srgb,var(--accent) 22%,transparent);color:inherit;border-radius:2px}
@@ -56,7 +56,7 @@
 .nt-meta{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:var(--text-3);min-height:24px}
 .nt-meta b{font-weight:500;color:var(--text-2)}
 .nt-t{color:var(--text-2)}
-.nt-meta .acts{margin-left:auto;display:flex;gap:2px;opacity:0;transition:opacity .12s}
+.nt-meta .acts{margin-inline-start:auto;display:flex;gap:2px;opacity:0;transition:opacity .12s}
 .nt-item:hover .acts,.nt-item:focus-within .acts{opacity:1}
 .nt-meta .acts button{width:26px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--text-2)}
 .nt-meta .acts button:hover{background:var(--accent-soft);color:var(--text)}
@@ -70,7 +70,7 @@
 .nt-none{display:flex;flex-direction:column;align-items:center;gap:12px;padding:80px 0;color:var(--text-2)}
 .nt-none span{font-size:12px;color:var(--text-3);max-width:480px;text-align:center}
 .nt-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:80px 20px;color:var(--text-2)}
-.nt-empty .ill{width:340px;padding:18px 22px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);margin-bottom:18px;text-align:left}
+.nt-empty .ill{width:340px;padding:18px 22px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);margin-bottom:18px;text-align:start}
 .nt-empty .ill p{margin:0;font:15px/1.8 var(--serif);color:var(--text)}
 .nt-empty b{font:600 20px var(--serif);color:var(--text)}
 

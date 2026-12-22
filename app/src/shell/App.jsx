@@ -8,7 +8,7 @@ import { shelves, smartShelves, devices } from '../mock.js'
 import { handleKey } from '../commands.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
 import { onLibraryChanged } from '../api.js'
-import { t, tn } from '../i18n.js'
+import { t, tn, fmtNum } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
 import { ImportPanel } from '../screens/library/ImportPanel.jsx'
@@ -95,7 +95,7 @@ function Toolbar({ crumb, route, hasInsp }) {
   const sub = route.name === 'library' ? libFilters()[route.params.filter] || shelfName(route.params.filter) : route.params.title
   const dark = document.documentElement.dataset.theme === 'dark'
   return <header className="titlebar" data-tauri-drag-region>
-    {isMac && <div style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
+    {isMac && <div className="tb-lights" style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
     <button className="icon-btn" title={t('切换侧栏') + ` ${MOD}⌥S`} onClick={() => set(s => ({ sidebar: !s.sidebar }))}><Icon name="side" /></button>
     <button className="icon-btn" title={t('后退') + ` ${MOD}[`} disabled={!back} style={{ opacity: back ? 1 : .35 }} onClick={goBack}><Icon name="back" /></button>
     <button className="icon-btn" title={t('前进') + ` ${MOD}]`} disabled={!fwd} style={{ opacity: fwd ? 1 : .35 }} onClick={goFwd}><Icon name="fwd" /></button>
@@ -123,8 +123,8 @@ function Sidebar({ route }) {
     <div className={'nav' + (on(name, match) ? ' on' : '')}
       onClick={() => nav(name, params)}>
       <Icon name={icon} /><span>{label}</span>
-      {dot && <i style={{ width: 6, height: 6, borderRadius: 3, background: '#3FA34D', marginLeft: 4 }} />}
-      {n != null && <span className="n">{n.toLocaleString()}</span>}{badge && <span className="badge">{badge}</span>}
+      {dot && <i style={{ width: 6, height: 6, borderRadius: 3, background: '#3FA34D', marginInlineStart: 4 }} />}
+      {n != null && <span className="n">{fmtNum(n)}</span>}{badge && <span className="badge">{badge}</span>}
     </div>
   return <nav className="side">
     <LibSwitcher />

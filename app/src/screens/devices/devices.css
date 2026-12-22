@@ -1,6 +1,6 @@
 /* Device page (W3) */
 .dv{flex:1;min-height:0;overflow:auto;padding:24px 32px 48px}
-.dv>*{max-width:980px;margin-left:auto;margin-right:auto}
+.dv>*{max-width:980px;margin-inline-start:auto;margin-inline-end:auto}
 .dv-h{display:flex;align-items:center;gap:16px;margin-bottom:16px;flex-wrap:wrap}
 .dv-ic{width:52px;height:52px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
 .dv-ic.mail{background:color-mix(in srgb,#3B82F6 14%,transparent);color:#3B82F6}
@@ -24,14 +24,14 @@
 .dv-actions .sp{flex:1}
 .dv-sync{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:9px;background:var(--accent-soft);margin-bottom:14px;font-size:12.5px;animation:fade .15s var(--ease)}
 .dv-sync .ctl-bar{flex:1}
-.dv-sync b{font-variant-numeric:tabular-nums;width:36px;text-align:right}
+.dv-sync b{font-variant-numeric:tabular-nums;width:36px;text-align:end}
 .dv-tabs{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
 .dv-body.narrow{margin-top:8px}
 .dv-sec{font-size:12px;font-weight:600;color:var(--text-2);margin:22px 0 10px}
 .dv-sec:first-child{margin-top:4px}
 .dv-card{overflow:hidden}
 .dv-foot{margin-top:14px}
-.dv-callout{margin-top:12px;padding:10px 14px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:12.5px;color:var(--text-2);line-height:1.6}
+.dv-callout{margin-top:12px;padding:10px 14px;border-inline-start:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:12.5px;color:var(--text-2);line-height:1.6}
 .dv-callout b{color:var(--text)}
 
 .dv-filter{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -62,7 +62,7 @@
 .dv-off{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:36px 20px 30px;border:1px dashed var(--line-2);border-radius:12px;color:var(--text-2)}
 .dv-off .art{position:relative;width:76px;height:76px;border-radius:18px;background:var(--bg-side);display:grid;place-items:center;color:var(--text-3);margin-bottom:10px}
 .dv-off .art svg.i{width:44px;height:44px;stroke-width:1.1}
-.dv-off .art i{position:absolute;right:-4px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:var(--surface);border:1.5px dashed var(--text-3)}
+.dv-off .art i{position:absolute;inset-inline-end:-4px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:var(--surface);border:1.5px dashed var(--text-3)}
 .dv-off>b{font:600 18px var(--serif);color:var(--text)}
 .dv-off>span{max-width:420px;font-size:12.5px;line-height:1.6}
 .dv-off .facts{display:flex;gap:28px;margin:16px 0 6px}

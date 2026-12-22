@@ -76,7 +76,7 @@ export function Shortcuts() {
         {groups.map(g => <section key={g.name}>
           <h4><Icon name={g.icon} size={13} />{g.name}</h4>
           {g.rows.map(([label, keys, note]) => <div className="k" key={label}>
-            <span>{label}{note && <small style={{ color: 'var(--text-3)', marginLeft: 6 }}>{note}</small>}</span>
+            <span>{label}{note && <small style={{ color: 'var(--text-3)', marginInlineStart: 6 }}>{note}</small>}</span>
             <Combo keys={keys} />
           </div>)}
         </section>)}
