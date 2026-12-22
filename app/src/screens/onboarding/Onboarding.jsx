@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore, set, nav } from '../../store.js'
 import { libWindow, isTauri } from '../../api.js'
 import { toast, wip, isMac } from '../../ui/kit.jsx'
-import { t } from '../../i18n.js'
+import { t, tn, fmtNum } from '../../i18n.js'
+import { createLib } from '../../shell/libraries.js'
 import './onboarding.css'
 
 const P = {
@@ -47,10 +48,12 @@ const SAVED = () => [
   [t('无封面'), 'cover:false', t('智能书架：封面 为空'), 'ok'],
   [t('复杂查询'), 'template:"program: …"#@#:t:1', '⚠ ' + t('无法翻译，保存为原始查询文本'), 'warn'],
 ]
-const fmt = n => Number(n || 0).toLocaleString('en-US')
+const fmt = n => fmtNum(Number(n || 0))
 
 function markOnboarded() { try { localStorage.setItem('bs-onboarded', '1') } catch {} }
 function finish(to = ['home', {}]) { markOnboarded(); set({ onboarded: true }); nav(...to) }
+// New empty Bookshelf library (M2 slice 1): pick folder → create → switch → land in the (empty) library view.
+function newLib() { createLib().then(e => { if (e) { markOnboarded(); set({ onboarded: true }); nav('library', { filter: 'all' }) } }) }
 function skip() { markOnboarded(); set({ onboarded: true }); nav('library', { filter: 'all' }) }
 
 export function Onboarding() {
@@ -151,7 +154,7 @@ function Welcome({ detected, setDetected, LIBS, real, next }) {
     <p className="lead">{t('一个安静、快速的书房。先把你的书搬进来。')}</p>
     <div className="scan">
       {scanning ? <><span className="ob-spin" />{t('正在查找已有的 Calibre 书库…')}</>
-        : detected ? <><span className="check"><Svg n="check" /></span>{t('找到 {n} 个 Calibre 书库（读取自 Calibre 设置，未扫描磁盘）', { n: LIBS.length })}</>
+        : detected ? <><span className="check"><Svg n="check" /></span>{tn('找到 {n} 个 Calibre 书库（读取自 Calibre 设置，未扫描磁盘）', LIBS.length)}</>
           : t('未发现 Calibre 书库')}
     </div>
     {scanning ? <div className="card ghost" /> : detected ? <>
@@ -165,7 +168,7 @@ function Welcome({ detected, setDetected, LIBS, real, next }) {
       </div>
       <div className="actions">
         <button className="btn pri" onClick={next} autoFocus>{t('从 Calibre 迁移 →')}</button>
-        <button className="btn" onClick={() => wip(t('新建空书库'))}>{t('新建空书库')}</button>
+        <button className="btn" onClick={newLib}>{t('新建空书库')}</button>
         <span className="spacer" />
         <span className="lnk" onClick={() => toast(t('本构建中书库路径由环境变量 BS_LIB 指定；文件夹选择器开发中'), { icon: 'folder' })}>{t('书库在别处…')}</span>
       </div>
@@ -176,7 +179,7 @@ function Welcome({ detected, setDetected, LIBS, real, next }) {
         <div><b>{t('从一个空书库开始')}</b><div className="meta">{t('之后可以把文件或文件夹直接拖进窗口。')}</div></div>
       </div>
       <div className="actions">
-        <button className="btn pri" onClick={() => wip(t('新建空书库'))}>{t('新建书库')}</button>
+        <button className="btn pri" onClick={newLib}>{t('新建书库')}</button>
         <span className="spacer" />
         <span className="lnk" onClick={() => setDetected(true)}>{t('我的 Calibre 书库在别处…')}</span>
       </div>
@@ -285,7 +288,7 @@ function Mapping({ annots, setAnnots, myatoms, setMyatoms, B, prev, start }) {
     <p className="hint">{t('映射预览为演示数据：当前构建只读使用 Calibre 的标准字段，自定义列映射将在后续版本生效。')}</p>
     <div className="actions">
       <button className="btn" onClick={prev}>{t('← 返回')}</button><span className="spacer" />
-      <span className="meta" style={{ marginRight: 6 }}>{t('{n} 本 · 只读附加', { n: fmt(B) })}</span>
+      <span className="meta" style={{ marginInlineEnd: 6 }}>{tn('{n} 本 · 只读附加', B)}</span>
       <button className="btn pri" onClick={start}>{t('开始迁移')}</button>
     </div>
   </>
@@ -314,7 +317,7 @@ function Progress({ prog, B, annots, myatoms, paused, setPaused, go }) {
     <div className="actions">
       <span className="lnk" onClick={() => setPaused(p => !p)}>{paused ? t('继续') : t('暂停')}</span>
       <span className="spacer" />
-      {metaDone && !thDone && <span className="meta" style={{ marginRight: 6 }}>{t('后台进度会显示在状态栏')}</span>}
+      {metaDone && !thDone && <span className="meta" style={{ marginInlineEnd: 6 }}>{t('后台进度会显示在状态栏')}</span>}
       <button className={'btn' + (thDone ? '' : ' pri')} disabled={!metaDone} onClick={() => finish(['library', { filter: 'all' }])}>{t('开始使用')}</button>
       {thDone && <button className="btn pri" onClick={() => go(5)} autoFocus>{t('查看迁移报告')}</button>}
     </div>
@@ -338,7 +341,7 @@ function Report({ B, selLibs }) {
         <span className="go lnk" onClick={() => finish(['library', { filter: 'inbox' }])}>{t('在 待整理 中查看 →')}</span></div>
       <div className="w"><Svg n="warn" className="i-warn" /><div className="t">{t('1 个复合列、1 个保存的搜索无法自动翻译')}<small>{t('#summary_len 保留为只读备注；“复杂查询”保存为原始文本')}</small></div>
         <span className="go lnk" onClick={() => finish(['settings', { tab: 'general' }])}>{t('打开设置 →')}</span></div>
-      <div className="w"><Svg n="info" className="i-info" /><div className="t">{t('发现 {n} 组可能重复的书', { n: selLibs.length > 1 ? 41 : 6 })}<small>{t('没有自动合并，等你确认')}</small></div>
+      <div className="w"><Svg n="info" className="i-info" /><div className="t">{tn('发现 {n} 组可能重复的书', selLibs.length > 1 ? 41 : 6)}<small>{t('没有自动合并，等你确认')}</small></div>
         <span className="go lnk" onClick={() => finish(['library', { filter: 'inbox' }])}>{t('在 待整理 中查看 →')}</span></div>
     </div>
     <p className="hint">{t('这份报告随时可以在 命令面板 → “重新运行迁移向导” 中再次打开。')}</p>

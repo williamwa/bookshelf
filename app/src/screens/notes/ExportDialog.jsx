@@ -10,10 +10,11 @@ import { toNote } from './Notes.jsx'
 import { Check, Seg } from '../settings/controls.jsx'
 import './notes.css'
 import './export.css'
-import { t } from '../../i18n.js'
+import { t, tn, fmtNum } from '../../i18n.js'
 
 const formats = () => [
   ['md', 'Markdown', '.md · Obsidian / Logseq'],
+  ['json', 'JSON', t('结构化数据，便于脚本处理')],
   ['html', 'HTML', t('单页，可打印')],
   ['pdf', 'PDF', t('排版好的笔记本')],
   ['anki', 'Anki CSV', t('正面高亮 · 背面批注')],
@@ -24,13 +25,26 @@ const COLOR_LABEL = { yellow: '🟨', green: '🟩', blue: '🟦', pink: '🟥',
 const colorNames = () => ({ yellow: t('黄'), green: t('绿'), blue: t('蓝'), pink: t('粉'), purple: t('紫') })
 const csv = s => `"${String(s ?? '').replace(/"/g, '""')}"`
 const d10 = iso => String(iso || '').slice(0, 10)
-const EXT = { md: 'md', notion: 'md', html: 'html', anki: 'csv', readwise: 'csv' }
+const EXT = { md: 'md', notion: 'md', html: 'html', anki: 'csv', readwise: 'csv', json: 'json' }
 const fileName = s => String(s).replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').trim().slice(0, 80) || 'notes'
 
-function build(fmt, notes, o) {
+/** Exported for the reader bench probe (JSON / Markdown export check). */
+export function build(fmt, notes, o) {
   const byBook = new Map()
   for (const n of notes) { const k = n.bk ?? n.bookId; if (!byBook.has(k)) byBook.set(k, []); byBook.get(k).push(n) }
   const chapNo = n => n.pos ?? (parseInt(String(n.chapter).replace(/\D+/g, '')) || 0)
+  if (fmt === 'json') {
+    // One object per book; content options (notes/dates/tags/colors) are honoured, chapters always kept.
+    const books = [...byBook.values()].map(items => ({
+      title: items[0].bookTitle, author: items[0].author || null,
+      highlights: items.slice().sort((a, b) => chapNo(a) - chapNo(b)).map(n => ({
+        text: n.text, ...(o.notes ? { note: n.note || null } : {}), chapter: n.chapter || null, cfi: n.cfi || null,
+        ...(o.colors ? { color: n.color } : {}), ...(o.dates ? { created: n.at } : {}), ...(o.tags ? { tags: n.tags || [] } : {}),
+        source: n.source || 'reader',
+      })),
+    }))
+    return JSON.stringify({ app: 'Bookshelf', version: 1, exported: new Date().toISOString(), count: notes.length, books }, null, 2) + '\n'
+  }
   if (fmt === 'anki') return ['front,back,tags', ...notes.map(n => [csv(n.text), csv((o.notes && n.note ? n.note + '<br>' : '') + '— ' + (n.chapter ? t('{book}，{chapter}', { book: n.bookTitle, chapter: n.chapter }) : n.bookTitle)), csv(['bookshelf', ...(n.tags || [])].join(' '))].join(','))].join('\n')
   if (fmt === 'readwise') return ['Highlight,Title,Author,Note,Location,Date', ...notes.map(n => [csv(n.text), csv(n.bookTitle), csv(n.author), csv(o.notes ? n.note : ''), csv(n.chapter), csv(d10(n.at))].join(','))].join('\n')
   if (fmt === 'html') {
@@ -101,9 +115,10 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
   const FORMATS = formats()
   const F = FORMATS.find(f => f[0] === fmt)
   const csvFmt = fmt === 'anki' || fmt === 'readwise'
+  const noLayout = csvFmt || fmt === 'json'
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); toast(t('已复制 {n} 条笔记（{fmt}）', { n: notes.length, fmt: F[1] }), { icon: 'copy' }) }
+    try { await navigator.clipboard.writeText(text); toast(tn('已复制 {n} 条笔记（{fmt}）', notes.length, { fmt: F[1] }), { icon: 'copy' }) }
     catch { toast(t('复制失败：剪贴板不可用')) }
   }
   const ext = EXT[fmt]
@@ -113,7 +128,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
     setBusy(true)
     try {
       const path = await saveTextFile(defName, text, ext)
-      if (path) { toast(t('已导出 {n} 条笔记：{path}', { n: notes.length, path }), { icon: 'export', ms: 6000 }); closeOverlay() }
+      if (path) { toast(tn('已导出 {n} 条笔记：{path}', notes.length, { path }), { icon: 'export', ms: 6000 }); closeOverlay() }
     } catch (e) { console.warn('export save', e); toast(t('导出失败：{err}', { err: String(e?.message || e) })) }
     finally { setBusy(false) }
   }
@@ -138,7 +153,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
           <div className="ex-checks">
             <Check on={o.notes} onChange={opt('notes')}>{t('包含批注')}</Check>
             <Check on={o.onlyNotes} onChange={opt('onlyNotes')}>{t('只导出有批注的高亮')}</Check>
-            <Check on={o.chapters} onChange={opt('chapters')} disabled={csvFmt}>{t('按章节分组')}</Check>
+            <Check on={o.chapters} onChange={opt('chapters')} disabled={noLayout}>{t('按章节分组')}</Check>
             <Check on={o.colors} onChange={opt('colors')} disabled={csvFmt}>{t('标注高亮颜色')}</Check>
             <Check on={o.dates} onChange={opt('dates')} disabled={csvFmt}>{t('包含日期')}</Check>
             <Check on={o.tags} onChange={opt('tags')} disabled={csvFmt}>{t('包含标签')}</Check>
@@ -148,7 +163,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
         </div>
 
         <div className="ex-prev">
-          <div className="ex-prev-h"><span>{t('预览 · {fmt}', { fmt: F[1] })}</span><span className="muted">{t('{n} 条 · {books} 本书 · {chars} 字符', { n: notes.length, books: nBooks, chars: text.length.toLocaleString() })}</span></div>
+          <div className="ex-prev-h"><span>{t('预览 · {fmt}', { fmt: F[1] })}</span><span className="muted">{t('{n} 条 · {books} 本书 · {chars} 字符', { n: notes.length, books: nBooks, chars: fmtNum(text.length) })}</span></div>
           <pre className={csvFmt ? 'csv' : ''}>{!given && !loaded ? '…' : notes.length ? text : t('（没有可导出的笔记）')}</pre>
         </div>
       </div>

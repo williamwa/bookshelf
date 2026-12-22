@@ -17,10 +17,15 @@ rayon.workspace = true
 rusqlite.workspace = true
 bs-calibre = { path = "../../crates/bs-calibre" }
 bs-pdf = { path = "../../crates/bs-pdf" }
+bs-library = { path = "../../crates/bs-library" }
 tauri = { version = "2", features = [] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff"] }
 tauri-plugin-dialog = "2"
 
+# window chrome, invisible bench window, WKWebView snapshots, App Nap control (hardening::busy)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSResponder", "NSView", "NSControl", "NSButton"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSResponder", "NSView", "NSControl", "NSButton", "NSImage"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "objc2-core-foundation", "NSData", "NSError", "NSProcessInfo", "NSString", "NSObject"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration"] }
+block2 = "0.6"

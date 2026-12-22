@@ -4,8 +4,11 @@
     python3 -I bench/shots.py --lib "<folder of public-domain books>" --out docs/images
 
 Launches the release binary in `shot` mode once per config; the app walks its
-scenes and logs `SCENE <name>`; we capture the window with `screencapture -l`
-(macOS; needs Screen Recording permission for the terminal). App data goes to a
+scenes, snapshots its own web view (WKWebView, `shot_capture`) into --out and
+logs `SCENE <name>`. The bench window stays invisible, so nothing flashes on
+screen. With BS_BENCH_VISIBLE=1 the window is shown and captured with
+`screencapture -l` instead (includes the native title bar; needs Screen
+Recording permission for the terminal). App data goes to a
 temp dir; the user's UI prefs are saved/restored by app/src/shotMode.js.
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
@@ -27,6 +30,9 @@ CONFIGS = [
     {"name": "dark", "lang": "en", "theme": "dark", "scenes": ["wall", "reader"], "fraction": 0.3},
     {"name": "zh", "lang": "zh", "theme": "light", "scenes": ["wall", "search"], "query": "alice"},
 ]
+# --i18n: layout check in other UI languages (long German words, CJK glyphs, RTL)
+I18N_SCENES = ["wall", "list", "book", "home", "notes", "settings", "devices", "palette", "menu", "onboarding", "reader"]
+CONFIGS_I18N = [{"name": l, "lang": l, "theme": "light", "scenes": I18N_SCENES, "pq": "a"} for l in ["ja", "de", "ar"]]
 
 
 def app_bin():
@@ -46,6 +52,8 @@ def main():
     ap.add_argument("--lib", required=True)
     ap.add_argument("--out", default=str(ROOT / "docs/images"))
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--i18n", action="store_true", help="UI-language layout check (ja/de/ar…) instead of README shots")
+    ap.add_argument("--langs", nargs="*", help="with --i18n: languages to shoot (default ja de ar)")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="bs-shots-"))
@@ -53,10 +61,16 @@ def main():
     swift_bin = str(tmp / "wins")
     subprocess.run(["swiftc", "-O", "-o", swift_bin, str(tmp / "w.swift")], check=True)
     data = tmp / "data"  # shared by configs, so highlights made in `en` show up later
-    for cfg in CONFIGS:
+    configs = CONFIGS
+    if a.i18n:
+        configs = [{**CONFIGS_I18N[0], "name": l, "lang": l} for l in a.langs] if a.langs else CONFIGS_I18N
+    for cfg in configs:
         if a.only and cfg["name"] not in a.only:
             continue
         log = tmp / f"{cfg['name']}.log"
+        visible = bool(os.environ.get("BS_BENCH_VISIBLE"))
+        if not visible:
+            cfg = {**cfg, "shot_dir": str(out.resolve())}  # the app snapshots itself; no window on screen
         env = {**os.environ, "BS_BENCH": "shot", "BS_BENCH_OUT": str(tmp / "r.json"),
                "BS_LIB": a.lib, "BS_DATA_DIR": str(data), "BS_BENCH_PARAMS": json.dumps(cfg)}
         p = subprocess.Popen([str(app_bin())], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=open(log, "w"))
@@ -69,11 +83,12 @@ def main():
                     if s in seen:
                         continue
                     seen.add(s)
-                    wid = window_id(swift_bin, p.pid)
                     dst = out / f"{cfg['name']}-{s}.png"
-                    if wid:
-                        subprocess.run(["screencapture", "-x", "-o", f"-l{wid}", str(dst)])
-                    print(("captured " if wid and dst.exists() else "MISSED ") + str(dst))
+                    if visible:
+                        wid = window_id(swift_bin, p.pid)
+                        if wid:
+                            subprocess.run(["screencapture", "-x", "-o", f"-l{wid}", str(dst)])
+                    print(("captured " if dst.exists() else "MISSED ") + str(dst))
         r = tmp / "r.json"
         if r.exists():
             print("  report:", r.read_text()[:600]); r.unlink()
@@ -83,7 +98,7 @@ def main():
         for line in log.read_text(errors="replace").splitlines():
             if "error" in line.lower() or "fatal" in line.lower():
                 print("  ", line[:300])
-    shutil.rmtree(tmp, ignore_errors=True)
+    if not os.environ.get("BS_SHOTS_KEEP"): shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

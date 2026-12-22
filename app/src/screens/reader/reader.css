@@ -168,3 +168,30 @@ mark.rd-hl.flash{animation:rd-flash 1.2s}
 .rd-bm:hover .acts{opacity:1}
 .rd-bm .acts button{width:22px;height:20px;border-radius:5px;display:grid;place-items:center;color:var(--rfg2)}
 .rd-bm .acts button:hover{background:color-mix(in srgb,var(--rfg) 10%,transparent);color:var(--rfg)}
+
+/* ---- slice 5: TOC/search tabs, search results, footnote actions, prefs scope ---- */
+.rd-tabs{gap:4px}
+.rd-tabs button{height:26px;padding:0 10px;border-radius:6px;font-size:13px;color:var(--rfg2)}
+.rd-tabs button.on{color:var(--rfg);font-weight:600;background:color-mix(in srgb,var(--rfg) 7%,transparent)}
+.rd-tabs .rd-sub{margin-left:auto;font-variant-numeric:tabular-nums}
+.rd-search .rd-x{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;color:var(--rfg2)}
+.rd-search .rd-x:hover{background:color-mix(in srgb,var(--rfg) 10%,transparent)}
+.rd-sprog{height:2px;margin:-4px 16px 6px;background:var(--rline);border-radius:1px;overflow:hidden}
+.rd-sprog i{display:block;height:100%;background:var(--racc);transition:width .15s}
+.rd-sres{padding:7px 16px;cursor:pointer;font-size:13px;line-height:1.55;color:var(--rfg2);overflow-wrap:anywhere}
+.rd-sres:hover{background:color-mix(in srgb,var(--rfg) 5%,transparent)}
+.rd-sres.cur{box-shadow:inset 2px 0 0 var(--racc);background:color-mix(in srgb,var(--racc) 7%,transparent)}
+.rd-sres mark{background:color-mix(in srgb,#C2410C 22%,transparent);color:var(--rfg);border-radius:2px;padding:0 1px}
+.rd-fn{display:flex;flex-direction:column;gap:8px;max-height:min(46vh,420px)}
+.rd-fn-t{overflow:auto;white-space:pre-line;min-height:0}
+.rd-fn-a{display:flex;justify-content:flex-end;gap:6px;flex:none}
+.rd-scope{display:inline-flex;gap:2px;margin-left:4px;vertical-align:middle}
+.rd-scope button{height:22px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--rfg2);border:1px solid transparent}
+.rd-scope button.on{color:var(--rfg);border-color:var(--rline);background:var(--rbg);font-weight:500}
+.rd-scope button:disabled{opacity:.4;cursor:default}
+.rd-filters .src.on{color:var(--racc)}
+
+/* macOS traffic lights (titleBarStyle Overlay): bar content starts past the zoom button, the bar is tall enough
+   for the buttons to sit centred in it, and the page/panels start below it (top safe area ≥ 40px) */
+.rd.tl .rd-top{padding-left:var(--rd-tl-l);height:var(--rd-top-h)}
+.rd.tl .rd-stage,.rd.tl .rd-panel{top:var(--rd-top-h)}

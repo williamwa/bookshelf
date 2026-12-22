@@ -1,0 +1,4 @@
+{
+ "_note": "Translate the values (English → Español); keep {placeholders}. Plural values need exactly: one, many, other. Then: node scripts/i18n.mjs --apply es src/i18n/missing/es.json",
+ "在浏览器中打开": "Open in browser"
+}

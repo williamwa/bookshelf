@@ -14,7 +14,7 @@ export const THEMES = {
   light: { get label() { return t('浅') }, bg: '#FFFFFF', fg: '#1F1F1F', dark: false },
   paper: { get label() { return t('纸') }, bg: '#F4ECD8', fg: '#3B3224', dark: false },
   dark: { get label() { return t('深') }, bg: '#1E1E1E', fg: '#D6D2CA', dark: true },
-  black: { get label() { return t('黑') }, bg: '#000000', fg: '#BDB8AF', dark: true },
+  black: { get label() { return t('纯黑') }, bg: '#000000', fg: '#BDB8AF', dark: true },
 }
 
 export const FONTS = {
@@ -25,7 +25,7 @@ export const FONTS = {
 }
 
 export const DEFAULT_TYPO = {
-  mode: 'mine', theme: 'paper', font: 'serif', fs: 19, lh: 1.8, margin: 72, align: 'justify', para: 'indent', layout: 'page',
+  mode: 'mine', theme: 'paper', font: 'serif', fs: 19, lh: 1.8, margin: 72, align: 'justify', para: 'indent', layout: 'page', zoom: 'fit-page',
 }
 
 /** Formats foliate-js can open, in order of preference. */

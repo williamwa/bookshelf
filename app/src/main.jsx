@@ -21,6 +21,11 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
   runUdProbe(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
+} else if (cfg.mode === 'library') {
+  const { runLibProbe } = await import('./libProbe.js')
+  runLibProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
 } else if (cfg.mode === 'ui-reader') {
   // the real UI, driven by a probe (bench/run.py --only app-reader-ui)
   const { initI18n } = await import('./i18n.js')
@@ -32,7 +37,7 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
 } else if (cfg.mode === 'shot') {
-  // README screenshots (bench/shots.py)
+  // README / i18n screenshots (bench/shots.py)
   const { prepShot, runShots } = await import('./shotMode.js')
   prepShot(cfg)
   const { initI18n } = await import('./i18n.js')
@@ -42,6 +47,28 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
   runShots(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e) + ' ' + (e?.stack ?? '') }, exit: true })
   })
+} else if (cfg.mode === 'reader-adapter') {
+  // ADR-0007 regression set: the reader adapter on every format (bench/run.py --only app-reader-adapter)
+  const { runReaderAdapterProbe } = await import('./readerProbe.js')
+  runReaderAdapterProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
+} else if (cfg.mode === 'csp-probe') {
+  // content security of the real reader (bench/run.py --only app-csp)
+  const { initI18n } = await import('./i18n.js')
+  await initI18n()
+  const { App } = await import('./shell/App.jsx')
+  root.render(<App />)
+  const { runCspProbe } = await import('./cspProbe.js')
+  runCspProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
+} else if (cfg.mode === 'bg-task') {
+  // the real UI idles while Rust runs the workload (hardening::maybe_bg_bench)
+  const { initI18n } = await import('./i18n.js')
+  await initI18n()
+  const { App } = await import('./shell/App.jsx')
+  root.render(<App />)
 } else if (cfg.mode) {
   await import('./app.css')
   const { Wall } = await import('./Wall.jsx')

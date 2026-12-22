@@ -5,7 +5,7 @@ import { get, set, nav, goBack, goFwd, openOverlay } from './store.js'
 import { toast, wip, MOD } from './ui/kit.jsx'
 import { devices } from './mock.js'
 import { switchLib, addLib, KIND } from './shell/libraries.js'
-import { t } from './i18n.js'
+import { t, tn } from './i18n.js'
 
 const M = MOD // '⌘' on mac, 'Ctrl+' elsewhere
 const sel = s => (s && Array.isArray(s.selection) ? s.selection : [])
@@ -26,11 +26,11 @@ function readSelected() {
 function sendSelected() {
   const n = selN(); const d = defaultDevice()
   if (!n) return
-  toast(t('已将 {n} 本书加入发送队列 → {device}（演示）', { n, device: d ? d.name : t('默认设备') }), { icon: 'dev' })
+  toast(tn('已将 {n} 本书加入发送队列 → {device}（演示）', n, { device: d ? d.name : t('默认设备') }), { icon: 'dev' })
 }
 function markDone() {
   const n = selN(); if (!n) return
-  toast(t('已将 {n} 本标为读完（演示）', { n }), { icon: 'done', undo: () => {} })
+  toast(tn('已将 {n} 本标为读完（演示）', n), { icon: 'done', undo: () => {} })
 }
 function trashSelected() {
   const n = selN(); if (!n) return

@@ -236,6 +236,7 @@ async function firstScreen(cfg) {
     lib_ready_since_rust_main: (c2.lib_ready_at_ms < 0 ? null : c2.lib_ready_at_ms - cfg.main_ms),
     fast_ready_since_rust_main: (c2.fast_ready_at_ms < 0 ? null : c2.fast_ready_at_ms - cfg.main_ms),
     fast_windows: c2.fast_windows,
+    pdfium_loaded: c2.pdfium_loaded,
     access: c2.access,
     js_until_tiles_in_dom_ms: domAt - t,
     js_until_decoded_ms: decPerf - t,

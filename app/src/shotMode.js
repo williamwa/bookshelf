@@ -18,6 +18,8 @@ export function prepShot(cfg) {
   window.__shotSaved = Object.fromEntries(KEEP.map(k => [k, localStorage.getItem(k)]))
   localStorage.setItem('bs-onboarded', '1')
   localStorage.setItem('bs-reader-help-off', 'true')
+  // the captured window may be in the background, where WebKit can pause CSS animations at frame 0
+  const st = document.createElement('style'); st.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}'; document.head.appendChild(st)
   localStorage.setItem('bs-ui', JSON.stringify({ theme: p.theme || 'light', lang: p.lang || 'en', view: 'wall', inspector: p.inspector ?? true, sidebar: true, coverSize: p.coverSize ?? 2, sort: p.sort || 'author' }))
 }
 
@@ -33,12 +35,20 @@ export async function runShots(cfg) {
   const find = re => w.rows.find(r => re.test(r.title))?.id
   const book = find(/pride/i) ?? w.rows[0].id
   const scene = async (name, settle = 1500) => {
+    invoke('bench_log', { msg: 'scene-start ' + name })
     await sleep(settle)
     // wait for every visible image (covers) to decode
     try { await until(() => [...document.images].every(i => i.complete && i.naturalWidth > 0), 15000, 'images') } catch {}
     await sleep(300)
-    await invoke('bench_log', { msg: 'SCENE ' + name })
-    await sleep(p.hold ?? 1800) // capture window
+    if (p.shot_dir) {
+      // in-app WKWebView snapshot: works while the bench window is invisible
+      const path = `${p.shot_dir}/${p.name}-${name}.png`
+      try { await invoke('bench_log', { msg: 'capture ' + name }); await invoke('shot_capture', { path }) } catch (e) { await invoke('bench_log', { msg: 'SHOT-ERR ' + name + ' ' + e }) }
+      await invoke('bench_log', { msg: 'SCENE ' + name })
+    } else {
+      await invoke('bench_log', { msg: 'SCENE ' + name })
+      await sleep(p.hold ?? 1800) // screencapture window (BS_BENCH_VISIBLE)
+    }
   }
   await sleep(2500) // covers decode
   for (const s of p.scenes || []) {
@@ -47,6 +57,16 @@ export async function runShots(cfg) {
     else if (s === 'book') { nav('book', { id: book }); await scene(s, 2500) }
     else if (s === 'home') { nav('home', {}); await scene(s, 2500) }
     else if (s === 'notes') { nav('notes', {}); await scene(s, 2000) }
+    else if (s === 'settings') { nav('settings', {}); await scene(s, 1500) }
+    else if (s === 'devices') { nav('devices', {}); await scene(s, 1500) }
+    else if (s === 'onboarding') { nav('onboarding', {}); await scene(s, 1500) }
+    else if (s === 'menu') {
+      // right-click menu on the first cover (long labels: "Send 3 books to device")
+      nav('library', {}); await sleep(1500)
+      const el = document.querySelector('.lib-cell, .lib-cv')
+      if (el) { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + 30, clientY: r.top + 40 })) }
+      await scene(s, 600); closeOverlay()
+    }
     else if (s === 'search') {
       nav('library', {}); await sleep(800)
       set({ query: p.query || 'alice' }); await scene(s, 1500); set({ query: '' })

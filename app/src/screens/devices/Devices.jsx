@@ -4,7 +4,7 @@ import { nav } from '../../store.js'
 import { Icon, toast, wip } from '../../ui/kit.jsx'
 import { devices, books, shelves, rnd } from '../../mock.js'
 import { Cover, Pill, Row, Seg, Select, Toggle, useLocal } from '../settings/controls.jsx'
-import { t } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import './devices.css'
 
 const gb = s => parseFloat(String(s || '0')) || 0
@@ -41,7 +41,7 @@ function UsbDevice({ d }) {
       <div className="dv-ic"><Icon name="dev" size={26} /></div>
       <div className="dv-title">
         <h1>{d.name}</h1>
-        <div className="sub"><Pill kind="ok">● {t('USB 已连接')}</Pill><span>{t('设备上 {n} 本', { n: d.books ?? 0 })}</span><span>·</span><span>{(d.formats || []).join(' / ')}</span></div>
+        <div className="sub"><Pill kind="ok">● {t('USB 已连接')}</Pill><span>{tn('设备上 {n} 本', d.books ?? 0)}</span><span>·</span><span>{(d.formats || []).join(' / ')}</span></div>
       </div>
       <div className="dv-storage">
         <div className="lbl"><span>{t('已用 {used} / {total} GB', { used: used.toFixed(1), total: total.toFixed(1) })}</span><span className="muted">{t('剩余 {free}', { free: d.free })}</span></div>
@@ -210,8 +210,8 @@ function OfflineDevice({ d }) {
       <span>{t('用 USB 线连接并解锁设备，Bookshelf 会自动识别，并回收笔记与阅读进度。')}</span>
       <div className="facts">
         <div><em>{t('上次同步')}</em><b>{d.lastSeen || '—'}</b></div>
-        <div><em>{t('设备上的书')}</em><b>{t('{n} 本', { n: 86 })}</b></div>
-        <div><em>{t('待发送')}</em><b>{t('{n} 本', { n: 3 })}</b></div>
+        <div><em>{t('设备上的书')}</em><b>{tn('{n} 本', 86)}</b></div>
+        <div><em>{t('待发送')}</em><b>{tn('{n} 本', 3)}</b></div>
       </div>
       <div className="btns">
         <button className="btn" onClick={() => wip(t('排队发送到设备'))}><Icon name="list" />{t('查看待发送')}</button>

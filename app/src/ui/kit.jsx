@@ -42,8 +42,10 @@ export const ICONS = {
   folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3.5l1.5 1.5h5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/>',
   keyboard: '<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 7h.5M6.5 7H7M9 7h.5M11.5 7h.5M5 9.5h6"/>',
 }
+// directional icons: mirrored when the UI is right-to-left (base.css [dir=rtl] .rtl-flip)
+const FLIP = new Set(['back', 'fwd', 'side', 'insp', 'list', 'toc'])
 export function Icon({ name, size = 16, style, className = '' }) {
-  return <svg className={'i ' + className} viewBox="0 0 16 16" width={size} height={size} style={style}
+  return <svg className={'i ' + (FLIP.has(name) ? 'rtl-flip ' : '') + className} viewBox="0 0 16 16" width={size} height={size} style={style}
     dangerouslySetInnerHTML={{ __html: ICONS[name] || ICONS.more }} />
 }
 
@@ -60,6 +62,7 @@ export function Toaster() {
   }, [])
   return <div className="toasts">{list.map(it =>
     <div className="toast" key={it.id}>{it.icon && <Icon name={it.icon} />}<span>{it.msg}</span>
+      {it.action && <button onClick={() => { it.action.run(); setList(l => l.filter(x => x !== it)) }}>{it.action.label}</button>}
       {it.undo && <button onClick={() => { it.undo(); setList(l => l.filter(x => x !== it)) }}>{t('撤销')}</button>}</div>)}</div>
 }
 

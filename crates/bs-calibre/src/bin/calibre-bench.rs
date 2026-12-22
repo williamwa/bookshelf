@@ -108,6 +108,16 @@ fn main() -> Result<()> {
             std::hint::black_box(&p);
             sort_ms.insert(format!("{k:?}"), json!(t.elapsed().as_secs_f64() * 1000.0));
         }
+        // M1: ICU ranks precomputed once at load, then integer sorts per request
+        let t = Instant::now();
+        let ranks = bs_calibre::sort::Ranks::compute(&lib, &coll);
+        sort_ms.insert("ranks_precompute(load)".into(), json!(t.elapsed().as_secs_f64() * 1000.0));
+        for k in [Key::TitleIcu, Key::AuthorIcu] {
+            let t = Instant::now();
+            let p = lib.sorted_ranked(k, &ranks, &coll);
+            sort_ms.insert(format!("{k:?}Ranked"), json!(t.elapsed().as_secs_f64() * 1000.0));
+            assert!(p == lib.sorted(k, &coll), "ranked {k:?} differs from ICU sort");
+        }
     }
 
     let mut search = Vec::new();

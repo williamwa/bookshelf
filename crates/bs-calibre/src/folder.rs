@@ -798,6 +798,30 @@ mod tests {
         assert_eq!(before, snapshot(root.path()));
     }
 
+    /// M0 §4.6: PDFium (190ms dlopen) must stay off the startup path. Opening
+    /// a folder library calls the PDF hook only for files not in the cache.
+    #[test]
+    fn warm_open_skips_pdf_hook() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let root = tempfile::tempdir().unwrap();
+        let side = tempfile::tempdir().unwrap();
+        for i in 0..3 {
+            std::fs::write(root.path().join(format!("scan {i}.pdf")), b"%PDF-1.4").unwrap();
+        }
+        let calls = AtomicUsize::new(0);
+        let hook = |_: &str, _: &Path| -> Option<Meta> {
+            calls.fetch_add(1, Ordering::Relaxed);
+            None
+        };
+        open(root.path(), side.path(), Some(&hook)).unwrap();
+        assert_eq!(calls.load(Ordering::Relaxed), 3, "cold scan reads each PDF once");
+        open(root.path(), side.path(), Some(&hook)).unwrap();
+        assert_eq!(calls.load(Ordering::Relaxed), 3, "warm open must not touch PDFium");
+        std::fs::write(root.path().join("new.pdf"), b"%PDF-1.4").unwrap();
+        open(root.path(), side.path(), Some(&hook)).unwrap();
+        assert_eq!(calls.load(Ordering::Relaxed), 4, "only the new file");
+    }
+
     fn snapshot(p: &Path) -> Vec<(String, Vec<u8>)> {
         let mut v = Vec::new();
         let mut st = vec![p.to_path_buf()];

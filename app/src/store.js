@@ -15,7 +15,7 @@ let state = {
   view: saved.view || 'wall',                // wall | list
   coverSize: saved.coverSize ?? 2,           // 0..4 → 92/116/140/172/214 px
   sort: saved.sort || 'added',               // added | title | author | pubdate
-  lang: saved.lang || (/^zh-(tw|hk|mo|hant)/i.test(navigator.language) ? 'zh-TW' : /^zh/i.test(navigator.language) ? 'zh' : 'en'),  // zh | zh-TW | en (i18n.js)
+  lang: saved.lang || '',                    // i18n/locales.js code; '' = first run → initI18n() detects from navigator.languages
   query: '',
   selection: [],                             // book ids (library)
   overlay: null,                             // {name: 'palette'|'shortcuts'|'import'|'export'|'contextmenu', props}

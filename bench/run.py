@@ -52,6 +52,11 @@ TARGETS = [
     ("pdf_first_page", "PDF 首页 ≤300ms（PDFium 代测；阅读视图为 pdf.js）", 300, "le"),
     ("highlights_restore", "高亮重开后精确恢复", True, "eq"),
     ("reading_data_persists", "阅读数据跨进程保存、书库间隔离", True, "eq"),
+    ("pdf_first_page_pdfjs", "PDF 首页 ≤300ms（阅读视图 pdf.js，新进程首开）", 300, "le"),
+    ("reader_adapter_ok", "阅读器适配层回归集通过（EPUB/MOBI/AZW3/FB2/CBZ/PDF）", True, "eq"),
+    ("content_security", "书内容不能执行脚本、不能联网（ADR-0020）", True, "eq"),
+    ("background_task_slowdown", "后台窗口 60s 后任务减速 <20%（Rust 线程）", 20, "le"),
+    ("pdfium_off_startup", "启动路径上无 PDFium 加载（M0 §4.6）", True, "eq"),
 ]
 
 
@@ -339,6 +344,151 @@ def step_reader_ui(args, R):
     R["app_reader_ui"] = {"write": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
 
 
+def step_reader_adapter(args, R):
+    """ADR-0007 regression set: the reader adapter (foliateEngine.js) on every reader format --
+    open/TOC/CFI round trip/highlight add+restore/search/footnote (text formats), page navigation (PDF/CBZ),
+    plus fresh-process open timings for PDFs (N-8, PDF 首页 via pdf.js)."""
+    if not app_bin():
+        R["app_reader_adapter"] = {"skipped": "app not built"}
+        return
+    corpus = ROOT / "data" / "corpus"
+    if not corpus.is_dir():
+        R["app_reader_adapter"] = {"skipped": "no corpus"}
+        return
+    import importlib.util  # bench/reader_fixtures.py (generated CC0 fixtures); run.py runs with -I, so load by path
+    spec = importlib.util.spec_from_file_location("reader_fixtures", Path(__file__).with_name("reader_fixtures.py"))
+    reader_fixtures = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader_fixtures)
+    lib = TMP / "reader-adapter-corpus"
+    shutil.rmtree(lib, ignore_errors=True)
+    lib.mkdir(parents=True)
+    # symlinks into the read-only corpus (+ one KF8 file under .azw3 to cover the extension)
+    picks = {"se-frankenstein.epub": None, "pg2701-images.epub": None, "derived-xiyouji-vertical.epub": None,
+             "pg24264-images-3.epub": None, "pg25297-images-kf8.mobi": "pg25297-images-kf8.azw3", "pg11.mobi": None,
+             "derived-peter-rabbit.cbz": None, "synth-bilingual-text.pdf": None, "alicesadventures88carr.pdf": None,
+             "nlc-jingdian-shiwen-v9-text.pdf": None, "little-nemo-1905-1914.pdf": None}
+    books = []
+    for src, alias in picks.items():
+        if (corpus / src).exists():
+            (lib / (alias or src)).symlink_to((corpus / src).resolve())
+            books.append(alias or src)
+    books += reader_fixtures.build(lib)
+    pdfs = [b for b in books if b.endswith(".pdf")]
+    ann = TMP / "ann-reader-adapter.json"
+    ann.unlink(missing_ok=True)
+    env = {"BS_CORPUS": lib, "BS_ANN": ann, "BS_DATA_DIR": TMP / "reader-adapter-data"}
+    par = {"books": books, "footnotes": ["se-frankenstein.epub", "fixture-lighthouse.fb2"]}
+    w = run_app("reader-adapter", {**env, "BS_BENCH_PARAMS": json.dumps({**par, "phase": "write"})}, timeout=420)
+    v = run_app("reader-adapter", {**env, "BS_BENCH_PARAMS": json.dumps({**par, "phase": "verify"})}, timeout=300)
+    # PDF first page: one fresh process per file and run (cold: pdf.js loaded + first page painted), 3 opens each
+    pdf_open = {}
+    for b in pdfs:
+        pdf_open[b] = [run_app("reader-adapter", {**env, "BS_BENCH_PARAMS": json.dumps({"books": [b], "phase": "open", "repeat": 3})})
+                       for _ in range(args.runs)]
+    R["app_reader_adapter"] = {"write": w, "verify": v, "pdf_open": pdf_open,
+                               "ok": bool(w.get("ok") and v.get("ok"))}
+
+
+def step_library(args, R):
+    """M2 slice 1 — the Bookshelf library in the real app: refuse import into a
+    folder library, create one, preview + import the corpus (job + progress
+    events), wall/detail/cover, edit + undo/redo, trash/restore, re-import =
+    duplicates; then ~1000 generated EPUBs for throughput (needs target/release/bslib).
+    Phase 2 (fresh process) checks persistence. Everything lives under bench/tmp."""
+    if not app_bin():
+        R["app_library"] = {"skipped": "app not built"}
+        return
+    corpus = ROOT / "data" / "corpus"
+    if not corpus.is_dir():
+        R["app_library"] = {"skipped": "no corpus"}
+        return
+    work = TMP / "library"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    params = {"phase": "import", "src": str(corpus), "newlib": str(work / "lib")}
+    bslib = BIN / f"bslib{EXE}"
+    n = int(os.environ.get("BS_LIBRARY_N", "1000"))
+    if bslib.exists() and n > 0:
+        subprocess.run([str(bslib), "gen-corpus", str(corpus), str(work / "gen"), str(n)], check=True, stdout=subprocess.DEVNULL)
+        params["big"] = str(work / "gen")
+    env = {"BS_LIB": corpus, "BS_DATA_DIR": work / "data", "BS_CORPUS": corpus}
+    w = run_app("library", {**env, "BS_BENCH_PARAMS": json.dumps(params)}, timeout=900)
+    v = {"skipped": "import phase failed"}
+    if w.get("expect_total") is not None:
+        vp = {"phase": "verify", "expect_total": w["expect_total"], "row": w["row"]}
+        v = run_app("library", {**env, "BS_LIB": work / "lib", "BS_BENCH_PARAMS": json.dumps(vp)})
+    R["app_library"] = {"import": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
+
+
+def step_csp(args, R):
+    """ADR-0020 in the real app: the malicious EPUB samples (generated, pointing at a
+    local beacon) open in the reader with nothing executed and no request reaching the
+    beacon — with all layers, and with the app CSP alone; then every corpus book still
+    renders under the CSP."""
+    if not app_bin():
+        R["app_csp"] = {"skipped": "app not built"}
+        return
+    import http.server
+    import threading
+    hits = []
+
+    class Beacon(http.server.BaseHTTPRequestHandler):
+        def _hit(self):
+            hits.append(f"{self.command} {self.path}")
+            self.send_response(204)
+            self.end_headers()
+        do_GET = do_POST = do_HEAD = do_OPTIONS = do_PUT = _hit
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Beacon)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    beacon = f"http://127.0.0.1:{srv.server_address[1]}"
+    samples = TMP / "csp-samples"
+    shutil.rmtree(samples, ignore_errors=True)
+    subprocess.run([sys.executable, "-I", ROOT / "bench/fixtures/malicious-epub/gen.py", "--out", samples, "--beacon", beacon],
+                   check=True, capture_output=True)
+    applog = TMP / "app-csp-probe.log"
+    out = {"beacon": beacon}
+    runs = [("malicious", samples, {"phase": "malicious", "beacon": beacon}),
+            ("malicious_app_csp_only", samples, {"phase": "malicious", "beacon": beacon, "bookCspOff": True})]
+    if (ROOT / "data" / "corpus").is_dir():
+        runs.append(("corpus", ROOT / "data" / "corpus", {"phase": "corpus", "beacon": beacon}))
+    for name, lib, params in runs:
+        data = TMP / f"csp-data-{name}"
+        shutil.rmtree(data, ignore_errors=True)
+        applog.unlink(missing_ok=True)
+        hits.clear()
+        r = run_app("csp-probe", {"BS_LIB": lib, "BS_DATA_DIR": data, "BS_BENCH_PARAMS": json.dumps(params)}, timeout=600)
+        lines = applog.read_text(encoding="utf-8", errors="replace").splitlines() if applog.exists() else []
+        r["beacon_hits"] = list(hits)
+        r["pwned_in_log"] = [l for l in lines if "PWNED" in l]
+        r["nav_blocked"] = [l for l in lines if l.startswith("[nav]")]
+        r["ok"] = bool(r.get("ok")) and not hits and not r["pwned_in_log"]
+        out[name] = r
+    srv.shutdown()
+    out["ok"] = all(v.get("ok") for k, v in out.items() if isinstance(v, dict))
+    R["app_csp"] = out
+
+
+def step_bg(args, R):
+    """M0 §4.2: background work runs on Rust threads, so hiding the window for
+    60s must not slow it (WebKit throttles hidden pages 10-17x; macOS App Nap
+    throttles the whole process). One launch: the app idles in the real UI
+    while a Rust thread times index-open + sort ranks visible, hidden 60s
+    without the App Nap guard, then hidden with it (hardening::busy)."""
+    if not app_bin():
+        R["app_bg"] = {"skipped": "app not built"}
+        return
+    big = ROOT / "data" / "synth" / "lib-50k"
+    lib = big if (big / "metadata.db").exists() else ensure_lib(args)
+    env = {"BS_LIB": lib, "BS_DATA_DIR": TMP / "bg-data", "BS_THUMBS": TMP / "bg-thumbs",
+           "BS_BENCH_PARAMS": json.dumps({"wait_s": 60, "reps": 7})}
+    R["app_bg"] = {**run_app("bg-task", env, timeout=400), "lib": str(lib)}
+
+
+
 STEPS = {
     "calibre": step_calibre,
     "cold": step_cold,
@@ -351,6 +501,12 @@ STEPS = {
     "app-reload": lambda a, R: step_reload(a, R),
     "app-userdata": lambda a, R: step_userdata(a, R),
     "app-reader-ui": lambda a, R: step_reader_ui(a, R),
+    "app-reader-adapter": lambda a, R: step_reader_adapter(a, R),
+
+
+    "app-library": lambda a, R: step_library(a, R),
+    "app-csp": lambda a, R: step_csp(a, R),
+    "app-bg": lambda a, R: step_bg(a, R),
 }
 
 
@@ -367,6 +523,10 @@ def summarize(R):
         S["app_first_screen_e2e"] = e2e
         S["warm_start_first_screen"] = e2e["p95"]
         notes["warm_start_first_screen"] = f"app spawn→首屏封面解码 p95 (n={e2e['n']}); painted={st[0]['startup'].get('painted')}"
+        pl = [r["startup"].get("pdfium_loaded") for r in st + R.get("app_startup_slow_index", []) if isinstance(r, dict) and "startup" in r]
+        if all(x is not None for x in pl):
+            S["pdfium_off_startup"] = not any(pl)
+            notes["pdfium_off_startup"] = f"bs_pdf::loaded() at first screen, {len(pl)} runs"
     if isinstance(R.get("app_reload"), dict) and "skipped" not in R["app_reload"]:
         S["app_reload_ok"] = all(v.get("ok") for v in R["app_reload"].values())
         S["app_reload_write_to_ui_s"] = max(v.get("write_to_report_s", -1) for v in R["app_reload"].values())
@@ -385,10 +545,19 @@ def summarize(R):
     elif st:
         S["cold_start_first_screen"] = S["warm_start_first_screen"]
         notes["cold_start_first_screen"] = "no cold run on this OS; = warm e2e"
+    bg = R.get("app_bg")
+    if isinstance(bg, dict) and bg.get("hidden_after_wait_ms"):
+        med = statistics.median
+        base = med(bg["visible_ms"])
+        S["background_task_slowdown"] = round((med(bg["hidden_after_wait_ms"]) / base - 1) * 100, 1)
+        notes["background_task_slowdown"] = (f"index open + sort ranks, median of {bg['reps']}: visible {base:.0f}ms; hidden 60s, "
+                                             f"no App Nap guard {med(bg['hidden_no_guard_ms']):.0f}ms; with guard {med(bg['hidden_after_wait_ms']):.0f}ms")
     cal = R.get("calibre")
     if cal:
-        S["sort"] = max((v for r in cal["runs"] for v in r["sort_ms"].values()), default=None)
-        notes["sort"] = "Rust-side worst key (ICU), excl. IPC"
+        # keys as the app sorts them: ICU keys via load-time ranks (TitleIcu/AuthorIcu are the old per-request path)
+        app_keys = lambda d: {k: v for k, v in d.items() if k not in ("TitleIcu", "AuthorIcu") and "(load)" not in k} if "TitleIcuRanked" in d else d
+        S["sort"] = max((v for r in cal["runs"] for v in app_keys(r["sort_ms"]).values()), default=None)
+        notes["sort"] = "Rust-side worst key as the app sorts (ICU via load-time ranks), excl. IPC"
         if not R.get("app_search"):
             S["instant_search"] = max(q["p95_ms"] for r in cal["runs"] for q in r["search"])
             notes["instant_search"] = "Rust-side only (app not run)"
@@ -432,6 +601,33 @@ def summarize(R):
         what = "API: write→restart→verify, 2 libraries" if key == "app_userdata" else "reader UI (foliate): hl+note+bookmark+position→restart"
         notes["reading_data_persists"] = "; ".join(filter(None, [notes.get("reading_data_persists"), what + (f" failed: {failed}" if failed else "") +
             ("" if all("checks" in (ud.get(ph) or {}) for ph in ("write", "verify")) else f" error: {ud}")]))
+    ra = R.get("app_reader_adapter")
+    if isinstance(ra, dict) and "skipped" not in ra:
+        S["reader_adapter_ok"] = bool(ra.get("ok"))
+        failed = [f"{r['book']}:{k}" for ph in ("write", "verify") for r in (ra.get(ph) or {}).get("results", [])
+                  for k, c in (r.get("checks") or {}).items() if not c.get("ok")]
+        notes["reader_adapter_ok"] = f"{len((ra.get('write') or {}).get('results', []))} books" + (f"; failed: {failed}" if failed else "") + \
+            ("" if all("results" in (ra.get(ph) or {}) for ph in ("write", "verify")) else f"; error: {str(ra)[:300]}")
+        cold, warm = {}, {}
+        for b, runs in (ra.get("pdf_open") or {}).items():
+            rr = [r["results"][0]["runs"] for r in runs if r.get("results") and r["results"][0].get("runs")]
+            if rr:
+                cold[b] = statistics.median(x[0]["total_ms"] for x in rr)
+                warm[b] = statistics.median(y["total_ms"] for x in rr for y in x[1:]) if any(len(x) > 1 for x in rr) else None
+        if cold:
+            S["pdf_first_page_pdfjs"] = max(cold.values())
+            notes["pdf_first_page_pdfjs"] = "file→first page painted, median of fresh processes; cold/warm ms: " + \
+                ", ".join(f"{b} {cold[b]:.0f}/{(warm[b] or 0):.0f}" for b in cold)
+    cs = R.get("app_csp")
+    if isinstance(cs, dict) and "skipped" not in cs:
+        S["content_security"] = bool(cs.get("ok"))
+        parts = []
+        for k, v in cs.items():
+            if isinstance(v, dict):
+                bk = v.get("books") or []
+                parts.append(f"{k}: {sum(1 for b in bk if b.get('ok'))}/{len(bk)} ok, beacon hits {len(v.get('beacon_hits', []))}, "
+                             f"PWNED {len(v.get('pwned_in_log', []))}" + (f", error {v.get('error') or v.get('fatal')}" if v.get('error') or v.get('fatal') else ""))
+        notes["content_security"] = "; ".join(parts)
     pdf = R.get("pdf", {}).get("files")
     if pdf:
         S["pdf_first_page"] = max(f.get("first_page_ms", 0) for f in pdf if "error" not in f)

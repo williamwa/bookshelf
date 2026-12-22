@@ -1,21 +1,21 @@
 // Reader screen (UI.md §4.4–4.6), ported from design/reader.html. Rendered full-window (no shell).
 // Content: real file via foliate-js when bookfile:// serves it; otherwise the built-in demo book.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { get, goBack, nav } from '../../store.js'
-import { annDel, annPut, bookDetail, bookFileUrl, readingGet, saveProgress } from '../../api.js'
-import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
+import { get, goBack, nav, openOverlay } from '../../store.js'
+import { annDel, annPut, bookDetail, bookFileUrl, readerPrefsGet, readerPrefsSet, readingGet, saveProgress, windowButtons, windowButtonsInfo, openExternal } from '../../api.js'
+import { Icon, toast, MOD } from '../../ui/kit.jsx'
 import { DemoEngine } from './demoEngine.js'
 import { FoliateEngine } from './foliateEngine.js'
 import { DEFAULT_TYPO, FONTS, HL, HL_KEYS, HL_NAMES, READABLE, THEMES } from './consts.js'
-import { lang, t, tErr } from '../../i18n.js'
+import { lang, t, tn, tErr } from '../../i18n.js'
 import './reader.css'
 
-const LS_TYPO = 'bs-reader-typo'
+const LS_TYPO = 'bs-reader-typo' // pre-slice-5 global typography (localStorage); migrated into reader prefs once
 const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d } catch { return d } }
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 
 // ---------- reading data (api.js "reading data"; persisted for real books only, never for the demo book) ----------
-const locale = () => ({ en: 'en', 'zh-TW': 'zh-TW' })[lang()] || 'zh-CN'
+const locale = () => ({ zh: 'zh-CN', ar: 'ar-u-nu-latn' })[lang()] || lang()
 /** Short localized time label: today → 14:05; this year → Mar 3 / 3月3日; else with year. */
 function timeLabel(ms) {
   if (!ms) return ''
@@ -25,11 +25,15 @@ function timeLabel(ms) {
 }
 /** Stored ann (kind 'hl') → reader/engine highlight. */
 const annToHl = a => ({ id: a.id, color: a.color || 'yellow', index: a.extra?.index, text: a.text || '', chapter: a.chapter || '',
-  order: a.pos ?? 0, note: a.note || '', fraction: a.fraction ?? null, created: a.created, time: timeLabel(a.created) })
+  order: a.pos ?? 0, note: a.note || '', fraction: a.fraction ?? null, created: a.created, time: timeLabel(a.created),
+  extra: a.extra && typeof a.extra === 'object' ? a.extra : null, source: a.extra?.source === 'kindle' ? 'kindle' : 'reader' })
 /** Reader highlight → stored ann. `created` is omitted when unknown (the store fills it). */
 function hlToAnn(h) {
   const a = { id: h.id, kind: 'hl', cfi: h.id, color: h.color || 'yellow', text: h.text || '', note: h.note || '', chapter: h.chapter || '',
-    pos: Number(h.order) || 0, fraction: h.fraction ?? null, extra: h.index != null ? { index: h.index } : null }
+    pos: Number(h.order) || 0, fraction: h.fraction ?? null, extra: null }
+  // keep whatever else the store had in extra (source, tags, …)
+  const extra = { ...(h.extra || {}), ...(h.index != null ? { index: h.index } : {}) }
+  if (Object.keys(extra).length) a.extra = extra
   if (h.created) a.created = h.created
   return a
 }
@@ -57,6 +61,20 @@ async function migrateLegacy(id, rd) {
   return { ...rd, cfi: typeof pos === 'string' ? pos : rd.cfi, anns }
 }
 
+/** Reader prefs: DEFAULT_TYPO ← global ← this book's override ("仅本书"). The pre-slice-5 localStorage
+ *  typography is imported as the global set once (only when the data dir has none; the key is left alone). */
+async function loadPrefs(id) {
+  let p = null
+  try { p = await readerPrefsGet(id ?? null) } catch (e) { console.warn('readerPrefsGet', e) }
+  let global = p?.global || null
+  if (!global) {
+    const legacy = lsGet(LS_TYPO, null)
+    if (legacy && typeof legacy === 'object') { global = legacy; readerPrefsSet(null, legacy).catch(() => {}) }
+  }
+  return { typo: { ...DEFAULT_TYPO, ...(global || {}), ...(p?.book || {}) }, scope: p?.book ? 'book' : 'all' }
+}
+const DEMO_CAPS = { fixed: false, highlights: true, search: false, scrolled: true, typography: true }
+
 async function loadBookFile(id, want) {
   const d = await bookDetail(id).catch(() => null)
   const fmts = (d?.formats || []).map(f => String(f?.fmt || '').toUpperCase()).filter(Boolean)
@@ -82,8 +100,12 @@ export function Reader({ params = {} }) {
   const hostRef = useRef(null), engRef = useRef(null)
   // liveRef: {id, skip} while a real (foliate) book is open; null for the demo book → nothing is saved.
   const liveRef = useRef(null), progRef = useRef(null), progT = useRef(0)
-  const [typo, setTypo] = useState(() => ({ ...DEFAULT_TYPO, ...lsGet(LS_TYPO, {}) }))
+  const [typo, setTypo] = useState(DEFAULT_TYPO)
   const typoRef = useRef(typo); typoRef.current = typo
+  const [scope, setScope] = useState('all')        // typography applies to 'all' books or this 'book' only
+  // {loaded, id, last (JSON of what's stored), t (debounce timer), pending}
+  const prefsRef = useRef({ loaded: false, id: null, last: '', t: 0, pending: null })
+  const [caps, setCaps] = useState(DEMO_CAPS)
   const [phase, setPhase] = useState('loading')
   const [src, setSrc] = useState(null)            // {kind:'foliate'|'demo', fmt?, reason?}
   const [meta, setMeta] = useState({ title: params.title || '', author: '' })
@@ -97,24 +119,36 @@ export function Reader({ params = {} }) {
   const [typoOpen, setTypoOpen] = useState(false)
   const [bar, setBar] = useState(null)            // {mode:'new'|'mark', rect, id?, text?}
   const [noteFor, setNoteFor] = useState(null)    // {id, rect}
-  const [fn, setFn] = useState(null)              // footnote popover {rect, text}
+  const [fn, setFn] = useState(null)              // footnote popover {rect, text, href?}
+  const [leftTab, setLeftTab] = useState('toc')   // left panel: 'toc' | 'search'
+  const [sq, setSq] = useState('')                // search query
+  const [sres, setSres] = useState(null)          // search results [{cfi, pre, match, post, label}] | null (not searched)
+  const [sprog, setSprog] = useState(1)           // search progress 0..1 (1 = idle/done)
+  const [scur, setScur] = useState(-1)            // index of the result last jumped to
+  const searchIn = useRef(null)
   const [idle, setIdle] = useState(false)
   const [help, setHelp] = useState(() => !lsGet('bs-reader-help-off', false))
 
   // ---------- engine callbacks (always call latest closures) ----------
   const cbRef = useRef({})
-  const cb = useMemo(() => Object.fromEntries(['relocate', 'select', 'mark', 'pointerDown', 'footnote', 'key', 'activity']
+  const cb = useMemo(() => Object.fromEntries(['relocate', 'select', 'mark', 'pointerDown', 'footnote', 'key', 'activity', 'externalLink']
     .map(k => [k, (...a) => cbRef.current[k]?.(...a)])), [])
 
   // ---------- open book ----------
   useEffect(() => {
     let dead = false, eng = null
-    setPhase('loading'); setHls([]); setBms([]); setBar(null); setNoteFor(null); setSide(null)
+    setPhase('loading'); setHls([]); setBms([]); setBar(null); setNoteFor(null); setSide(null); setFn(null)
+    setSres(null); setSq(''); setScur(-1); setSprog(1)
     liveRef.current = null
+    prefsRef.current = { loaded: false, id: null, last: '', t: 0, pending: null }
     ;(async () => {
+      const prefsP = loadPrefs(id)
       let r = { reason: t('没有指定书籍') }
       if (id != null) r = await loadBookFile(id, params.fmt).catch(e => ({ reason: String(e) }))
+      const pr = await prefsP
       if (dead) return
+      typoRef.current = pr.typo; setTypo(pr.typo); setScope(pr.scope)
+      prefsRef.current = { loaded: true, id: id ?? null, last: JSON.stringify([pr.typo, pr.scope]), t: 0, pending: null }
       if (r.detail) setMeta(m => ({ title: r.detail.title || m.title, author: (r.detail.authors || []).join(' & ') }))
       let info = null
       if (r.file) {
@@ -153,14 +187,43 @@ export function Reader({ params = {} }) {
         setHls(info.highlights || [])
       }
       engRef.current = eng
+      setCaps(eng.caps || DEMO_CAPS)
       setMeta(m => ({ title: (eng.kind === 'demo' ? info.title : info.title || m.title) || m.title, author: (eng.kind === 'demo' ? info.author : m.author || info.author) || '' }))
       setToc(info.toc || [])
       setPhase('ready')
     })()
-    return () => { dead = true; flushProgress(); liveRef.current = null; engRef.current = null; try { eng?.destroy() } catch {} }
+    return () => { dead = true; flushProgress(); flushPrefs(); liveRef.current = null; engRef.current = null; try { eng?.destroy() } catch {} }
   }, [id, params.fmt, params.cfi, cb])
 
-  useEffect(() => { lsSet(LS_TYPO, typo); engRef.current?.setTypo(typo) }, [typo])
+  useEffect(() => { engRef.current?.setTypo(typo); queuePrefs(typo, scope) }, [typo, scope]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------- reader prefs (global or 仅本书) ----------
+  function flushPrefs() {
+    const p = prefsRef.current
+    clearTimeout(p.t)
+    const job = p.pending; p.pending = null
+    if (!job) return
+    const write = job.scope === 'book' && job.id != null
+      ? readerPrefsSet(job.id, job.typo)
+      : (job.id != null && job.dropBook ? readerPrefsSet(job.id, null) : Promise.resolve()).then(() => readerPrefsSet(null, job.typo))
+    write.catch(e => { console.warn('readerPrefsSet', e); toast(t('排版设置保存失败：{error}', { error: tErr(e) }), { icon: 'x' }) })
+  }
+  function queuePrefs(tp, sc, dropBook = false) {
+    const p = prefsRef.current
+    if (!p.loaded) return
+    const key = JSON.stringify([tp, sc])
+    if (key === p.last && !dropBook) return
+    p.last = key
+    p.pending = { id: p.id, typo: tp, scope: sc, dropBook: dropBook || !!p.pending?.dropBook }
+    clearTimeout(p.t); p.t = setTimeout(flushPrefs, 300)
+  }
+  /** 应用到所有书 / 仅本书. Switching back to "all" drops the book's override and makes the current settings global. */
+  const changeScope = sc => {
+    if (sc === scope || (sc === 'book' && prefsRef.current.id == null)) return
+    setScope(sc)
+    if (sc === 'all') queuePrefs(typo, sc, true)
+    toast(sc === 'book' ? t('排版仅应用到本书') : t('排版应用到所有书'), { icon: 'done' })
+  }
 
   // ---------- persistence ----------
   function flushProgress() {
@@ -263,8 +326,49 @@ export function Reader({ params = {} }) {
     toast(t('已添加书签 · {pct}%', { pct: Math.round(b.fraction * 100) }), { icon: 'want' })
   }
 
+  // ---------- in-book search ----------
+  const openSearch = () => {
+    setTocOpen(true); setLeftTab('search')
+    setTimeout(() => { searchIn.current?.focus(); searchIn.current?.select() }, 30)
+  }
+  const runSearch = async q => {
+    const e = eng(); q = (q ?? sq).trim()
+    setScur(-1)
+    if (!e || !q) { e?.clearSearch?.(); setSres(null); setSprog(1); return [] }
+    if (!caps.search || !e.search) { setSres([]); setSprog(1); return [] }
+    setSres([]); setSprog(0)
+    const res = await e.search(q, { onProgress: setSprog, onResults: setSres })
+    if (res) { setSres(res); setSprog(1) }
+    return res
+  }
+  const showResult = (i, list = sres) => {
+    const r = list?.[i]; if (!r) return
+    setScur(i); closePops()
+    eng()?.showResult(r)
+    if (innerWidth < 900) setTocOpen(false)
+  }
+  const stepResult = d => { if (sres?.length) showResult(((scur < 0 ? (d > 0 ? -1 : 0) : scur) + d + sres.length) % sres.length) }
+  const closeSearch = () => { eng()?.clearSearch?.(); setSres(null); setSq(''); setScur(-1); setSprog(1); setLeftTab('toc') }
+
+  // ---------- table of contents: keep the current chapter in view ----------
+  const tocList = useRef(null)
+  useEffect(() => {
+    if (!tocOpen || leftTab !== 'toc') return
+    tocList.current?.querySelector('.rd-toc.cur')?.scrollIntoView({ block: 'nearest' })
+  }, [tocOpen, leftTab, loc.tocIdx])
+
+  const exportNotes = () => openOverlay('export', {
+    scope: 'book', bookId: src?.kind === 'foliate' ? id : null, title: meta.title,
+    notes: hls.map(h => ({ ...hlToAnn(h), created: h.created, authors: meta.author })),
+  })
+
   // test hook for the `ui-reader` bench probe (bench mode only)
-  if (['ui-reader', 'shot'].includes(window.__cfg?.mode)) window.__bsReader = { eng, addHL, saveNote, bookmark, exit, get: () => ({ phase, src, hls, bms, loc }) }
+  if (['ui-reader', 'shot', 'csp-probe'].includes(window.__cfg?.mode)) window.__bsReader = {
+    eng, addHL, saveNote, bookmark, exit, runSearch, showResult, openSearch, closeSearch, exportNotes,
+    setTypo: p => setTypo(o => ({ ...o, ...p })), setScope: changeScope, flushPrefs, setTocOpen,
+    get: () => ({ phase, src, hls, bms, loc, typo, scope, caps, toc, sres, sprog, scur, fn, tocOpen, leftTab, idle, wb, wbState: { ...wbState.current }, panels: { tocOpen, notesOpen, side: !!side, typoOpen, bar: !!bar, noteFor: !!noteFor, fn: !!fn } }),
+    windowButtonsInfo,
+  }
 
   // ---------- keyboard ----------
   const onKey = e => {
@@ -274,7 +378,7 @@ export function Reader({ params = {} }) {
     const mod = e.metaKey || e.ctrlKey, k = e.key
     wake()
     if (mod) {
-      if (k.toLowerCase() === 'f') { e.preventDefault(); wip(t('书内搜索')) }
+      if (k.toLowerCase() === 'f') { e.preventDefault(); openSearch() }
       else if (k.toLowerCase() === 'd') { e.preventDefault(); bookmark() }
       return
     }
@@ -282,7 +386,7 @@ export function Reader({ params = {} }) {
     if (/^[1-5]$/.test(k) && eng()?.hasSelection()) { e.preventDefault(); addHL(HL_KEYS[+k - 1]); return }
     if (k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); closePops(); k === 'ArrowRight' ? eng()?.right() : eng()?.next() }
     else if (k === 'ArrowLeft' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); closePops(); k === 'ArrowLeft' ? eng()?.left() : eng()?.prev() }
-    else if (k === 't' || k === 'T') setTocOpen(v => !v)
+    else if (k === 't' || k === 'T') { if (tocOpen && leftTab !== 'toc') setLeftTab('toc'); else { setLeftTab('toc'); setTocOpen(v => !v) } }
     else if (k === 'n' || k === 'N') { setSide(null); setNotesOpen(v => !v) }
     else if (k === 'a' || k === 'A') setTypoOpen(v => !v)
     else if (k === 'Escape') {
@@ -307,52 +411,115 @@ export function Reader({ params = {} }) {
     return () => { removeEventListener('keydown', k); removeEventListener('mousemove', w); removeEventListener('mousedown', w); clearTimeout(idleT.current) }
   }, [])
 
+  // ---------- macOS traffic lights (close/min/zoom) ----------
+  // They float over the window (titleBarStyle Overlay): fade them with our own chrome while reading, never while a
+  // panel/popover is open, and give them back on the way out. Native fullscreen hides them itself → hands off.
+  const [wb, setWb] = useState(null)              // {hidden, fullscreen, center_y, right_x} | null (not macOS)
+  const wbState = useRef({ calls: 0, err: null, visible: true })
+  useEffect(() => {
+    let alive = true
+    const q = () => windowButtonsInfo().then(i => { if (alive) setWb(i || null) }).catch(() => {})
+    q(); addEventListener('resize', q)
+    return () => {
+      alive = false; removeEventListener('resize', q)
+      windowButtons(true).catch(e => console.warn('window_buttons', e))
+    }
+  }, [])
+  const panelOpen = !!(tocOpen || notesOpen || side || typoOpen || bar || noteFor || fn)
+  const hideButtons = idle && !panelOpen && !wb?.fullscreen
+  useEffect(() => {
+    if (wb?.fullscreen) return
+    const st = wbState.current
+    st.calls++; st.visible = !hideButtons
+    windowButtons(!hideButtons).then(() => { st.err = null }, e => { st.err = String(e); console.warn('window_buttons', e) })
+  }, [hideButtons, wb?.fullscreen])
+
   cbRef.current = {
     relocate: l => { setLoc(l); queueProgress(l) },
     select: ({ rect, text }) => { setFn(null); setBar({ mode: 'new', rect, text }) },
     mark: ({ id: mid, rect }) => setBar({ mode: 'mark', id: mid, rect }),
     pointerDown: () => { setBar(null); setFn(null); setTypoOpen(false); setNoteFor(null) },
-    footnote: f => setFn(f),
+    footnote: f => { setBar(null); setFn(f) },
+    externalLink: href => {
+      if (!href) return
+      const ok = /^(https?:|mailto:)/i.test(href)
+      toast(t('外部链接：{url}', { url: href }), {
+        icon: 'export', ms: 8000,
+        action: ok ? { label: t('在浏览器中打开'), run: () => openExternal(href).catch(e => toast(String(e))) } : undefined,
+      })
+    },
     key: onKey,
     activity: wake,
   }
 
-  const cls = ['rd', idle && 'idle', tocOpen && 'toc-open', notesOpen && 'notes-open', typo.layout === 'scroll' && 'scroll'].filter(Boolean).join(' ')
+  const layout = caps.scrolled ? typo.layout : 'page'
+  const cls = ['rd', idle && 'idle', tocOpen && 'toc-open', notesOpen && 'notes-open', layout === 'scroll' && 'scroll'].filter(Boolean).join(' ')
   const th = THEMES[typo.theme] || THEMES.paper
   const pct = Math.round((loc.fraction || 0) * 100)
   const isDemo = src?.kind === 'demo'
   const [hlKeysA, hlKeysB = ''] = t('选中后按 {keys} 直接高亮').split('{keys}')
 
-  return <div className={cls} data-t={typo.theme} style={{ '--rbg': th.bg, '--rfg': th.fg }}>
+  // keep the top bar clear of the traffic lights: left inset past the zoom button, bar tall enough to centre them
+  const tl = wb && !wb.fullscreen ? { '--rd-tl-l': Math.max(78, Math.round(wb.right_x + 14)) + 'px', '--rd-top-h': Math.max(46, Math.round(wb.center_y * 2)) + 'px' } : null
+  return <div className={cls + (tl ? ' tl' : '')} data-t={typo.theme} style={{ '--rbg': th.bg, '--rfg': th.fg, ...tl }}>
     <header className="rd-top" data-tauri-drag-region>
       <button className="rd-tbtn" title={t('返回（Esc）')} onClick={exit}><Icon name="back" />{t('书库')}</button>
-      <button className={'rd-tbtn' + (tocOpen ? ' on' : '')} title={t('目录（T）')} onClick={() => setTocOpen(v => !v)}><Icon name="toc" /></button>
+      <button className={'rd-tbtn' + (tocOpen && leftTab === 'toc' ? ' on' : '')} title={t('目录（T）')} onClick={() => { if (tocOpen && leftTab !== 'toc') setLeftTab('toc'); else { setLeftTab('toc'); setTocOpen(v => !v) } }}><Icon name="toc" /></button>
       <div className="rd-ttl" data-tauri-drag-region>
         <b>{meta.title || t('阅读器')}</b>{loc.chapterLabel ? <> · <span>{loc.chapterLabel}</span></> : null}
         {isDemo && <span className="rd-badge" title={src.reason || ''}>{t('示例书')}</span>}
         {src?.kind === 'foliate' && src.fmt && <span className="rd-badge fmt">{src.fmt}</span>}
       </div>
-      <button className="rd-tbtn" title={t('书内搜索（{key}）', { key: MOD + 'F' })} onClick={() => wip(t('书内搜索'))}><Icon name="search" /></button>
+      <button className={'rd-tbtn' + (tocOpen && leftTab === 'search' ? ' on' : '')} title={t('书内搜索（{key}）', { key: MOD + 'F' })} onClick={() => tocOpen && leftTab === 'search' ? setTocOpen(false) : openSearch()}><Icon name="search" /></button>
       <button className={'rd-tbtn' + (typoOpen ? ' on' : '')} title={t('排版（A）')} onMouseDown={e => e.stopPropagation()} onClick={() => setTypoOpen(v => !v)}><span className="rd-aa">Aa</span></button>
       <button className={'rd-tbtn' + (notesOpen ? ' on' : '')} title={t('笔记（N）')} onClick={() => { setSide(null); setNotesOpen(v => !v) }}><Icon name="note" /><span className="rd-num">{hls.length}</span></button>
       <button className={'rd-tbtn rd-bmbtn' + (marked ? ' on' : '')} title={marked ? t('移除书签（{key}）', { key: MOD + 'D' }) : t('书签（{key}）', { key: MOD + 'D' })} onClick={bookmark}><Icon name="want" /></button>
     </header>
 
     <aside className="rd-panel left">
-      <div className="rd-phd"><h3>{t('目录')}</h3><span className="rd-sub">{toc.length ? t('{n} 项', { n: toc.length }) : ''}</span></div>
-      <div className="rd-list">
+      <div className="rd-phd rd-tabs">
+        <button className={leftTab === 'toc' ? 'on' : ''} onClick={() => setLeftTab('toc')}>{t('目录')}</button>
+        <button className={leftTab === 'search' ? 'on' : ''} onClick={openSearch}>{t('搜索')}</button>
+        <span className="rd-sub">{leftTab === 'toc' ? (toc.length ? t('{n} 项', { n: toc.length }) : '')
+          : sres?.length ? (scur >= 0 ? `${scur + 1} / ${sres.length}` : t('{n} 处', { n: sres.length })) : ''}</span>
+      </div>
+      {leftTab === 'toc' ? <div className="rd-list" ref={tocList}>
         {!toc.length && <p className="rd-empty">{phase === 'loading' ? t('正在加载…') : t('这本书没有目录')}</p>}
         {toc.map((it, i) => <div key={i} className={'rd-toc' + (i === loc.tocIdx ? ' cur' : '')} style={{ paddingLeft: 16 + it.depth * 14 }}
           onClick={() => { eng()?.goTo(it.target); if (innerWidth < 900) setTocOpen(false) }}>
-          <span>{it.label}</span>{loc.tocFracs?.[i] != null && <span className="pg">{Math.round(loc.tocFracs[i] * 100)}%</span>}
+          <span>{it.label}</span>{i === loc.tocIdx ? <span className="pg">{t('当前')}</span> : loc.tocFracs?.[i] != null && <span className="pg">{Math.round(loc.tocFracs[i] * 100)}%</span>}
         </div>)}
-      </div>
+      </div> : <>
+        <label className="rd-search"><Icon name="search" size={14} />
+          <input ref={searchIn} placeholder={t('在书中搜索')} value={sq} disabled={!caps.search}
+            onChange={e => setSq(e.target.value)}
+            onKeyDown={e => {
+              e.stopPropagation()
+              if (e.key === 'Enter') { e.preventDefault(); if (sres?.length && sq.trim() && sprog >= 1 && e.target.dataset.q === sq.trim()) stepResult(e.shiftKey ? -1 : 1); else { e.target.dataset.q = sq.trim(); runSearch(sq) } }
+              else if (e.key === 'Escape') { e.preventDefault(); if (sq) { setSq(''); runSearch('') } else { closeSearch(); setTocOpen(false) } }
+            }} />
+          {sq && <button className="rd-x" title={t('清除')} onClick={() => { setSq(''); runSearch(''); searchIn.current?.focus() }}><Icon name="x" size={12} /></button>}
+        </label>
+        {sprog < 1 && <div className="rd-sprog"><i style={{ width: Math.round(sprog * 100) + '%' }} /></div>}
+        <div className="rd-list">
+          {!caps.search && <p className="rd-empty">{caps.fixed ? t('PDF 和漫画是固定版式，暂不支持书内搜索') : t('示例书不支持书内搜索')}</p>}
+          {caps.search && sres == null && <p className="rd-empty">{t('输入关键词后按 ↵ 搜索')}<br /><small>{t('↵ 下一处 · ⇧↵ 上一处')}</small></p>}
+          {caps.search && sres?.length === 0 && sprog >= 1 && <p className="rd-empty">{t('没有找到“{q}”', { q: sq.trim() })}</p>}
+          {sres?.map((r, i) => <div key={r.cfi + i}>
+            {(i === 0 || sres[i - 1].label !== r.label) && r.label && <div className="rd-chap"><span>{r.label}</span></div>}
+            <div className={'rd-sres' + (i === scur ? ' cur' : '')} onClick={() => showResult(i)}>
+              {r.pre}<mark>{r.match}</mark>{r.post}
+            </div>
+          </div>)}
+          {sres?.length >= 1000 && <p className="rd-empty"><small>{t('只显示前 1000 处')}</small></p>}
+        </div>
+      </>}
     </aside>
 
     <div className="rd-stage">
       <div className="rd-host" ref={hostRef} />
       {phase === 'loading' && <div className="rd-loading"><i className="spin" />{t('正在打开…')}</div>}
-      {typo.layout !== 'scroll' && <>
+      {layout !== 'scroll' && <>
         <div className="rd-edge l" title={t('上一页')} onClick={() => { closePops(); eng()?.left() }} />
         <div className="rd-edge r" title={t('下一页')} onClick={() => { closePops(); eng()?.right() }} />
       </>}
@@ -362,7 +529,7 @@ export function Reader({ params = {} }) {
       bms={bms} bmCur={bmHere} onBmGo={goBm} onBmDel={delBm}
       onClose={() => setNotesOpen(false)} onBack={() => setSide(null)}
       onReveal={h => eng()?.reveal(h.id)} onDelete={h => delHL(h.id)}
-      onEdit={(h, rect) => setNoteFor({ id: h.id, rect })} author={meta.author} />
+      onEdit={(h, rect) => setNoteFor({ id: h.id, rect })} onExport={exportNotes} />
 
     <footer className="rd-bottom">
       <span className="lbl-l">{loc.left}</span>
@@ -371,30 +538,31 @@ export function Reader({ params = {} }) {
         {(loc.ticks || []).map((tk, i) => <div key={i} className="tick" style={{ left: (tk.f * 100) + '%' }} title={tk.label} />)}
         <div className="knob" style={{ left: pct + '%' }} />
       </div>
-      <span className="lbl-r">{pct}%{loc.minutes ? ' · ' + t('本章剩 {n} 分钟', { n: loc.minutes }) : ''}</span>
+      <span className="lbl-r">{pct}%{loc.minutes ? ' · ' + tn('本章剩 {n} 分钟', loc.minutes) : ''}</span>
     </footer>
 
-    {bar && <SelBar bar={bar} hl={bar.mode === 'mark' ? hls.find(h => h.id === bar.id) : null}
+    {bar && <SelBar bar={bar} canMark={caps.highlights} hl={bar.mode === 'mark' ? hls.find(h => h.id === bar.id) : null}
       onColor={pickColor} onNote={openNote} onCopy={onCopy} onDelete={() => delHL(bar.id)}
       onDict={() => explain('dict')} onAI={() => explain('ai')} />}
     {noteFor && <NoteBox key={noteFor.id} at={noteFor.rect} isDemo={isDemo} initial={hls.find(h => h.id === noteFor.id)?.note || ''}
       onSave={v => saveNote(noteFor.id, v)} onCancel={() => setNoteFor(null)} />}
-    {fn && <div className="rd-fn" style={{ left: Math.max(8, Math.min(innerWidth - 380, fn.rect.left)), top: fn.rect.bottom + 8 }}>{fn.text}</div>}
-    {typoOpen && <TypoPanel typo={typo} set={p => setTypo(o => ({ ...o, ...p }))} onClose={() => setTypoOpen(false)} />}
+    {fn && <Footnote fn={fn} onClose={() => setFn(null)} onJump={fn.href && eng()?.followLink ? () => { setFn(null); eng().followLink(fn.href) } : null} />}
+    {typoOpen && <TypoPanel typo={typo} caps={caps} scope={scope} canBook={src?.kind === 'foliate'} onScope={changeScope}
+      set={p => setTypo(o => ({ ...o, ...p }))} onClose={() => setTypoOpen(false)} />}
 
     {help && phase === 'ready' && <div className="rd-help">
       <button className="x" onClick={() => { setHelp(false); lsSet('bs-reader-help-off', true) }}>×</button>
       {isDemo && <div className="why"><b>{t('正在显示示例书')}</b>{params.title ? t('：《{title}》', { title: params.title }) : ''}{src.reason ? t('，{reason}', { reason: src.reason }) : ''}{t('。')}</div>}
       <b>{t('试试：')}</b>{t('选中一段文字 → 点颜色高亮 / ✎ 批注 / ✦ 解释')}<br />
       {t('← → 或点击两侧翻页')} · <kbd>T</kbd> {t('目录')} · <kbd>N</kbd> {t('笔记')} · <kbd>A</kbd> {t('排版')}<br />
-      {hlKeysA}<kbd>1</kbd>–<kbd>5</kbd>{hlKeysB}{isDemo ? <> · {t('点击上标 [1] 看脚注')}</> : null}<br />
+      {hlKeysA}<kbd>1</kbd>–<kbd>5</kbd>{hlKeysB} · {isDemo ? t('点击上标 [1] 看脚注') : t('点击注释标记看脚注')} · <kbd>{MOD}F</kbd> {t('搜索')}<br />
       {t('停止操作 2.5 秒后界面自动淡出')}
     </div>}
   </div>
 }
 
 // ---------- selection toolbar ----------
-function SelBar({ bar, hl, onColor, onNote, onCopy, onDelete, onDict, onAI }) {
+function SelBar({ bar, hl, canMark = true, onColor, onNote, onCopy, onDelete, onDict, onAI }) {
   const ref = useRef(null)
   const [pos, setPos] = useState({ left: -9999, top: -9999 })
   useLayoutEffect(() => {
@@ -406,13 +574,35 @@ function SelBar({ bar, hl, onColor, onNote, onCopy, onDelete, onDict, onAI }) {
   }, [bar])
   const mark = bar.mode === 'mark'
   return <div className="rd-selbar" ref={ref} style={pos} onMouseDown={e => { e.preventDefault(); e.stopPropagation() }}>
-    {HL_KEYS.map((k, i) => <button key={k} className={'dot' + (hl?.color === k ? ' cur' : '')} title={t('{name}（{n}）', { name: HL_NAMES[k], n: i + 1 })}
-      style={{ background: HL[k] }} onClick={() => onColor(k)} />)}
-    <span className="sep" />
-    <button className="ab" onClick={onNote}>✎ {t('批注')}</button>
+    {canMark && <>
+      {HL_KEYS.map((k, i) => <button key={k} className={'dot' + (hl?.color === k ? ' cur' : '')} title={t('{name}（{n}）', { name: HL_NAMES[k], n: i + 1 })}
+        style={{ background: HL[k] }} onClick={() => onColor(k)} />)}
+      <span className="sep" />
+      <button className="ab" onClick={onNote}>✎ {t('批注')}</button>
+    </>}
     <button className="ab" onClick={onCopy}>⧉ {t('复制')}</button>
     {mark ? <button className="ab del" onClick={onDelete}>{t('删除')}</button>
       : <><button className="ab" onClick={onDict}>📖 {t('查词')}</button><button className="ab ai" onClick={onAI}>✦ {t('解释')}</button></>}
+  </div>
+}
+
+// ---------- footnote popover ----------
+function Footnote({ fn, onClose, onJump }) {
+  const ref = useRef(null)
+  const [pos, setPos] = useState({ left: -9999, top: -9999 })
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return
+    const r = fn.rect, w = el.offsetWidth, h = el.offsetHeight
+    const left = Math.max(8, Math.min(innerWidth - w - 8, r.left))
+    let top = r.bottom + 8; if (top + h > innerHeight - 8) top = Math.max(54, r.top - h - 8)
+    setPos({ left, top })
+  }, [fn])
+  return <div className="rd-fn" ref={ref} style={pos} role="note" onMouseDown={e => e.stopPropagation()}>
+    <div className="rd-fn-t">{fn.text}</div>
+    <div className="rd-fn-a">
+      {onJump && <button className="rd-obtn" onClick={onJump}>{t('跳到注释')}</button>}
+      <button className="rd-obtn" onClick={onClose}>{t('关闭')}</button>
+    </div>
   </div>
 }
 
@@ -433,18 +623,16 @@ function NoteBox({ at, initial, isDemo, onSave, onCancel }) {
 }
 
 // ---------- notes / AI side panel ----------
-function NotesPanel({ open, title, author, hls, bms, bmCur, cur, side, isDemo, onClose, onBack, onReveal, onDelete, onEdit, onBmGo, onBmDel }) {
+const SOURCES = ['all', 'reader', 'kindle']
+function NotesPanel({ title, hls, bms, bmCur, cur, side, isDemo, onClose, onBack, onReveal, onDelete, onEdit, onBmGo, onBmDel, onExport }) {
   const [q, setQ] = useState('')
   const [off, setOff] = useState(() => new Set())
-  const list = hls.filter(h => !off.has(h.color) && (!q || h.text.includes(q) || (h.note || '').includes(q)))
+  const [srcF, setSrcF] = useState('all')         // 来源 filter: all | reader | kindle
+  const srcLabel = { all: t('来源：全部'), reader: t('来源：阅读器'), kindle: t('来源：Kindle') }
+  const list = hls.filter(h => !off.has(h.color) && (srcF === 'all' || (h.source || 'reader') === srcF) && (!q || h.text.includes(q) || (h.note || '').includes(q)))
     .slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   const groups = []
   for (const h of list) { const g = groups[groups.length - 1]; if (g && g.ch === h.chapter) g.items.push(h); else groups.push({ ch: h.chapter, items: [h] }) }
-  const exportMd = () => {
-    const md = `# ${title}${author ? ' — ' + author : ''}\n\n` + list.map(h => `> ${h.text}\n${h.note ? '\n' + h.note + '\n' : ''}`).join('\n')
-    navigator.clipboard?.writeText(md).catch(() => {})
-    toast(t('Markdown 已复制到剪贴板'), { icon: 'export' })
-  }
   return <aside className="rd-panel right">
     <div className="rd-phd"><h3>{side ? (side.kind === 'ai' ? '✦ ' + t('解释') : '📖 ' + t('查词')) : t('笔记 · {title}', { title })}</h3>
       <button className="rd-tbtn" onClick={onClose} title={t('关闭（N）')}><Icon name="x" /></button></div>
@@ -463,10 +651,11 @@ function NotesPanel({ open, title, author, hls, bms, bmCur, cur, side, isDemo, o
       <div className="rd-filters">{t('颜色')}
         {HL_KEYS.map(k => <span key={k} className={'f' + (off.has(k) ? ' off' : '')} title={HL_NAMES[k]} style={{ background: HL[k] }}
           onClick={() => setOff(s => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n })} />)}
-        <span className="src" onClick={() => wip(t('按来源筛选'))}>{t('来源：全部')} ▾</span>
+        <span className={'src' + (srcF !== 'all' ? ' on' : '')} title={t('按来源筛选')}
+          onClick={() => setSrcF(s => SOURCES[(SOURCES.indexOf(s) + 1) % SOURCES.length])}>{srcLabel[srcF]} ▾</span>
       </div>
       <div className="rd-list">
-        {!q && bms.length > 0 && <div className="rd-bms">
+        {!q && srcF === 'all' && bms.length > 0 && <div className="rd-bms">
           <div className="rd-chap"><span>{t('书签')} · {bms.length}</span></div>
           {bms.slice().sort((a, b) => (a.fraction || 0) - (b.fraction || 0)).map(b => <div key={b.id} className={'rd-bm' + (bmCur(b) ? ' cur' : '')} onClick={() => onBmGo(b)}>
             <Icon name="want" size={13} />
@@ -490,13 +679,13 @@ function NotesPanel({ open, title, author, hls, bms, bmCur, cur, side, isDemo, o
         </div>)}
       </div>
     </>}
-    <div className="rd-pft"><button className="rd-obtn" onClick={exportMd} disabled={!hls.length}>{t('导出 Markdown')}</button>
+    <div className="rd-pft"><button className="rd-obtn" onClick={onExport} disabled={!hls.length} title={t('Markdown / JSON / HTML …')}>{t('导出笔记…')}</button>
       <span className={'sync' + (isDemo ? '' : ' ok')}><i />{isDemo ? t('示例书的笔记不会保存') : t('已保存在本机')}</span></div>
   </aside>
 }
 
 // ---------- Aa typography panel ----------
-function TypoPanel({ typo, set, onClose }) {
+function TypoPanel({ typo, caps, scope, canBook, onScope, set, onClose }) {
   const Seg = ({ k, opts }) => <div className="rd-seg">{opts.map(([v, l]) =>
     <button key={v} className={typo[k] === v ? 'on' : ''} onClick={() => set({ [k]: v })}>{l}</button>)}</div>
   const mine = typo.mode !== 'pub'
@@ -505,6 +694,16 @@ function TypoPanel({ typo, set, onClose }) {
     const tm = setTimeout(() => addEventListener('mousedown', h), 0)
     return () => { clearTimeout(tm); removeEventListener('mousedown', h) }
   }, [onClose])
+  const scopeLine = <div className="note">{t('应用到：')}
+    <span className="rd-scope"><button className={scope !== 'book' ? 'on' : ''} onClick={() => onScope('all')}>{t('所有书')}</button>
+      <button className={scope === 'book' ? 'on' : ''} disabled={!canBook} title={canBook ? '' : t('示例书不保存单独排版')} onClick={() => onScope('book')}>{t('仅本书')}</button></span></div>
+  if (!caps.typography) return <div className="rd-typo" onKeyDown={e => e.stopPropagation()}>
+    <div className="rd-themes">{Object.entries(THEMES).map(([k, th]) =>
+      <button key={k} className={typo.theme === k ? 'on' : ''} style={{ background: th.bg, color: th.fg }} onClick={() => set({ theme: k })}>{th.label}</button>)}</div>
+    <div className="r"><span>{t('缩放')}</span><Seg k="zoom" opts={[['fit-page', t('整页')], ['fit-width', t('适合宽度')]]} /></div>
+    <div className="note">{t('固定版式（PDF / 漫画）：可调主题与缩放，字体与排版由原书决定。')}</div>
+    {scopeLine}
+  </div>
   return <div className="rd-typo" onKeyDown={e => e.stopPropagation()}>
     <Seg k="mode" opts={[['pub', t('出版社排版')], ['mine', t('我的排版')]]} />
     <div className="rd-themes">{Object.entries(THEMES).map(([k, th]) =>
@@ -522,6 +721,7 @@ function TypoPanel({ typo, set, onClose }) {
       <div className="r"><span>{t('段落')}</span><Seg k="para" opts={[['indent', t('首行缩进')], ['spaced', t('段间距')]]} /></div>
     </div>
     <div className="r"><span>{t('布局')}</span><Seg k="layout" opts={[['page', t('分页')], ['scroll', t('滚动')]]} /></div>
-    <div className="note">{mine ? t('宽窗口自动双栏。') : t('使用出版社排版：尊重原书字体与样式，仅应用主题色与布局。')}{t('设置应用到所有书')} · <a onClick={() => wip(t('仅本书排版'))}>{t('仅本书')}</a></div>
+    <div className="note">{mine ? t('宽窗口自动双栏。') : t('使用出版社排版：尊重原书字体与样式，仅应用主题色与布局。')}</div>
+    {scopeLine}
   </div>
 }

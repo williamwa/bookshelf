@@ -2,7 +2,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { coverUrl } from '../../api.js'
 import { GenCover } from '../../ui/kit.jsx'
-import { t } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import './controls.css'
 
 export function Toggle({ on, onChange, disabled, title }) {
@@ -66,6 +66,6 @@ export function useLocal(key, init) {
 export function ago(iso) {
   const ms = Date.parse(iso); if (!ms) return ''
   const d = Math.floor((Date.now() - ms) / 86400e3)
-  if (d <= 0) return t('今天'); if (d === 1) return t('昨天'); if (d < 7) return t('{n} 天前', { n: d })
+  if (d <= 0) return t('今天'); if (d === 1) return t('昨天'); if (d < 7) return tn('{n} 天前', d)
   const dt = new Date(ms); return `${dt.getUTCMonth() + 1}-${String(dt.getUTCDate()).padStart(2, '0')}`
 }

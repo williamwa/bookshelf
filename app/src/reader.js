@@ -1,4 +1,4 @@
-// Spike ③: foliate-js in the Tauri WebView; highlight round-trip.
+// Spike ③: foliate-js in the Tauri WebView (through the reader adapter); highlight round-trip.
 //
 // hl-write  (process 1): open each book, pick a cross-element text range in a
 //           mid-book section, store {CFI, text quote (exact/prefix/suffix)} via
@@ -7,6 +7,8 @@
 //           and check the resolved range text == stored quote, context matches,
 //           the quote is still findable (fallback anchor), and it draws.
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
+import { FoliateEngine } from './screens/reader/foliateEngine.js'
+import { DEFAULT_TYPO } from './screens/reader/consts.js'
 
 const DEFAULT_BOOKS = [
   'se-frankenstein.epub',          // EPUB3 (Standard Ebooks)
@@ -18,17 +20,11 @@ const DEFAULT_BOOKS = [
 ]
 const CTX = 32
 
-let foliate
-async function loadFoliate() {
-  if (!foliate) {
-    await import(/* @vite-ignore */ '/foliate-js/view.js')
-    foliate = await import(/* @vite-ignore */ '/foliate-js/overlayer.js')
-  }
-  return foliate
-}
+// Everything goes through the reader adapter (ADR-0007): this file never touches foliate-js itself.
+const noop = () => {}
+const CB = new Proxy({}, { get: () => noop })
 
-async function openBook(name) {
-  const { Overlayer } = await loadFoliate()
+async function openBook(name, saved = []) {
   const t0 = performance.now()
   const res = await fetch(convertFileSrc(name, 'book'))
   if (!res.ok) throw new Error(`fetch ${name}: ${res.status}`)
@@ -36,22 +32,14 @@ async function openBook(name) {
   const tFetch = performance.now() - t0
   const host = document.getElementById('reader')
   host.replaceChildren()
-  const view = document.createElement('foliate-view')
-  host.append(view)
-  const drawn = []
-  view.addEventListener('draw-annotation', e => {
-    e.detail.draw(Overlayer.highlight, { color: 'rgba(255,220,0,.45)' })
-    drawn.push(e.detail.annotation.value)
-  })
-  await view.open(file)
-  const tParsed = performance.now() - t0
-  const firstPage = new Promise(r => view.addEventListener('relocate', r, { once: true }))
-  await view.init({ showTextStart: true })
-  await firstPage
-  return { view, drawn, open_ms: performance.now() - t0, fetch_ms: tFetch, parse_ms: tParsed - tFetch, layout_ms: performance.now() - t0 - tParsed, bytes: file.size }
+  const eng = new FoliateEngine(host, CB, { file, saved })
+  const info = await eng.open(DEFAULT_TYPO)
+  const tm = info.timing
+  return { eng, open_ms: performance.now() - t0, fetch_ms: tFetch, parse_ms: tm.engine_ms + tm.parse_ms, layout_ms: tm.first_page_ms, bytes: file.size }
 }
 
-const contents = (view, index) => view.renderer.getContents().find(c => c.index === index)
+const settle = () => new Promise(r => setTimeout(r, 50))
+const contents = (eng, index) => eng.contents().find(c => c.index === index)
 
 function textNodes(doc) {
   const w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
@@ -70,9 +58,9 @@ function context(doc, range) {
   return { prefix: before.toString().slice(-CTX), suffix: after.toString().slice(0, CTX) }
 }
 
-function pickSection(view) {
-  const secs = view.book.sections
-  const cands = secs.map((s, i) => [s, i]).filter(([s]) => s.linear !== 'no' && (s.size ?? 0) > 4000)
+function pickSection(eng) {
+  const secs = eng.sections()
+  const cands = secs.map((s, i) => [s, i]).filter(([s]) => s.linear && (s.size ?? 0) > 4000)
   return (cands[Math.floor(cands.length * 0.45)] ?? [null, Math.floor(secs.length / 2)])[1]
 }
 
@@ -92,55 +80,54 @@ function pickRange(doc) {
 }
 
 async function write(name) {
-  const { view, drawn, open_ms, fetch_ms, parse_ms, layout_ms, bytes } = await openBook(name)
-  const index = pickSection(view)
-  await view.goTo(index)
-  const c = contents(view, index)
+  const { eng, open_ms, fetch_ms, parse_ms, layout_ms, bytes } = await openBook(name)
+  const index = pickSection(eng)
+  await eng.goTo(index)
+  const c = contents(eng, index)
   if (!c) throw new Error(`section ${index} not rendered`)
   const range = pickRange(c.doc)
   const exact = range.toString()
   const { prefix, suffix } = context(c.doc, range)
-  const cfi = view.getCFI(index, range)
-  await view.addAnnotation({ value: cfi })
-  const pos = view.lastLocation?.cfi ?? null
+  const cross = range.startContainer !== range.endContainer
+  const vertical = getComputedStyle(c.doc.documentElement).writingMode
+  eng.selectRange(index, range)
+  const h = eng.highlight('yellow')
+  if (!h) throw new Error('highlight() returned nothing')
+  const cfi = h.id
+  await settle()
+  const pos = eng.loc?.cfi ?? null
   const rec = { cfi, exact, prefix, suffix, index, pos, at: new Date().toISOString() }
   await invoke('ann_save', { book: name, items: rec })
-  view.close()
+  const sections = eng.sections().length, drawn = eng.isDrawn(cfi)
+  eng.destroy()
   return {
-    book: name, bytes, open_ms, fetch_ms, parse_ms, layout_ms, index, sections: view.book.sections.length, cfi,
-    exact_len: exact.length, exact_head: exact.slice(0, 40), drawn: drawn.includes(cfi),
-    vertical: getComputedStyle(c.doc.documentElement).writingMode,
-    cross_element: range.startContainer !== range.endContainer,
+    book: name, bytes, open_ms, fetch_ms, parse_ms, layout_ms, index, sections, cfi,
+    exact_len: exact.length, exact_head: exact.slice(0, 40), drawn, vertical, cross_element: cross,
   }
 }
 
 async function verify(name) {
   const saved = await invoke('ann_load', { book: name })
   if (!saved) return { book: name, ok: false, error: 'nothing saved' }
-  const { view, drawn, open_ms } = await openBook(name)
-  const { index, anchor } = await view.resolveCFI(saved.cfi)
-  await view.goTo(saved.cfi)
-  const c = contents(view, index)
-  if (!c) return { book: name, ok: false, error: `section ${index} not rendered` }
-  const range = anchor(c.doc)
+  const { eng, open_ms } = await openBook(name, [{ id: saved.cfi, color: 'yellow', index: saved.index }])
+  const { index, range } = await eng.resolve(saved.cfi)
+  if (!range) return { book: name, ok: false, error: `section ${index} not rendered` }
+  const doc = range.startContainer.ownerDocument
   const got = range.toString()
-  const ctx = context(c.doc, range)
-  const full = c.doc.body.textContent
+  const ctx = context(doc, range)
+  const full = doc.body.textContent
   const needle = saved.prefix + saved.exact + saved.suffix
   const quoteHits = full.split(needle).length - 1
-  await view.addAnnotation({ value: saved.cfi })
   const rects = range.getClientRects().length
+  await settle()
+  const drawn = eng.isDrawn(saved.cfi)
   // reading position restore
-  let posOk = null
-  if (saved.pos) {
-    const r = await view.resolveCFI(saved.pos)
-    posOk = Number.isInteger(r?.index)
-  }
-  view.close()
+  const posOk = saved.pos ? Number.isInteger(await eng.sectionOf(saved.pos)) : null
+  eng.destroy()
   const res = {
     book: name, open_ms, index_saved: saved.index, index_resolved: index,
     exact_match: got === saved.exact, prefix_match: ctx.prefix === saved.prefix, suffix_match: ctx.suffix === saved.suffix,
-    quote_unique_in_section: quoteHits === 1, drawn: drawn.includes(saved.cfi), client_rects: rects, position_resolves: posOk,
+    quote_unique_in_section: quoteHits === 1, drawn, client_rects: rects, position_resolves: posOk,
   }
   res.ok = res.exact_match && res.prefix_match && res.suffix_match && res.drawn && rects > 0 && index === saved.index
   if (!res.exact_match) res.got_head = got.slice(0, 40)
