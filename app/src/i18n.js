@@ -9,11 +9,14 @@
 // Languages live in i18n/locales.js; dates/numbers should go through fmtNum/fmtDate/uiLocale below.
 import { get, set } from './store.js'
 import { LOCALES, SOURCE, byCode, pluralCategory, matchLocale } from './i18n/locales.js'
+import STATUS from './i18n/status.js'
 
 const LOADERS = import.meta.glob('./i18n/*.json')
 const loader = code => LOADERS[`./i18n/${code}.json`]
 /** [[code, nativeName]] for every language with a dictionary (plus the source). */
 export const LANGS = LOCALES.filter(l => l.code === SOURCE || loader(l.code)).map(l => [l.code, l.name])
+/** LANGS for a picker, unreviewed (machine-made) translations marked as drafts. Call at render time. */
+export const langOptions = () => LANGS.map(([c, n]) => [c, STATUS[c] && !STATUS[c].reviewed ? `${n} · ${t('草稿')}` : n])
 
 let dicts = [] // [{ code, d }] in lookup order (current, fallback); the source is implicit
 let meta = null
