@@ -10,7 +10,7 @@
 //                                                (keys covered by incoming/*.en.json count as present)
 //   node scripts/i18n.mjs --apply <lang> <file>  merge a translated worklist (same shape as missing/<lang>.json)
 //                                                into src/i18n/<lang>.json
-import { writeFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs'
+import { writeFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
 import * as OpenCC from 'opencc-js'
 import { LOCALES, SOURCE, I18N, CTX, extract, readJSON, localePath, loadLocale, dump, has, pluralCats } from './i18n-lib.mjs'
@@ -73,6 +73,8 @@ for (const l of LOCALES) {
     writeFileSync(mp, JSON.stringify(w, null, 1) + '\n')
   } else if (existsSync(mp)) unlinkSync(mp)
 }
+const mdir = join(I18N, 'missing')
+if (!check && existsSync(mdir) && !readdirSync(mdir).length) rmdirSync(mdir)
 
 const pct = n => (100 * n / total).toFixed(1).padStart(5) + '%'
 console.log(`[i18n] ${total} keys (${plural.size} plural) · incoming files ${incoming.length}${check ? '' : ` · merged ${merged} English`}`)
