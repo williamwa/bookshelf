@@ -473,3 +473,26 @@ fn corpus_import() {
     let row = t.iter().position(|x| *x == "Frankenstein").unwrap();
     assert_eq!(idx.dict_authors.name.get(idx.authors.of(row)[0] as usize), "Mary Shelley");
 }
+
+/// Activity centre "retry failed": failed items go back to pending and a
+/// second run imports them once the cause is gone.
+#[test]
+fn retry_failed_items() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = Library::create(&d.path().join("lib"), Options::default()).unwrap();
+    let src = d.path().join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    epub(&src.join("a.epub"), "Book A", "Ann Author", "");
+    epub(&src.join("b.epub"), "Book B", "Bob Author", "");
+    let job = lib.create_import_job(&[src.clone()]).unwrap();
+    let saved = std::fs::read(src.join("b.epub")).unwrap();
+    std::fs::remove_file(src.join("b.epub")).unwrap();
+    let p = lib.run_job(job, 2, &|_| {}).unwrap();
+    assert_eq!((p.imported, p.failed), (1, 1), "{p:?}");
+    assert_eq!(lib.retry_failed(job).unwrap(), 1);
+    std::fs::write(src.join("b.epub"), saved).unwrap();
+    let p = lib.run_job(job, 2, &|_| {}).unwrap();
+    assert_eq!((p.imported, p.failed, p.done, p.total), (2, 0, 2, 2), "{p:?}");
+    assert_eq!(lib.retry_failed(job).unwrap(), 0);
+    assert_eq!(lib.book_count().unwrap(), 2);
+}

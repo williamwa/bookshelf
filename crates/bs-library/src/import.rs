@@ -648,6 +648,20 @@ impl Library {
         Ok(v)
     }
 
+    /// Put the failed items of a finished job back to `pending` (activity
+    /// centre "retry failed"); run it again with [`Self::run_job`]. Returns
+    /// how many items were reset.
+    pub fn retry_failed(&self, job: i64) -> Result<usize> {
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let n = tx.execute("UPDATE job_item SET state='pending', message=NULL WHERE job_id=? AND state='failed'", [job])?;
+        if n > 0 {
+            tx.execute("UPDATE job SET state='queued', error=NULL, done=MAX(0, done-?1), updated_at=?2 WHERE id=?3", params![n as i64, now_ms(), job])?;
+        }
+        tx.commit()?;
+        Ok(n)
+    }
+
     pub fn cancel_job(&self, job: i64) {
         if let Some(f) = self.cancels.lock().unwrap().get(&job) {
             f.store(true, Ordering::SeqCst);
