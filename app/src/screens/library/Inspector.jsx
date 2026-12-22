@@ -5,7 +5,7 @@ import { libWindow, readingMeta, readingGet, readingList, setReadingStatus, useR
 import { HL_COLORS } from '../../mock.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rowById, rememberRows, useDetails, useLibEpoch, Stars, STATUS_T, fmtSize, ago, year, sanitize, bookMenu, authorsText } from './parts.jsx'
-import { t, tn } from '../../i18n.js'
+import { t, tn, fmtNum } from '../../i18n.js'
 import './library.css'
 
 export function LibraryInspector() {
@@ -203,10 +203,10 @@ function Summary() {
     return () => { alive = false }
   }, [ep])
   const tot = total || 0
-  const cnt = k => stc ? stc[k].toLocaleString() : '…'
+  const cnt = k => stc ? fmtNum(stc[k]) : '…'
   return <div className="insp-in">
     <div className="sec-t" style={{ marginTop: 0 }}>{t('书库概览')}</div>
-    <div className="lib-big">{total == null ? '…' : tot.toLocaleString()}<span> {t('本书')}</span></div>
+    <div className="lib-big">{total == null ? '…' : fmtNum(tot)}<span> {t('本书')}</span></div>
     <div className="lib-stats">
       <div onClick={() => nav('library', { filter: 'reading' })}><b>{cnt('reading')}</b><span>{t('在读')}</span></div>
       <div onClick={() => nav('library', { filter: 'want' })}><b>{cnt('want')}</b><span>{t('想读')}</span></div>

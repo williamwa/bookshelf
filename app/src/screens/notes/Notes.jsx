@@ -6,7 +6,7 @@ import { Icon, toast } from '../../ui/kit.jsx'
 import { HL_COLORS, hash } from '../../mock.js'
 import { notesList, annPut, annDel, useReadingVersion, onLibraryChanged } from '../../api.js'
 import { Cover, Seg, ago } from '../settings/controls.jsx'
-import { t, tn, lang } from '../../i18n.js'
+import { t, tn, fmtDate } from '../../i18n.js'
 import './notes.css'
 
 const colorNames = () => ({ yellow: t('黄'), green: t('绿'), blue: t('蓝'), pink: t('粉'), purple: t('紫') })
@@ -213,8 +213,7 @@ const chapNo = n => parseInt(String(n.chapter).replace(/\D+/g, '')) || 0
 function monthLabel(key) {
   const [y, m] = String(key).split('-').map(Number)
   if (!y || !m) return key
-  const loc = lang() === 'en' ? 'en-US' : lang() === 'zh-TW' ? 'zh-TW' : 'zh-CN'
-  return new Date(y, m - 1, 1).toLocaleDateString(loc, { year: 'numeric', month: 'long' })
+  return fmtDate(new Date(y, m - 1, 1), { year: 'numeric', month: 'long' })
 }
 
 function mark(text, q) {

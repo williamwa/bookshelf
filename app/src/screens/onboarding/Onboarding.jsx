@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore, set, nav } from '../../store.js'
 import { libWindow, isTauri } from '../../api.js'
 import { toast, wip, isMac } from '../../ui/kit.jsx'
-import { t, tn } from '../../i18n.js'
+import { t, tn, fmtNum } from '../../i18n.js'
 import './onboarding.css'
 
 const P = {
@@ -47,7 +47,7 @@ const SAVED = () => [
   [t('无封面'), 'cover:false', t('智能书架：封面 为空'), 'ok'],
   [t('复杂查询'), 'template:"program: …"#@#:t:1', '⚠ ' + t('无法翻译，保存为原始查询文本'), 'warn'],
 ]
-const fmt = n => Number(n || 0).toLocaleString('en-US')
+const fmt = n => fmtNum(Number(n || 0))
 
 function markOnboarded() { try { localStorage.setItem('bs-onboarded', '1') } catch {} }
 function finish(to = ['home', {}]) { markOnboarded(); set({ onboarded: true }); nav(...to) }
@@ -285,7 +285,7 @@ function Mapping({ annots, setAnnots, myatoms, setMyatoms, B, prev, start }) {
     <p className="hint">{t('映射预览为演示数据：当前构建只读使用 Calibre 的标准字段，自定义列映射将在后续版本生效。')}</p>
     <div className="actions">
       <button className="btn" onClick={prev}>{t('← 返回')}</button><span className="spacer" />
-      <span className="meta" style={{ marginRight: 6 }}>{tn('{n} 本 · 只读附加', B)}</span>
+      <span className="meta" style={{ marginInlineEnd: 6 }}>{tn('{n} 本 · 只读附加', B)}</span>
       <button className="btn pri" onClick={start}>{t('开始迁移')}</button>
     </div>
   </>
@@ -314,7 +314,7 @@ function Progress({ prog, B, annots, myatoms, paused, setPaused, go }) {
     <div className="actions">
       <span className="lnk" onClick={() => setPaused(p => !p)}>{paused ? t('继续') : t('暂停')}</span>
       <span className="spacer" />
-      {metaDone && !thDone && <span className="meta" style={{ marginRight: 6 }}>{t('后台进度会显示在状态栏')}</span>}
+      {metaDone && !thDone && <span className="meta" style={{ marginInlineEnd: 6 }}>{t('后台进度会显示在状态栏')}</span>}
       <button className={'btn' + (thDone ? '' : ' pri')} disabled={!metaDone} onClick={() => finish(['library', { filter: 'all' }])}>{t('开始使用')}</button>
       {thDone && <button className="btn pri" onClick={() => go(5)} autoFocus>{t('查看迁移报告')}</button>}
     </div>

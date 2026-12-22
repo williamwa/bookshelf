@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react'
 import { libWindow, readingList, notesList, useReadingVersion, onLibraryChanged } from '../../api.js'
 import { nav, useStore, openOverlay, set, get } from '../../store.js'
 import { Icon } from '../../ui/kit.jsx'
-import { t, tn, lang } from '../../i18n.js'
+import { t, tn, uiLocale } from '../../i18n.js'
 import { shelves, smartShelves, HL_COLORS } from '../../mock.js'
 import { toNote, openNote } from '../notes/Notes.jsx'
 import { Cover, ago } from '../settings/controls.jsx'
 import './home.css'
 
-const locale = () => lang() === 'en' ? 'en-US' : lang() === 'zh-TW' ? 'zh-TW' : 'zh-CN'
+const locale = uiLocale
 // Mon..Sun weekday names in the UI language (2024-01-01 was a Monday)
 const weekdays = style => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: style }))
 const WEEK = [42, 18, 0, 36, 55, 21, 14] // demo pages per day, Mon..Sun

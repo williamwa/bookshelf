@@ -10,7 +10,7 @@ import { toNote } from './Notes.jsx'
 import { Check, Seg } from '../settings/controls.jsx'
 import './notes.css'
 import './export.css'
-import { t, tn } from '../../i18n.js'
+import { t, tn, fmtNum } from '../../i18n.js'
 
 const formats = () => [
   ['md', 'Markdown', '.md · Obsidian / Logseq'],
@@ -148,7 +148,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
         </div>
 
         <div className="ex-prev">
-          <div className="ex-prev-h"><span>{t('预览 · {fmt}', { fmt: F[1] })}</span><span className="muted">{t('{n} 条 · {books} 本书 · {chars} 字符', { n: notes.length, books: nBooks, chars: text.length.toLocaleString() })}</span></div>
+          <div className="ex-prev-h"><span>{t('预览 · {fmt}', { fmt: F[1] })}</span><span className="muted">{t('{n} 条 · {books} 本书 · {chars} 字符', { n: notes.length, books: nBooks, chars: fmtNum(text.length) })}</span></div>
           <pre className={csvFmt ? 'csv' : ''}>{!given && !loaded ? '…' : notes.length ? text : t('（没有可导出的笔记）')}</pre>
         </div>
       </div>

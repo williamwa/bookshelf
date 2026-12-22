@@ -4,7 +4,7 @@ import { nav, goBack, get, set } from '../../store.js'
 import { bookDetail, coverUrl, readingMeta, readingGet, setReadingStatus, annDel, annPut, useReadingVersion, isTauri } from '../../api.js'
 import { books as mockBooks, HL_COLORS } from '../../mock.js'
 import { Icon, GenCover, toast, wip } from '../../ui/kit.jsx'
-import { t, tn } from '../../i18n.js'
+import { t, tn, fmtDate as fmtLocaleDate } from '../../i18n.js'
 import './book.css'
 
 const langName = l => ({ zho: t('中文'), chi: t('中文'), zh: t('中文'), eng: 'English', en: 'English', jpn: '日本語', ja: '日本語', fra: 'Français', deu: 'Deutsch', spa: 'Español', rus: 'Русский', kor: '한국어' })[l]
@@ -19,8 +19,7 @@ function fmtSize(n) {
 function fmtDate(s, withDay = true) {
   if (!s) return ''
   const d = new Date(s); if (isNaN(d) || d.getFullYear() < 102) return ''
-  const p = n => String(n).padStart(2, '0')
-  return withDay ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` : `${d.getFullYear()}-${p(d.getMonth() + 1)}`
+  return fmtLocaleDate(d, withDay ? { year: 'numeric', month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short' })
 }
 
 /** Sanitize Calibre's comments HTML: drop scripts/embeds/styles, on* handlers, javascript: URLs. */
