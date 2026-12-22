@@ -45,6 +45,13 @@
       ]
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["bookshelf"]
+      }
+    }
+  },
   "bundle": {
     "active": false,
     "icon": [

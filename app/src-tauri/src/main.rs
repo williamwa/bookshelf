@@ -53,6 +53,7 @@ mod convert;
 mod export;
 mod devices;
 mod menu;
+mod deeplink;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -997,7 +998,14 @@ fn main() {
     crash::install(prefs::get().crash_reports);
     let mut ctx = tauri::generate_context!();
     let updater = updates::configure(&mut ctx);
-    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_notification::init());
+    let mut builder = tauri::Builder::default();
+    if !bench {
+        // must be the first plugin: a second launch (e.g. a clicked bookshelf:// link on Windows/Linux)
+        // hands its argv to this instance (→ deep-link plugin → deeplink::handle) and exits.
+        // Benches skip it so they run next to a user's instance.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| deeplink::focus_main(app)));
+    }
+    builder = builder.plugin(tauri_plugin_deep_link::init()).plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_notification::init());
     if updater {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
@@ -1028,6 +1036,7 @@ fn main() {
             spawn_watcher(app.handle().clone());
             hardening::maybe_bg_bench(app.handle().clone());
             updates::auto_check(app.handle());
+            deeplink::install(app, bench);
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("cover", move |ctx, req, responder| {
@@ -1081,7 +1090,7 @@ fn main() {
             crash::crash_report_js, crash::crash_list, crash::crash_get, crash::crash_delete, crash::crash_open_folder, updates::update_status, updates::update_check, updates::update_install,
             kindle::kindle_config_get, kindle::kindle_config_set, kindle::kindle_test, kindle::kindle_send, convert::convert_info, convert::convert_start, export::notes_export,
             devices::devices_list, devices::device_books, devices::device_send, devices::device_delete, devices::device_import, devices::device_eject, devices::device_forget, devices::device_converter,
-            menu::menu_set, menu::menu_state])
+            menu::menu_set, menu::menu_state, deeplink::deeplink_take, deeplink::deeplink_resolve])
         .run(ctx)
         .expect("error while running tauri application");
 }

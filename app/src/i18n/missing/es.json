@@ -1,0 +1,6 @@
+{
+ "_note": "Translate the values (English → Español); keep {placeholders}. Plural values need exactly: one, many, other. Then: node scripts/i18n.mjs --apply es src/i18n/missing/es.json",
+ "无法打开这个 bookshelf:// 链接": "This bookshelf:// link can’t be opened",
+ "当前书库中找不到《{title}》，请切换到包含这本书的书库后再打开链接": "“{title}” isn’t in the open library. Switch to the library that has it, then open the link again.",
+ "当前书库中找不到链接指向的书，请切换到包含这本书的书库后再打开链接": "The linked book isn’t in the open library. Switch to the library that has it, then open the link again."
+}

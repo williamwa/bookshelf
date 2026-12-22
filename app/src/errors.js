@@ -45,6 +45,9 @@ const CODES = {
   ANN_KIND_UNKNOWN: a => t('未知的标注类型：{kind}', a),
   ANN_INVALID: a => t('无效的标注：{id}', a),
   EXPORT_FORMAT_UNSUPPORTED: a => t('不支持的导出格式 {fmt}', a),
+  // bookshelf:// links (deeplink.rs)
+  DEEPLINK_INVALID: () => t('无法打开这个 bookshelf:// 链接'),
+  DEEPLINK_NOT_FOUND: a => a.title ? t('当前书库中找不到《{title}》，请切换到包含这本书的书库后再打开链接', a) : t('当前书库中找不到链接指向的书，请切换到包含这本书的书库后再打开链接'),
   PATH_NOT_ABSOLUTE: a => t('{path}: 需要绝对路径', a),
   DIR_MISSING: a => t('{path}: 目录不存在', a),
   NO_WRITE_IN_LIBRARY: () => t('不能写入书库文件夹，请换一个位置'),
