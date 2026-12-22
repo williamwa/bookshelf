@@ -574,6 +574,28 @@ impl Library {
         Ok(v)
     }
 
+    /// [`Self::format_files`] for every row in one pass (one query for a
+    /// Calibre library instead of one per book).
+    pub fn all_format_files(&self) -> Result<Vec<Vec<(String, PathBuf, u64)>>> {
+        if let Some(f) = &self.folder {
+            return Ok(f.files.clone());
+        }
+        let mut out = vec![Vec::new(); self.len()];
+        let c = open_ro(&self.db)?;
+        let mut st = c.prepare("SELECT book, format, name, uncompressed_size FROM data ORDER BY book, format")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let id: i64 = r.get(0)?;
+            let Ok(row) = self.ids.binary_search(&id) else { continue };
+            let f: String = r.get(1)?;
+            let n: String = r.get(2)?;
+            let sz: i64 = r.get(3).unwrap_or(0);
+            let dir = self.root.join(self.path.get(row));
+            out[row].push((f.to_uppercase(), dir.join(format!("{n}.{}", f.to_lowercase())), sz.max(0) as u64));
+        }
+        Ok(out)
+    }
+
     /// Raw Calibre date strings (timestamp, pubdate, last_modified) for display.
     pub fn raw_dates(&self, row: usize) -> Result<(String, String, String)> {
         if let Some(f) = &self.folder {

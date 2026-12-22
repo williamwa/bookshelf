@@ -128,7 +128,7 @@ fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
 
 /// The active library if it is a Bookshelf library. Calibre libraries and
 /// folders are read-only: the error tells the UI to offer creating one.
-fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
+pub(crate) fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
     let entry = st.active.lock().unwrap().entry.clone().ok_or("没有打开的书库")?;
     if entry.kind != "bookshelf" {
         return Err(format!("NOT_BOOKSHELF:{}", entry.kind));
@@ -136,7 +136,7 @@ fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
     open(&entry.path)
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|x| x.to_string())?
 }
 

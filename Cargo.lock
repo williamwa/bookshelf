@@ -278,6 +278,7 @@ dependencies = [
  "bs-calibre",
  "bs-library",
  "bs-pdf",
+ "bs-search",
  "image",
  "objc2",
  "objc2-app-kit",
@@ -380,6 +381,7 @@ dependencies = [
  "serde_json",
  "tantivy",
  "tantivy-jieba",
+ "tempfile",
  "zip",
 ]
 

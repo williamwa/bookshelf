@@ -18,6 +18,7 @@ rusqlite.workspace = true
 bs-calibre = { path = "../../crates/bs-calibre" }
 bs-pdf = { path = "../../crates/bs-pdf" }
 bs-library = { path = "../../crates/bs-library" }
+bs-search = { path = "../../crates/bs-search" }
 tauri = { version = "2", features = [] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff"] }
 tauri-plugin-dialog = "2"

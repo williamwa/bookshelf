@@ -56,7 +56,7 @@ pub const FORMATS: &[&str] = &["EPUB", "KEPUB", "TXT", "MD", "HTML", "HTM", "XHT
 
 /// The best indexable file among `files` (format, path); PDFs only when
 /// `pdf` is true (a text extractor is available).
-pub fn pick<'a>(files: &'a [(String, PathBuf)], pdf: bool) -> Option<&'a (String, PathBuf)> {
+pub fn pick(files: &[(String, PathBuf)], pdf: bool) -> Option<&(String, PathBuf)> {
     FORMATS
         .iter()
         .filter(|f| pdf || **f != "PDF")
@@ -322,7 +322,7 @@ impl ContentIndex {
             return Ok(st);
         }
         let threads = o.threads.max(1);
-        let mut w: IndexWriter = self.index.writer_with_num_threads(threads, threads * 40 << 20)?;
+        let mut w: IndexWriter = self.index.writer_with_num_threads(threads, (threads * 40) << 20)?;
         let known: HashSet<String> = self.manifest.lock().unwrap().books.keys().cloned().collect();
         for k in &gone {
             w.delete_term(Term::from_field_text(self.f_key, k));
