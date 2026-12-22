@@ -1764,7 +1764,6 @@
  "请先填写 SMTP 服务器": "Önce SMTP sunucusunu girin",
  "请先填写密码": "Önce parolayı girin",
  "请先添加 Kindle 邮箱": "Önce bir Kindle adresi ekleyin",
- "请在系统中安全弹出 {device} 后再拔下": "Bağlantıyı kesmeden önce {device} cihazını sistemden güvenle çıkarın",
  "请填写 SMTP 服务器地址": "SMTP sunucusunu girin",
  "请填写标识的值": "Tanımlayıcı değerini girin",
  "请填写标识类型（如 isbn）": "Tanımlayıcı türünü girin (ör. isbn)",

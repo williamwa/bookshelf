@@ -1673,7 +1673,6 @@
  "请先填写 SMTP 服务器": "Hãy nhập máy chủ SMTP trước",
  "请先填写密码": "Hãy nhập mật khẩu trước",
  "请先添加 Kindle 邮箱": "Hãy thêm địa chỉ Kindle trước",
- "请在系统中安全弹出 {device} 后再拔下": "Hãy đẩy {device} ra an toàn trong hệ thống trước khi rút",
  "请填写 SMTP 服务器地址": "Nhập máy chủ SMTP",
  "请填写标识的值": "Nhập giá trị mã định danh",
  "请填写标识类型（如 isbn）": "Nhập loại mã định danh (ví dụ isbn)",
