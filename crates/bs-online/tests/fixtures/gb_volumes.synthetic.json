@@ -1,0 +1,46 @@
+{
+ "_comment": "SYNTHETIC: hand-written in the shape of the Google Books v1 volumes response (keyless requests returned 429 when fixtures were recorded). Values are illustrative.",
+ "kind": "books#volumes",
+ "totalItems": 2,
+ "items": [
+  {
+   "kind": "books#volume",
+   "id": "SYNTH0000001",
+   "volumeInfo": {
+    "title": "三体",
+    "subtitle": "地球往事三部曲之一",
+    "authors": ["刘慈欣"],
+    "publisher": "重庆出版社",
+    "publishedDate": "2008-01",
+    "description": "<p>文化大革命如火如荼进行的同时，军方探寻外星文明的绝秘计划“红岸工程”取得了突破性进展。</p>",
+    "industryIdentifiers": [
+     {"type": "ISBN_10", "identifier": "7536692935"},
+     {"type": "ISBN_13", "identifier": "9787536692930"}
+    ],
+    "pageCount": 302,
+    "categories": ["Fiction / Science Fiction / General"],
+    "language": "zh-CN",
+    "imageLinks": {
+     "smallThumbnail": "http://books.google.com/books/content?id=SYNTH0000001&printsec=frontcover&img=1&zoom=5&source=gbs_api",
+     "thumbnail": "http://books.google.com/books/content?id=SYNTH0000001&printsec=frontcover&img=1&zoom=1&source=gbs_api"
+    }
+   }
+  },
+  {
+   "kind": "books#volume",
+   "id": "SYNTH0000002",
+   "volumeInfo": {
+    "title": "The Three-Body Problem",
+    "authors": ["Cixin Liu", "Ken Liu"],
+    "publisher": "Tor Books",
+    "publishedDate": "2014-11-11",
+    "industryIdentifiers": [
+     {"type": "ISBN_13", "identifier": "9780765377067"},
+     {"type": "OTHER", "identifier": "UOM:39015060884889"}
+    ],
+    "pageCount": 400,
+    "language": "en"
+   }
+  }
+ ]
+}
