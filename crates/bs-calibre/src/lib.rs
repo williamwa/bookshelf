@@ -712,6 +712,7 @@ pub fn fold(s: &str) -> String {
 }
 
 pub mod attach;
+pub mod builder;
 pub mod folder;
 pub mod sort;
 

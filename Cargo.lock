@@ -327,6 +327,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "bs-library"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bs-calibre",
+ "clap",
+ "image",
+ "libc",
+ "memchr",
+ "quick-xml",
+ "rayon",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-normalization",
+ "uuid",
+ "zip",
+]
+
+[[package]]
 name = "bs-pdf"
 version = "0.0.1"
 dependencies = [
