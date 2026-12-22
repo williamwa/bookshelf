@@ -206,8 +206,15 @@ mod tests {
     fn fake(dir: &Path, body: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let p = dir.join("ebook-convert");
-        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::write(&p, format!("#!/bin/sh\n[ \"$1\" = --noop ] && exit 0\n{body}\n")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Linux ETXTBSY: a parallel test forking right after our write can briefly hold the fd; wait until it execs
+        for _ in 0..100 {
+            match std::process::Command::new(&p).arg("--noop").stdout(Stdio::null()).stderr(Stdio::null()).status() {
+                Err(e) if e.raw_os_error() == Some(26) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                _ => break,
+            }
+        }
         p
     }
 
