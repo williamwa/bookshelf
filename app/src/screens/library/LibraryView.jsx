@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, use
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { useStore, set, get, nav, openOverlay } from '../../store.js'
-import { libWindow, onLibraryChanged, isTauri, coverUrl } from '../../api.js'
+import { libWindow, onLibraryChanged, isTauri, coverUrl, pickImport } from '../../api.js'
 import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
@@ -428,7 +428,7 @@ function LibraryEmpty() {
     <b className="serif">{t('把书拖到这里')}</b>
     <div className="acts">
       <button className="btn primary" onClick={() => openOverlay('import')}><Icon name="import" />{t('选择文件')}</button>
-      <button className="btn" onClick={() => wip(t('选择文件夹'))}><Icon name="folder" />{t('选择文件夹')}</button>
+      <button className="btn" onClick={() => isTauri ? pickImport(true).then(r => r?.length && openOverlay('import', { files: r })) : openOverlay('import')}><Icon name="folder" />{t('选择文件夹')}</button>
       <button className="btn" onClick={() => nav('onboarding')}><Icon name="sync" />{t('从 Calibre 迁移')}</button>
     </div>
     <p className="muted">{t('支持 EPUB、PDF、MOBI、AZW3、TXT、CBZ…')}</p>
@@ -436,7 +436,6 @@ function LibraryEmpty() {
 }
 
 // ---------------------------------------------------------------- drag & drop (UI.md §5.1)
-const baseName = p => String(p).split(/[\\/]/).pop()
 function DropZone() {
   const [n, setN] = useState(-1) // -1 hidden, else number of files (0 = unknown)
   useEffect(() => {
@@ -450,7 +449,7 @@ function DropZone() {
           else if (p.type === 'leave') setN(-1)
           else if (p.type === 'drop') {
             setN(-1)
-            if (p.paths?.length) openOverlay('import', { files: p.paths.map(baseName) })
+            if (p.paths?.length) openOverlay('import', { files: p.paths }) // full paths: the importer reads them
           }
         }).then(f => { if (dead) f(); else un = f }, () => {})
       } catch { /* webview API unavailable */ }
