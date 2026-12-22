@@ -221,3 +221,20 @@ function mockNotesList() {
     out.push({ ...a, bookId: b.id, lib: 'mock-calibre', lib_name: 'Calibre Library', book: String(b.id), title: b.title, authors: b.authors })
   return Promise.resolve(out.sort((x, y) => y.created - x.created))
 }
+
+// ---------------------------------------------------------------- search slice (F-104 / F-105)
+/** libWindow plus the reading-status filter. filter: 'want'|'reading'|'done' (anything else = no filter).
+ *  Query syntax (author: title: tag: series: publisher: isbn: format: rating:>=4, "phrase", -neg) is parsed in Rust. */
+export async function libWindowFiltered({ sort = 'added', query = '', offset = 0, limit = 240, filter = null }) {
+  const status = ['want', 'reading', 'done'].includes(filter) ? filter : null
+  if (!isTauri) {
+    const { parseQuery, mockMatch } = await import('./screens/library/query.js')
+    const cs = parseQuery(query)
+    if (!status && !cs.some(c => c.field || c.neg || c.phrase)) return mock.libWindow({ sort, query, offset, limit })
+    const all = await mock.libWindow({ sort, query: '', offset: 0, limit: 1e9 })
+    const byId = new Map(mock.books.map(b => [b.id, b]))
+    const rows = all.rows.filter(r => (!status || readingMeta(r.id).status === status) && mockMatch(byId.get(r.id), cs))
+    return { total: rows.length, offset, rust_ms: 0, rows: rows.slice(offset, offset + limit) }
+  }
+  return invoke('lib_window', { sort, query, offset, limit, filter: status })
+}
