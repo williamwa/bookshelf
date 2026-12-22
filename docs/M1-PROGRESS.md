@@ -92,3 +92,42 @@
 - 批量设置状态是逐本调用（检查器多选上限 200 本）。
 - 删除是硬删除；以后做同步时需要墓碑记录。
 - 旧 localStorage 数据迁移只在该书没有任何新数据时进行；迁移中途失败不会重试（会提示）。
+
+## Slice 5 — 阅读器（2026-12-22）
+
+### 适配层（ADR-0007）
+
+- `app/src/screens/reader/foliateEngine.js` 是唯一调用 foliate-js 的地方：打开、目录、翻页/跳转（CFI、比例）、高亮增删改与恢复、书内搜索、脚注、排版、时间统计都走它的接口。M0 的 `app/src/reader.js`（hl-write / hl-verify）也改成只用这个接口，其他文件不再 import foliate-js。
+- 升级回归集：bench 步骤 `app-reader-adapter`（`app/src/readerProbe.js`），在真实 app（WebKit）里逐本执行：打开、目录跳转、CFI 往返、加高亮、搜索并跳到结果、脚注（有注释的书必须找到）；固定版式书检查翻页、按比例跳转、"不支持高亮"能力位；再开一个新进程验证高亮恢复且已绘制、搜索结果稳定。升级 foliate-js 后跑这一步即可。
+- PDF：foliate 自带的 pdf.js v5（modern 构建）用到 `Map.prototype.getOrInsertComputed` 等新 API，macOS 15 的 WebKit 没有，直接打开会失败。加了 `app/public/reader-shim/`（polyfill + 先加载 polyfill 再加载 pdf.worker 的 worker 入口），不改 foliate-js 子模块。同一 worker 端口在多个文档间复用；上一个 PDF 的 destroy 未完成时下一次打开会等它（超过 1s 就换新 worker）。
+
+### 功能
+
+- 格式：EPUB、MOBI、AZW3（KF8，无 DRM）、FB2、CBZ、PDF 都通过 foliate-js 打开。PDF/CBZ 为固定版式：页码显示"第 n / N 页"，排版面板只给主题和缩放（整页 / 适合宽度）。
+- 排版：字号、行距、边距、字体、分页/滚动，4 个主题（浅 #FFFFFF/#1F1F1F、纸 #F4ECD8/#3B3224、深 #1E1E1E/#D6D2CA、纯黑 #000000/#BDB8AF）。设置存到 `<data_dir>/reader-prefs.json`（全局 + 按书覆盖，键是 书库 id/uuid），不用 localStorage（多个 app 进程共用 WebView 存储）。面板里"应用到：所有书 / 仅本书"切换；旧的 localStorage 设置首次自动导入为全局。
+- 目录面板：点击跳转，当前章节高亮并标"当前"，打开时自动滚到当前章节。
+- 书内搜索：左侧面板"搜索"页，结果按章节分组、关键词高亮，↵/⇧↵ 前后跳转，跳到的结果在正文里闪烁标出；最多 1000 条，带进度条。PDF/CBZ 暂不支持（见限制）。
+- 脚注：点注释标记弹出脚注内容（EPUB noteref、FB2 note 链接），可"跳到注释"。外部链接不在 app 内打开，只提示网址。
+- 书签、高亮、批注、位置沿用 slice 2（readingGet / annPut / progress），未改行为。
+- 笔记导出（F-110）：导出对话框新增 JSON 格式（书 → 高亮：原文、批注、章节、CFI、颜色、时间、来源），Markdown 照旧。笔记面板加来源筛选（全部 / 阅读器 / Kindle）。
+- macOS 窗口按钮（红绿灯）：阅读时随工具栏一起 2.5s 后隐藏，鼠标移动或按键时恢复；任何面板或弹层打开时不隐藏；离开阅读器一定恢复；原生全屏时不管。`tauri.conf.json` 设 `trafficLightPosition {x:12, y:21}`，按钮垂直居中在 46px 的顶栏里，顶栏左侧留出 ≥78px，正文从 46px 以下开始。
+
+### 验证
+
+- `cargo test -p bookshelf-app`：4 个通过（含 reader-prefs 全局/按书覆盖）。
+- `bench/run.py --only app-reader-adapter`：13 本书全部通过 ✅——EPUB ×4（含竖排西游记）、MOBI、AZW3、FB2（生成的 fixture）、CBZ ×2（含生成的 fixture）、PDF ×4。打开耗时（同一进程，文件→首屏）：EPUB 15–90ms，MOBI 86ms，AZW3 62ms，FB2 21ms，CBZ 18–21ms；目录跳转 15–262ms；全书搜索 28–398ms（pg24264 为 1762ms）。脚注：弗兰肯斯坦尾注和 FB2 注释都能弹出。
+- **N-8 / N4：PDF 首页（pdf.js，新进程首开，文件→首页画布绘出）**，每本 PDF 2–4 个新进程取中位数：
+  - 最近一次：synth 128ms、alice 140ms、nlc 古籍 134ms、little-nemo 漫画 157ms → 最大 157ms ✅（≤300ms）。同进程再次打开 15–59ms。
+  - 机器负载高时（load avg 12–26）跑的一轮：最大 306ms（little-nemo），刚好超线；另一轮 269ms。结论：pdf.js 在本机满足 N-8，余量不大，冷启动主要花在加载 pdf.js 模块和解析上（首页绘制本身 30–120ms）。
+- `app-reader-ui`（扩展后）✅：排版全局 + 仅本书写入并重启恢复、计算后的字号/主题生效、高亮/批注/书签/位置恢复、导出 JSON 和 Markdown 都包含高亮和批注、搜索结果和跳转、红绿灯（命令调用无错、居中在顶栏 center_y=23=顶栏中线、空闲时隐藏、鼠标移动恢复、面板打开时不隐藏、离开阅读器后恢复）。
+- `app-hl` 16/16 ✅，`app-userdata` ✅（slice 2 行为未受影响）。
+- Fixture：`bench/reader_fixtures.py` 在 bench 临时目录生成 `fixture-lighthouse.fb2`（3 章 + 脚注）和 `fixture-tiny.cbz`（3 页 PNG + ComicInfo），内容为自写，CC0；不写进 `data/`。
+
+### 已知限制 / 后续
+
+- PDF / CBZ 不能高亮、不能书内搜索（foliate-js 固定版式没有 overlay，PDF 分节没有文本文档），也没有滚动模式。界面上会说明。
+- pdf.js 用 requestAnimationFrame 绘制页面：窗口被遮挡或在后台时首页会一直等到窗口可见才画出。bench 的长时间进程里 PDF 首页常卡满 15s 等待上限（真实使用窗口可见，不受影响）。**如果 bench 改成窗口放在屏幕外的后台模式，PDF 首页计时可能测不出来，需要复核。**
+- pdf.js 需要 polyfill shim 才能在 macOS 15 WebKit 上运行；以后升级 pdf.js 时要重跑 `app-reader-adapter`。
+- 红绿灯位置是全局窗口设置（书库、引导页的标题栏也跟着移到 y≈23，44px 标题栏里基本居中）。
+- AI 解释、词典侧栏仍是演示数据；外部链接只提示不打开。
+- `node scripts/i18n.mjs --check` 会直接改写 en.json / zh-TW.json（删未用键）；本 slice 已还原，新键的英文在 `app/src/i18n/incoming/reader.en.json`。
