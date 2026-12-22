@@ -1,0 +1,184 @@
+//! `bslib` — command-line access to a Bookshelf library (tests, benchmarks,
+//! the crash test). Output is JSON on stdout where useful.
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use anyhow::Result;
+use bs_library::{Durability, Library, Options};
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(about = "Bookshelf library tool")]
+struct Cli {
+    /// Use synchronous=NORMAL instead of FULL (for measurement).
+    #[arg(long, global = true)]
+    normal: bool,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Create an empty library.
+    Create { root: PathBuf },
+    /// Show what importing would do (JSON).
+    Preview { root: PathBuf, inputs: Vec<PathBuf> },
+    /// Import files/folders/ZIPs; prints progress lines and a JSON summary.
+    Import {
+        root: PathBuf,
+        inputs: Vec<PathBuf>,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// Print one line per finished book (the crash test reads these).
+        #[arg(long)]
+        verbose: bool,
+    },
+    /// Resume interrupted import jobs.
+    Resume {
+        root: PathBuf,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+    },
+    /// Consistency check; exit code 1 on problems.
+    Check { root: PathBuf },
+    /// List live books (JSON lines: id, title, authors, formats).
+    List { root: PathBuf },
+    /// Build the in-memory index and print its timing.
+    Index { root: PathBuf },
+    /// Write `n` distinct EPUBs (title/identifier rewritten) derived from the
+    /// EPUBs in `src` into `out`, for throughput tests.
+    GenCorpus { src: PathBuf, out: PathBuf, n: usize },
+}
+
+fn opts(normal: bool) -> Options {
+    Options { durability: if normal { Durability::Normal } else { Durability::Full }, device: None }
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let o = opts(cli.normal);
+    match cli.cmd {
+        Cmd::Create { root } => {
+            Library::create(&root, o)?;
+            println!("{}", serde_json::json!({ "created": root }));
+        }
+        Cmd::Preview { root, inputs } => {
+            let lib = Library::open(&root, o)?;
+            let p = lib.preview(&inputs)?;
+            println!("{}", serde_json::to_string_pretty(&p)?);
+        }
+        Cmd::Import { root, inputs, threads, verbose } => {
+            let lib = Library::open(&root, o)?;
+            let t0 = Instant::now();
+            let job = lib.create_import_job(&inputs)?;
+            let plan_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            let t1 = Instant::now();
+            let out = std::io::stdout();
+            let p = lib.run_job(job, threads, &|p| {
+                if verbose && p.state == "running" && !p.current.is_empty() {
+                    let mut o = out.lock();
+                    let _ = writeln!(o, "progress {} {}/{}", p.current, p.done, p.total);
+                    let _ = o.flush();
+                }
+            })?;
+            let run_s = t1.elapsed().as_secs_f64();
+            println!(
+                "{}",
+                serde_json::json!({
+                    "job": job, "progress": p, "plan_ms": plan_ms, "run_s": run_s,
+                    "books_per_s": p.imported as f64 / run_s.max(1e-9),
+                    "durability": if cli.normal { "NORMAL" } else { "FULL" },
+                })
+            );
+        }
+        Cmd::Resume { root, threads } => {
+            let lib = Library::open(&root, o)?;
+            for job in lib.resumable_jobs()? {
+                let p = lib.run_job(job, threads, &|_| {})?;
+                println!("{}", serde_json::json!({ "resumed": job, "progress": p }));
+            }
+        }
+        Cmd::Check { root } => {
+            let lib = Library::open(&root, o)?;
+            let problems = lib.check()?;
+            println!("{}", serde_json::json!({ "books": lib.book_count()?, "problems": problems }));
+            if !problems.is_empty() {
+                std::process::exit(1);
+            }
+        }
+        Cmd::List { root } => {
+            let lib = Library::open(&root, o)?;
+            let idx = lib.index()?;
+            for r in 0..idx.len() {
+                let authors: Vec<&str> = idx.authors.of(r).iter().map(|&a| idx.dict_authors.name.get(a as usize)).collect();
+                let formats: Vec<String> = idx.format_files(r)?.into_iter().map(|f| f.0).collect();
+                println!("{}", serde_json::json!({ "id": idx.ids[r], "title": idx.title.get(r), "authors": authors, "formats": formats, "cover": idx.cover_path(r) }));
+            }
+        }
+        Cmd::Index { root } => {
+            let lib = Library::open(&root, o)?;
+            let t0 = Instant::now();
+            let idx = lib.index()?;
+            println!("{}", serde_json::json!({ "books": idx.len(), "ms": t0.elapsed().as_secs_f64() * 1000.0, "timings": idx.timings }));
+        }
+        Cmd::GenCorpus { src, out, n } => gen_corpus(&src, &out, n)?,
+    }
+    Ok(())
+}
+
+/// Copy EPUBs with a rewritten OPF (unique title + identifier) so every
+/// output has a distinct sha256 and its own metadata.
+fn gen_corpus(src: &Path, out: &Path, n: usize) -> Result<()> {
+    let mut epubs: Vec<PathBuf> = std::fs::read_dir(src)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "epub") && std::fs::metadata(p).map(|m| m.len() < 3 << 20).unwrap_or(false))
+        .collect();
+    epubs.sort();
+    anyhow::ensure!(!epubs.is_empty(), "no small EPUBs in {}", src.display());
+    std::fs::create_dir_all(out)?;
+    let t0 = Instant::now();
+    let mut bytes = 0u64;
+    for i in 0..n {
+        let s = &epubs[i % epubs.len()];
+        let mut z = zip::ZipArchive::new(std::fs::File::open(s)?)?;
+        let dst = out.join(format!("gen-{i:05}.epub"));
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&dst)?);
+        for k in 0..z.len() {
+            let mut e = z.by_index(k)?;
+            let name = e.name()?.into_owned();
+            let mut buf = Vec::new();
+            e.read_to_end(&mut buf)?;
+            let method = if name == "mimetype" { zip::CompressionMethod::Stored } else { zip::CompressionMethod::Deflated };
+            let fo = zip::write::SimpleFileOptions::default().compression_method(method);
+            if name.ends_with(".opf") {
+                let opf = String::from_utf8_lossy(&buf).into_owned();
+                let opf = rewrite_title(&opf, i);
+                buf = opf.into_bytes();
+            }
+            w.start_file(name.as_str(), fo)?;
+            w.write_all(&buf)?;
+        }
+        w.finish()?;
+        bytes += std::fs::metadata(&dst)?.len();
+    }
+    println!("{}", serde_json::json!({ "written": n, "bytes": bytes, "s": t0.elapsed().as_secs_f64() }));
+    Ok(())
+}
+
+fn rewrite_title(opf: &str, i: usize) -> String {
+    let mut s = opf.to_string();
+    if let Some(a) = s.find("<dc:title") {
+        if let Some(gt) = s[a..].find('>') {
+            let at = a + gt + 1;
+            s.insert_str(at, &format!("[{i:05}] "));
+        }
+    }
+    if let Some(a) = s.find("</metadata>") {
+        s.insert_str(a, &format!("<dc:identifier opf:scheme=\"bench\">bench:{i}</dc:identifier>"));
+    }
+    s
+}
+

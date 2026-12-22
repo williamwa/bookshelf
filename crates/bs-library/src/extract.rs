@@ -314,6 +314,7 @@ pub fn parse_opf(opf: &str) -> Meta {
     let mut cal_series: Option<String> = None;
     let mut cal_index: Option<f64> = None;
     let mut collections: Vec<(String, Option<f64>)> = Vec::new();
+    let mut other_creators: Vec<String> = Vec::new();
     walk_xml(opf, |n, a, t| match n {
         "title" if m.title.is_none() && !t.is_empty() => {
             // EPUB3 may have several titles; a subtitle is refined as such
@@ -323,9 +324,15 @@ pub fn parse_opf(opf: &str) -> Meta {
         }
         "creator" => {
             let name = t.trim_matches(&[';', ',', ' '][..]);
-            let role = attr(a, "role").map(str::to_string).or_else(|| refined(attr(a, "id"), "role")).unwrap_or_else(|| "aut".into());
-            if role == "aut" {
+            // EPUB2 opf:role, EPUB3 role refinements (possibly several: "ann", "aut" …)
+            let mut roles: Vec<String> = attr(a, "role").map(|r| vec![r.to_string()]).unwrap_or_default();
+            if let Some(v) = attr(a, "id").and_then(|id| refines.get(id)) {
+                roles.extend(v.iter().filter(|(p, _)| p == "role").map(|(_, r)| r.trim().to_string()));
+            }
+            if roles.is_empty() || roles.iter().any(|r| r == "aut") {
                 push_unique(&mut m.authors, name);
+            } else {
+                push_unique(&mut other_creators, name);
             }
         }
         "publisher" if m.publisher.is_none() && !t.is_empty() => m.publisher = Some(t.to_string()),
@@ -363,6 +370,9 @@ pub fn parse_opf(opf: &str) -> Meta {
         }
         _ => {}
     });
+    if m.authors.is_empty() {
+        m.authors = other_creators;
+    }
     if let Some(s) = cal_series {
         m.series.push((s, cal_index.or(Some(1.0))));
     }
@@ -1057,6 +1067,30 @@ pub fn parse_filename(stem: &str) -> (String, Option<String>) {
     (s.to_string(), None)
 }
 
+/// "Carroll, Lewis, 1832-1898" → "Lewis Carroll"; CJK names untouched.
+pub fn norm_author(a: &str) -> String {
+    let mut s = a.trim().to_string();
+    // trailing life dates: ", 1832-1898" / " (1832-1898)" / ", 1900-"
+    let is_dates = |x: &str| {
+        let x = x.trim().trim_matches(['(', ')']);
+        !x.is_empty() && x.chars().all(|c| c.is_ascii_digit() || c == '-' || c == '?' || c == ' ') && x.chars().filter(|c| c.is_ascii_digit()).count() >= 3
+    };
+    if let Some((head, tail)) = s.rsplit_once([',', '(']) {
+        if is_dates(tail) {
+            s = head.trim().trim_end_matches(',').trim().to_string();
+        }
+    }
+    if s.chars().any(is_han) {
+        return s;
+    }
+    if let Some((last, first)) = s.split_once(", ") {
+        if !first.contains(',') && !last.is_empty() && !first.is_empty() && last.split_whitespace().count() <= 3 && first.split_whitespace().count() <= 3 {
+            return format!("{} {}", first.trim(), last.trim());
+        }
+    }
+    s
+}
+
 /// Combine embedded metadata with the file name: EPUB/FB2/MOBI/CBZ metadata
 /// is usually curated; PDF info is often junk ("Microsoft Word - x.doc"), so a
 /// meaningful file name wins there, as for TXT.
@@ -1069,11 +1103,14 @@ pub fn finalize(fmt: &str, file_stem: &str, mut m: Meta) -> Meta {
     let curated = matches!(fmt, "EPUB" | "KEPUB" | "FB2" | "MOBI" | "AZW" | "AZW3" | "CBZ");
     let meta_title = m.title.take().map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && !junk_title(t));
     let fn_generated = bs_calibre::folder::generated_name(&fn_title);
+    // "little-nemo-1905-1914", "alicesadventures88carr": an id, not a title
+    let fn_meaningful = !fn_generated && (fn_title.contains(' ') || fn_title.chars().any(is_han) || fn_author.is_some());
     m.title = Some(match (curated, meta_title) {
         (true, Some(t)) => t,
-        (false, Some(t)) if fn_generated => t,
+        (false, Some(t)) if !fn_meaningful => t,
         _ => fn_title.clone(),
     });
+    m.authors = m.authors.iter().map(|a| norm_author(a)).collect();
     m.authors.retain(|a| !a.trim().is_empty() && !a.eq_ignore_ascii_case("unknown") && a != "未知");
     if (!curated || m.authors.is_empty()) && fn_author.is_some() && (!fn_generated || m.authors.is_empty()) {
         m.authors = fn_author.into_iter().collect();
@@ -1145,6 +1182,15 @@ mod tests {
     }
 
     #[test]
+    fn author_names() {
+        assert_eq!(norm_author("Carroll, Lewis, 1832-1898"), "Lewis Carroll");
+        assert_eq!(norm_author("Shelley, Mary"), "Mary Shelley");
+        assert_eq!(norm_author("Mark Twain (1835-1910)"), "Mark Twain");
+        assert_eq!(norm_author("(唐)陸德明撰"), "(唐)陸德明撰");
+        assert_eq!(norm_author("Jane Austen"), "Jane Austen");
+    }
+
+    #[test]
     fn finalize_prefers() {
         let m = Meta { title: Some("Microsoft Word - draft.doc".into()), authors: vec!["admin".into()], ..Default::default() };
         let f = finalize("PDF", "刘慈欣 - 球状闪电", m);
@@ -1156,5 +1202,9 @@ mod tests {
         assert_eq!(f.authors, vec!["A B"]);
         let f = finalize("PDF", "scan0001", Meta { title: Some("Good PDF Title".into()), ..Default::default() });
         assert_eq!(f.title.as_deref(), Some("Good PDF Title"));
+        let f = finalize("PDF", "little-nemo-1905-1914", Meta { title: Some("Little Nemo".into()), ..Default::default() });
+        assert_eq!(f.title.as_deref(), Some("Little Nemo"));
+        let f = finalize("PDF", "Little Nemo in Slumberland", Meta { title: Some("scan".into()), ..Default::default() });
+        assert_eq!(f.title.as_deref(), Some("Little Nemo in Slumberland"));
     }
 }
