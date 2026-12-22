@@ -1,7 +1,7 @@
-// Library registry + switching (Calibre libraries and plain book folders, both read-only).
+// Library registry + switching: Calibre libraries and plain book folders (read-only) and Bookshelf libraries (ours, writable).
 // UI: sidebar switcher (App.jsx), Settings › 书库, command palette.
 import { get, set, nav, openOverlay } from '../store.js'
-import { libraries, libraryAdd, librarySwitch, libraryRemove, pickFolder } from '../api.js'
+import { libraries, libraryAdd, librarySwitch, libraryRemove, pickFolder, shelfCreate, pickNewLibFolder } from '../api.js'
 import { toast } from '../ui/kit.jsx'
 import { t, tErr } from '../i18n.js'
 
@@ -9,6 +9,20 @@ import { t, tErr } from '../i18n.js'
 export const KIND = {
   get calibre() { return t('Calibre 书库') },
   get folder() { return t('文件夹') },
+  get bookshelf() { return t('Bookshelf 书库') },
+}
+
+/** Pick a location (empty or new folder), create a Bookshelf library there, switch to it. */
+export async function createLib(path) {
+  path = path ?? await pickNewLibFolder()
+  if (!path) return
+  try {
+    const e = await shelfCreate(path)
+    await refreshLibs()
+    await switchLib(e.id)
+    toast(t('已新建 Bookshelf 书库「{name}」，把书拖进窗口即可导入', { name: e.name }), { icon: 'done', ms: 5000 })
+    return e
+  } catch (err) { toast(t('无法新建书库：{err}', { err: tErr(err) }), { icon: 'x', ms: 6000 }) }
 }
 
 export async function refreshLibs() {
@@ -70,7 +84,8 @@ export function openLibMenu(el) {
       { header: t('切换书库') },
       ...libs.map(l => ({ label: `${l.name}`, icon: l.id === lib?.id ? 'done' : (l.kind === 'folder' ? 'folder' : 'lib'), kbd: KIND[l.kind], run: () => switchLib(l.id) })),
       { sep: true },
-      { label: t('添加书库…'), icon: 'plus', run: () => addLib() },
+      { label: t('新建 Bookshelf 书库…'), icon: 'plus', run: () => createLib() },
+      { label: t('添加书库…'), icon: 'folder', run: () => addLib() },
       { label: t('管理书库…'), icon: 'gear', run: () => nav('settings', { tab: 'library' }) },
     ],
   })

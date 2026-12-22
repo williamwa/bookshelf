@@ -6,6 +6,7 @@ import { useStore, set, nav } from '../../store.js'
 import { libWindow, isTauri } from '../../api.js'
 import { toast, wip, isMac } from '../../ui/kit.jsx'
 import { t } from '../../i18n.js'
+import { createLib } from '../../shell/libraries.js'
 import './onboarding.css'
 
 const P = {
@@ -51,6 +52,8 @@ const fmt = n => Number(n || 0).toLocaleString('en-US')
 
 function markOnboarded() { try { localStorage.setItem('bs-onboarded', '1') } catch {} }
 function finish(to = ['home', {}]) { markOnboarded(); set({ onboarded: true }); nav(...to) }
+// New empty Bookshelf library (M2 slice 1): pick folder → create → switch → land in the (empty) library view.
+function newLib() { createLib().then(e => { if (e) { markOnboarded(); set({ onboarded: true }); nav('library', { filter: 'all' }) } }) }
 function skip() { markOnboarded(); set({ onboarded: true }); nav('library', { filter: 'all' }) }
 
 export function Onboarding() {
@@ -165,7 +168,7 @@ function Welcome({ detected, setDetected, LIBS, real, next }) {
       </div>
       <div className="actions">
         <button className="btn pri" onClick={next} autoFocus>{t('从 Calibre 迁移 →')}</button>
-        <button className="btn" onClick={() => wip(t('新建空书库'))}>{t('新建空书库')}</button>
+        <button className="btn" onClick={newLib}>{t('新建空书库')}</button>
         <span className="spacer" />
         <span className="lnk" onClick={() => toast(t('本构建中书库路径由环境变量 BS_LIB 指定；文件夹选择器开发中'), { icon: 'folder' })}>{t('书库在别处…')}</span>
       </div>
@@ -176,7 +179,7 @@ function Welcome({ detected, setDetected, LIBS, real, next }) {
         <div><b>{t('从一个空书库开始')}</b><div className="meta">{t('之后可以把文件或文件夹直接拖进窗口。')}</div></div>
       </div>
       <div className="actions">
-        <button className="btn pri" onClick={() => wip(t('新建空书库'))}>{t('新建书库')}</button>
+        <button className="btn pri" onClick={newLib}>{t('新建书库')}</button>
         <span className="spacer" />
         <span className="lnk" onClick={() => setDetected(true)}>{t('我的 Calibre 书库在别处…')}</span>
       </div>

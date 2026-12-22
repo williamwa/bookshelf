@@ -221,3 +221,104 @@ function mockNotesList() {
     out.push({ ...a, bookId: b.id, lib: 'mock-calibre', lib_name: 'Calibre Library', book: String(b.id), title: b.title, authors: b.authors })
   return Promise.resolve(out.sort((x, y) => y.created - x.created))
 }
+
+// ---------------------------------------------------------------- bookshelf library (M2 slice 1, owner: library)
+// Bookshelf's own, writable library (kind 'bookshelf'); Calibre/folder libraries stay read-only and
+// these calls fail there with 'NOT_BOOKSHELF:<kind>' (check `isNotShelf(err)`).
+// Preview: {items:[{idx, title, authors[], formats[], size, sources[], status:'new'|'duplicate'|'error',
+//   duplicate_of:{book_id,title,in_trash}|null, duplicate_in_selection: idx|null, message, has_cover}],
+//   new_count, duplicate_count, error_count, skipped:[[path, reason]], skipped_count, bytes_new, bytes_needed,
+//   clone_supported, free_bytes, elapsed_ms}
+// Progress (event 'import-progress'): {job_id, total, done, imported, duplicates, failed, current, state:'running'|'done'|'cancelled'|'failed'}
+export const isNotShelf = err => String(err?.message ?? err).startsWith('NOT_BOOKSHELF')
+
+let mockJob = 0
+const mockProgress = new Set()
+function mockPreview(paths) {
+  const items = paths.map((p, idx) => {
+    const name = String(p).split(/[\\/]/).pop(), m = /^(.*?)(?:\.([^.]+))?$/.exec(name)
+    const parts = m[1].split(/\s+-\s+/)
+    return { idx, title: parts[0], authors: parts[1] ? [parts[1]] : [], formats: [(m[2] || '').toUpperCase()], size: 1e5 + (idx * 7919) % 4e6,
+      sources: [p], status: idx % 5 === 3 ? 'duplicate' : 'new', duplicate_of: idx % 5 === 3 ? { book_id: 1, title: parts[0], in_trash: false } : null,
+      duplicate_in_selection: null, message: null, has_cover: idx % 2 === 0 }
+  })
+  const n = s => items.filter(i => i.status === s).length
+  return { items, new_count: n('new'), duplicate_count: n('duplicate'), error_count: 0, skipped: [], skipped_count: 0,
+    bytes_new: 0, bytes_needed: 0, clone_supported: true, free_bytes: 1e11, elapsed_ms: 12 }
+}
+
+/** Create an empty Bookshelf library at `path` and register it → entry (switch with librarySwitch). */
+export async function shelfCreate(path) {
+  if (!isTauri) { const e = { id: 'mock-bs-' + path, name: path.split('/').pop() || path, path, kind: 'bookshelf' }; MOCK_LIBS.push(e); return e }
+  return invoke('shelf_create', { path })
+}
+/** {writable, kind, books, resumable:[job], history:{can_undo, can_redo, undo, redo}} for the active library. */
+export async function shelfStatus() {
+  if (!isTauri) { const k = MOCK_LIBS.find(l => l.id === mockCur)?.kind; return { writable: k === 'bookshelf', kind: k, books: 0, resumable: [], history: null } }
+  return invoke('shelf_status')
+}
+/** Dry run: what importing these files/folders/ZIPs (absolute paths) would do. */
+export async function shelfImportPreview(paths) {
+  if (!isTauri) return mockPreview(paths)
+  return invoke('shelf_import_preview', { paths })
+}
+/** Start importing; resolves with the job id. `skip`: preview idx values to leave out. */
+export async function shelfImportStart(paths, skip = []) {
+  if (!isTauri) {
+    const job = ++mockJob, total = paths.length
+    let done = 0
+    const tick = () => {
+      done = Math.min(total, done + 1)
+      const p = { job_id: job, total, done, imported: done, duplicates: 0, failed: 0, current: String(paths[done - 1] || ''), state: done < total ? 'running' : 'done' }
+      for (const f of mockProgress) f(p)
+      if (done < total) setTimeout(tick, 150)
+    }
+    setTimeout(tick, 150)
+    return job
+  }
+  return invoke('shelf_import_start', { paths, skip })
+}
+export async function shelfImportResume(job) { if (isTauri) return invoke('shelf_import_resume', { job }) }
+export async function shelfImportCancel(job) { if (isTauri) return invoke('shelf_import_cancel', { job }) }
+/** Recent jobs: [{id, kind, state, done, total, created_at, updated_at, error}] */
+export async function shelfJobs() { return isTauri ? invoke('shelf_jobs') : [] }
+/** Subscribe to import progress events. Returns unsubscribe fn. */
+export function onImportProgress(cb) {
+  if (!isTauri) { mockProgress.add(cb); return () => mockProgress.delete(cb) }
+  const p = listen('import-progress', e => cb(e.payload))
+  return () => { p.then(un => un()) }
+}
+/** Editable metadata: {id, uuid, title, title_sort, authors:[[name, sort]], series:[[name, idx]], tags, languages,
+ *  identifiers:[[scheme, value]], publisher, pubdate, description, rating, files:[{format, name, size, sha256, role}], path, ...} */
+export async function shelfBook(id) { return isTauri ? invoke('shelf_book', { id }) : null }
+/** Update fields (see shelf_update in bookshelf.rs). Returns undo group or null if nothing changed. Never renames files. */
+export async function shelfUpdate(id, fields) { return isTauri ? invoke('shelf_update', { id, fields }) : null }
+/** Move books to the trash (undoable). */
+export async function shelfTrash(ids) { return isTauri ? invoke('shelf_trash', { ids }) : null }
+export async function shelfRestore(ids) { return isTauri ? invoke('shelf_restore', { ids }) : null }
+/** [{id, title, deleted_at}] */
+export async function shelfTrashList() { return isTauri ? invoke('shelf_trash_list') : [] }
+/** Permanently delete the trash. Returns the number of books removed. */
+export async function shelfTrashEmpty() { return isTauri ? invoke('shelf_trash_empty') : 0 }
+/** Undo/redo the last edit, trash, restore or tidy → {grp, op, books, fields} or null. */
+export async function shelfUndo() { return isTauri ? invoke('shelf_undo') : null }
+export async function shelfRedo() { return isTauri ? invoke('shelf_redo') : null }
+export async function shelfHistory() { return isTauri ? invoke('shelf_history') : { can_undo: false, can_redo: false } }
+/** 整理文件名: rename folders/files to current metadata (ids or all). Undoable. → number renamed. */
+export async function shelfTidy(ids = null) { return isTauri ? invoke('shelf_tidy', { ids }) : 0 }
+/** Native picker for files to import (multiple) or a folder → [path] or null. */
+export async function pickImport(dir = false) {
+  if (!isTauri) return null
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const r = await open(dir
+    ? { directory: true, multiple: true, title: t('选择要导入的文件夹') }
+    : { multiple: true, title: t('选择要导入的书'), filters: [{ name: t('电子书'), extensions: ['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'txt', 'cbz', 'zip'] }] })
+  if (!r) return null
+  return Array.isArray(r) ? r : [r]
+}
+/** Native folder picker for a new library's location → path or null. */
+export async function pickNewLibFolder() {
+  if (!isTauri) return prompt(t('新书库的位置（空文件夹或新文件夹路径）'), '~/Bookshelf Library')
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  return open({ directory: true, multiple: false, title: t('选择一个空文件夹作为新书库') })
+}
