@@ -92,3 +92,57 @@
 - 批量设置状态是逐本调用（检查器多选上限 200 本）。
 - 删除是硬删除；以后做同步时需要墓碑记录。
 - 旧 localStorage 数据迁移只在该书没有任何新数据时进行；迁移中途失败不会重试（会提示）。
+
+## Slice 6 — 多语言（2026-12-22）
+
+### 基础设施
+
+- 语言注册表 `app/src/i18n/locales.js`：代码、本地名、Intl 标签、`<html lang>`、方向（ltr/rtl）、回退语言、字体栈。复数规则直接用 `Intl.PluralRules`，不手写。
+- 语言文件按需加载（`import.meta.glob`，每种语言一个 chunk），启动只加载当前语言和它的回退语言。
+- 回退链：当前语言 → en → 源字符串（简体中文）。繁体（zh-TW / zh-HK）直接回退到源字符串，文件里只存 OpenCC 改动过的键。
+- 复数：`tn('{n} 本书', n)`；语言文件里写成 `{one, few, many, other…}` 对象，类别必须和 `Intl.PluralRules` 对该语言给出的完全一致（ar 六类，ru/uk/pl 四类，fr/es/it/pt-BR 三类，ja/ko/zh/vi/id 只有 other）。转换了 35 个计数字符串。
+- 数字和日期统一走 `fmtNum` / `fmtDate`（Intl，跟随界面语言；ar 用 `ar-u-nu-latn` 拉丁数字）。阅读器、首页、笔记月份、书籍页、导入向导、状态栏、导出对话框、检查器已改。
+- RTL：`<html dir>` 随语言切换；`base.css`、`palette.css` 和各页面 CSS 改成逻辑属性（`margin-inline-start`、`inset-inline-end`、`text-align:start` 等）。另外加了 `[dir=rtl]` 规则：开关滑块、方向图标镜像（返回/前进/侧栏/目录等）、macOS 红绿灯占位留在左侧、封面墙整体镜像、书名等用户数据用 `unicode-bidi:plaintext`（拉丁书名在 RTL 界面里从末尾截断，而不是开头）。
+- CJK 字体：`<html lang>` 设为 ja / ko / zh-Hant / zh-HK，并按语言设置 `--ui` / `--serif` 字体栈。日语优先 Hiragino Sans / Yu Gothic，不会用中文字形显示汉字。
+- 首次启动按 `navigator.languages` 选语言（zh-HK/zh-MO → 港繁，zh-TW/Hant → 台繁，pt → pt-BR，其余按基础语言匹配），匹配不到时用简体。之后以用户的选择为准。
+- 设置 → 语言：未审校的语言在下拉框中标"草稿"，并在下方提示"翻译草稿（机器翻译 / 由简体自动转换），欢迎帮助改进"。
+
+### 语言
+
+| 语言 | 覆盖 | 状态 |
+|---|---|---|
+| 简体中文 | 源 | — |
+| English | 1057/1057 | 人工（项目内维护） |
+| 繁體中文（台灣）、繁體中文（香港） | 1057/1057 | OpenCC 自动转换（twp / hk 词汇），未审校 |
+| 日本語、한국어、Deutsch、Français、Español、Português (Brasil)、Italiano、Nederlands、Polski、Русский、Українська、Türkçe、Tiếng Việt、Bahasa Indonesia、العربية | 各 1057/1057 | 机器翻译草稿（`_meta.status = draft-machine`, `reviewed:false`） |
+
+**诚实说明**：15 种语言全部是机器草稿，没有经过母语者审校。用语一致性、语气、长度都只做了自动检查（占位符、复数类别、非空）。正式发布前每种语言都需要母语者过一遍。几个已知的取舍：ar 翻译把字符串里的箭头也镜像了（如"→ رجوع"）；ru/pl/uk/tr 里不走 `tn()` 的 `{n}` 字符串改写成了"标签：{n}"，以避开语法上的数格变化；搜索语法关键字（`tag:`、`rating:` 等）没有翻译。
+
+### 工具
+
+- `node scripts/i18n.mjs`：从源码提取键（`t('…')` / `tn('…')`），把 `src/i18n/incoming/*.en.json` 合并进 en.json，重新生成 zh-TW / zh-HK，清理不再使用的键，为每种语言写出 `src/i18n/missing/<lang>.json` 待翻译清单（全部翻完时删除），生成 `status.js`（供语言选择器显示"草稿"），并打印各语言覆盖率。
+- `node scripts/i18n.mjs --check`：只读；en 缺键，或者 `tn` 键在 en 中不是复数对象时，返回非 0。
+- `node scripts/i18n.mjs --apply <lang> <file>`：把翻译好的清单合并进语言文件。
+- `node scripts/i18n-test.mjs`：检查每个语言文件：JSON 合法、已在注册表中、`_meta` 格式正确；占位符与源字符串完全一致；复数对象的类别与 `Intl.PluralRules` 一致（zero/one/two 可以不含 `{n}`）；没有空字符串。已加入 CI（Build Tauri app 之后）。
+
+### 加一种语言
+
+1. 在 `locales.js` 的 `LOCALES` 中加一行（代码、本地名、Intl 标签、方向、回退语言，需要时加字体栈）。
+2. 新建 `src/i18n/<code>.json`，内容为 `{"_meta": {"status": "draft-machine", "reviewed": false}}`。
+3. 运行 `node scripts/i18n.mjs`，得到 `src/i18n/missing/<code>.json`。清单的 `_note` 列出了这种语言需要的复数类别。
+4. 翻译清单，运行 `node scripts/i18n.mjs --apply <code> 清单.json`。
+5. 运行 `node scripts/i18n-test.mjs` 和 `node scripts/i18n.mjs`（确认 100%），然后在真实 app 中看一遍。母语者审校后，把 `_meta.reviewed` 改为 `true`。
+
+### 验证
+
+- `i18n-test.mjs`：19 个语言文件，1057 个键，0 错误 0 警告。`i18n.mjs --check` 通过。`vite build` 通过。
+- 真实 app 截图（`bench/shots.py --i18n`，阿拉伯语，Public Domain Classics 书库）：侧栏、标题栏、书籍页、详情表、状态栏、首页、笔记页的镜像都正确。截图发现的问题：封面墙在 RTL 下被推出可视区、拉丁书名从开头截断、列表焦点条方向反了、设置页和命令面板截图为空白。前三个已用 CSS 修复。最后一个是截图环境的问题（后台窗口里 CSS 动画停在第 0 帧，内容透明度为 0），已在截图模式中关闭动画。**这些修复还没有重新截图确认；ja / de 截图也还没拍**（为了不在 William 屏幕上反复弹窗，统一留到最后一次后台截图）。
+
+### 已知限制 / 后续
+
+- `reader.css` 和旧的 `app.css` 还没有改成逻辑属性；阅读器在 RTL 下没有检查过（截图时阅读器场景超时，原因未查）。
+- 分组视图的书堆用内联 `left` 偏移（`LibraryView.jsx` 由别的 slice 在改，这次没动）。
+- 列表视图的列最小宽度合计约 880px，窄窗口打开检查器时最后几列会被裁掉。这个问题与语言无关，在 RTL 下更明显。
+- `LibraryView` 的排序仍是 `localeCompare(…, 'zh')`，没有随界面语言变化。
+- 演示用的中文内容（如笔记页空状态的示例引文、侧栏里的示例书单名）是数据，不是界面文字，所以没有翻译。
+- **待 William 决定**：要不要上社区翻译平台。Weblate / Crowdin 对开源项目免费，但仓库在 M2 之前是私有的。这是后续事项，现在没有定。
