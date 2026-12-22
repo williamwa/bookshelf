@@ -99,7 +99,6 @@ export function BookPage({ params = {} }) {
   const delAnn = a => annDel(nid, a.id).then(
     () => toast(t('已删除高亮'), { icon: 'trash', undo: () => annPut(nid, a) }),
     e => toast(t('保存失败：{err}', { err: String(e) })))
-  const words = formats.length ? Math.round((formats[0].size || 0) / 1024 / 4.5) : 0  // rough demo estimate
 
   const meta = [
     [t('作者'), author || t('未知作者')],
@@ -108,7 +107,6 @@ export function BookPage({ params = {} }) {
     fmtDate(d.pubdate, false) && [t('出版'), fmtDate(d.pubdate, false)],
     d.languages?.length && [t('语言'), d.languages.map(l => langName(l) || l).join(t('、'))],
     ...Object.entries(d.identifiers || {}).map(([k, v]) => [k.toUpperCase(), String(v)]),
-    words > 0 && [t('字数'), t('约 {words} 万字 · {hours} 小时（估算）', { words, hours: Math.max(1, Math.round(words / 3.5)) })],
     fmtDate(d.timestamp) && [t('添加|date'), fmtDate(d.timestamp)],
     fmtDate(d.last_modified) && [t('修改'), fmtDate(d.last_modified)],
     d.path && [t('路径'), d.path],

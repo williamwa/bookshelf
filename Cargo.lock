@@ -277,6 +277,8 @@ dependencies = [
  "bs-calibre",
  "bs-pdf",
  "image",
+ "objc2",
+ "objc2-app-kit",
  "rayon",
  "rusqlite",
  "serde",

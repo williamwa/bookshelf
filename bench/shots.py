@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""README screenshots of the real app (not the browser mock).
+
+    python3 -I bench/shots.py --lib "<folder of public-domain books>" --out docs/images
+
+Launches the release binary in `shot` mode once per config; the app walks its
+scenes and logs `SCENE <name>`; we capture the window with `screencapture -l`
+(macOS; needs Screen Recording permission for the terminal). App data goes to a
+temp dir; the user's UI prefs are saved/restored by app/src/shotMode.js.
+"""
+import argparse, json, os, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SWIFT = """import CoreGraphics
+let pid = Int(CommandLine.arguments[1])!
+let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+for w in l where (w["kCGWindowOwnerPID"] as? Int) == pid && (w["kCGWindowLayer"] as? Int) == 0 {
+  let b = w["kCGWindowBounds"] as! [String: Any]
+  if (b["Width"] as! Double) > 400 { print(w["kCGWindowNumber"]!); break }
+}
+"""
+
+CONFIGS = [
+    {"name": "en", "lang": "en", "theme": "light",
+     "scenes": ["wall", "reader-hl", "book", "notes", "home", "palette", "list"]},
+    {"name": "dark", "lang": "en", "theme": "dark", "scenes": ["wall", "reader"], "fraction": 0.3},
+    {"name": "zh", "lang": "zh", "theme": "light", "scenes": ["wall", "search"], "query": "alice"},
+]
+
+
+def app_bin():
+    for p in [ROOT / "target/release/bookshelf-app"]:
+        if p.exists():
+            return p
+    sys.exit("build first: cd app && pnpm tauri build --no-bundle")
+
+
+def window_id(swift_bin, pid):
+    out = subprocess.run([swift_bin, str(pid)], capture_output=True, text=True).stdout.split()
+    return out[0] if out else None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lib", required=True)
+    ap.add_argument("--out", default=str(ROOT / "docs/images"))
+    ap.add_argument("--only", nargs="*")
+    a = ap.parse_args()
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="bs-shots-"))
+    (tmp / "w.swift").write_text(SWIFT)
+    swift_bin = str(tmp / "wins")
+    subprocess.run(["swiftc", "-O", "-o", swift_bin, str(tmp / "w.swift")], check=True)
+    data = tmp / "data"  # shared by configs, so highlights made in `en` show up later
+    for cfg in CONFIGS:
+        if a.only and cfg["name"] not in a.only:
+            continue
+        log = tmp / f"{cfg['name']}.log"
+        env = {**os.environ, "BS_BENCH": "shot", "BS_BENCH_OUT": str(tmp / "r.json"),
+               "BS_LIB": a.lib, "BS_DATA_DIR": str(data), "BS_BENCH_PARAMS": json.dumps(cfg)}
+        p = subprocess.Popen([str(app_bin())], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=open(log, "w"))
+        seen, t_end = set(), time.time() + 120
+        while p.poll() is None and time.time() < t_end:
+            time.sleep(0.15)
+            for line in log.read_text(errors="replace").splitlines():
+                if "SCENE " in line:
+                    s = line.split("SCENE ", 1)[1].strip()
+                    if s in seen:
+                        continue
+                    seen.add(s)
+                    wid = window_id(swift_bin, p.pid)
+                    dst = out / f"{cfg['name']}-{s}.png"
+                    if wid:
+                        subprocess.run(["screencapture", "-x", "-o", f"-l{wid}", str(dst)])
+                    print(("captured " if wid and dst.exists() else "MISSED ") + str(dst))
+        r = tmp / "r.json"
+        if r.exists():
+            print("  report:", r.read_text()[:600]); r.unlink()
+        if p.poll() is None:
+            p.kill()
+            print("timeout; log:", log)
+        for line in log.read_text(errors="replace").splitlines():
+            if "error" in line.lower() or "fatal" in line.lower():
+                print("  ", line[:300])
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
