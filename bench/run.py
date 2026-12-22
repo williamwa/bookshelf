@@ -52,6 +52,7 @@ TARGETS = [
     ("pdf_first_page", "PDF 首页 ≤300ms（PDFium 代测；阅读视图为 pdf.js）", 300, "le"),
     ("highlights_restore", "高亮重开后精确恢复", True, "eq"),
     ("reading_data_persists", "阅读数据跨进程保存、书库间隔离", True, "eq"),
+    ("content_security", "书内容不能执行脚本、不能联网（ADR-0020）", True, "eq"),
 ]
 
 
@@ -339,6 +340,58 @@ def step_reader_ui(args, R):
     R["app_reader_ui"] = {"write": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
 
 
+def step_csp(args, R):
+    """ADR-0020 in the real app: the malicious EPUB samples (generated, pointing at a
+    local beacon) open in the reader with nothing executed and no request reaching the
+    beacon — with all layers, and with the app CSP alone; then every corpus book still
+    renders under the CSP."""
+    if not app_bin():
+        R["app_csp"] = {"skipped": "app not built"}
+        return
+    import http.server
+    import threading
+    hits = []
+
+    class Beacon(http.server.BaseHTTPRequestHandler):
+        def _hit(self):
+            hits.append(f"{self.command} {self.path}")
+            self.send_response(204)
+            self.end_headers()
+        do_GET = do_POST = do_HEAD = do_OPTIONS = do_PUT = _hit
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Beacon)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    beacon = f"http://127.0.0.1:{srv.server_address[1]}"
+    samples = TMP / "csp-samples"
+    shutil.rmtree(samples, ignore_errors=True)
+    subprocess.run([sys.executable, "-I", ROOT / "bench/fixtures/malicious-epub/gen.py", "--out", samples, "--beacon", beacon],
+                   check=True, capture_output=True)
+    applog = TMP / "app-csp-probe.log"
+    out = {"beacon": beacon}
+    runs = [("malicious", samples, {"phase": "malicious", "beacon": beacon}),
+            ("malicious_app_csp_only", samples, {"phase": "malicious", "beacon": beacon, "bookCspOff": True})]
+    if (ROOT / "data" / "corpus").is_dir():
+        runs.append(("corpus", ROOT / "data" / "corpus", {"phase": "corpus", "beacon": beacon}))
+    for name, lib, params in runs:
+        data = TMP / f"csp-data-{name}"
+        shutil.rmtree(data, ignore_errors=True)
+        applog.unlink(missing_ok=True)
+        hits.clear()
+        r = run_app("csp-probe", {"BS_LIB": lib, "BS_DATA_DIR": data, "BS_BENCH_PARAMS": json.dumps(params)}, timeout=600)
+        lines = applog.read_text(encoding="utf-8", errors="replace").splitlines() if applog.exists() else []
+        r["beacon_hits"] = list(hits)
+        r["pwned_in_log"] = [l for l in lines if "PWNED" in l]
+        r["nav_blocked"] = [l for l in lines if l.startswith("[nav]")]
+        r["ok"] = bool(r.get("ok")) and not hits and not r["pwned_in_log"]
+        out[name] = r
+    srv.shutdown()
+    out["ok"] = all(v.get("ok") for k, v in out.items() if isinstance(v, dict))
+    R["app_csp"] = out
+
+
 STEPS = {
     "calibre": step_calibre,
     "cold": step_cold,
@@ -351,6 +404,7 @@ STEPS = {
     "app-reload": lambda a, R: step_reload(a, R),
     "app-userdata": lambda a, R: step_userdata(a, R),
     "app-reader-ui": lambda a, R: step_reader_ui(a, R),
+    "app-csp": lambda a, R: step_csp(a, R),
 }
 
 
@@ -432,6 +486,16 @@ def summarize(R):
         what = "API: write→restart→verify, 2 libraries" if key == "app_userdata" else "reader UI (foliate): hl+note+bookmark+position→restart"
         notes["reading_data_persists"] = "; ".join(filter(None, [notes.get("reading_data_persists"), what + (f" failed: {failed}" if failed else "") +
             ("" if all("checks" in (ud.get(ph) or {}) for ph in ("write", "verify")) else f" error: {ud}")]))
+    cs = R.get("app_csp")
+    if isinstance(cs, dict) and "skipped" not in cs:
+        S["content_security"] = bool(cs.get("ok"))
+        parts = []
+        for k, v in cs.items():
+            if isinstance(v, dict):
+                bk = v.get("books") or []
+                parts.append(f"{k}: {sum(1 for b in bk if b.get('ok'))}/{len(bk)} ok, beacon hits {len(v.get('beacon_hits', []))}, "
+                             f"PWNED {len(v.get('pwned_in_log', []))}" + (f", error {v.get('error') or v.get('fatal')}" if v.get('error') or v.get('fatal') else ""))
+        notes["content_security"] = "; ".join(parts)
     pdf = R.get("pdf", {}).get("files")
     if pdf:
         S["pdf_first_page"] = max(f.get("first_page_ms", 0) for f in pdf if "error" not in f)
