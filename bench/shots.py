@@ -27,6 +27,9 @@ CONFIGS = [
     {"name": "dark", "lang": "en", "theme": "dark", "scenes": ["wall", "reader"], "fraction": 0.3},
     {"name": "zh", "lang": "zh", "theme": "light", "scenes": ["wall", "search"], "query": "alice"},
 ]
+# --i18n: layout check in other UI languages (long German words, CJK glyphs, RTL)
+I18N_SCENES = ["wall", "list", "book", "home", "notes", "settings", "devices", "palette", "menu", "onboarding", "reader"]
+CONFIGS_I18N = [{"name": l, "lang": l, "theme": "light", "scenes": I18N_SCENES, "pq": "a"} for l in ["ja", "de", "ar"]]
 
 
 def app_bin():
@@ -46,6 +49,8 @@ def main():
     ap.add_argument("--lib", required=True)
     ap.add_argument("--out", default=str(ROOT / "docs/images"))
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--i18n", action="store_true", help="UI-language layout check (ja/de/ar…) instead of README shots")
+    ap.add_argument("--langs", nargs="*", help="with --i18n: languages to shoot (default ja de ar)")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="bs-shots-"))
@@ -53,7 +58,10 @@ def main():
     swift_bin = str(tmp / "wins")
     subprocess.run(["swiftc", "-O", "-o", swift_bin, str(tmp / "w.swift")], check=True)
     data = tmp / "data"  # shared by configs, so highlights made in `en` show up later
-    for cfg in CONFIGS:
+    configs = CONFIGS
+    if a.i18n:
+        configs = [{**CONFIGS_I18N[0], "name": l, "lang": l} for l in a.langs] if a.langs else CONFIGS_I18N
+    for cfg in configs:
         if a.only and cfg["name"] not in a.only:
             continue
         log = tmp / f"{cfg['name']}.log"

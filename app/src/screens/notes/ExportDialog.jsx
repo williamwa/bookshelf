@@ -10,7 +10,7 @@ import { toNote } from './Notes.jsx'
 import { Check, Seg } from '../settings/controls.jsx'
 import './notes.css'
 import './export.css'
-import { t } from '../../i18n.js'
+import { t, tn, fmtNum } from '../../i18n.js'
 
 const formats = () => [
   ['md', 'Markdown', '.md · Obsidian / Logseq'],
@@ -118,7 +118,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
   const noLayout = csvFmt || fmt === 'json'
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); toast(t('已复制 {n} 条笔记（{fmt}）', { n: notes.length, fmt: F[1] }), { icon: 'copy' }) }
+    try { await navigator.clipboard.writeText(text); toast(tn('已复制 {n} 条笔记（{fmt}）', notes.length, { fmt: F[1] }), { icon: 'copy' }) }
     catch { toast(t('复制失败：剪贴板不可用')) }
   }
   const ext = EXT[fmt]
@@ -128,7 +128,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
     setBusy(true)
     try {
       const path = await saveTextFile(defName, text, ext)
-      if (path) { toast(t('已导出 {n} 条笔记：{path}', { n: notes.length, path }), { icon: 'export', ms: 6000 }); closeOverlay() }
+      if (path) { toast(tn('已导出 {n} 条笔记：{path}', notes.length, { path }), { icon: 'export', ms: 6000 }); closeOverlay() }
     } catch (e) { console.warn('export save', e); toast(t('导出失败：{err}', { err: String(e?.message || e) })) }
     finally { setBusy(false) }
   }
@@ -163,7 +163,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
         </div>
 
         <div className="ex-prev">
-          <div className="ex-prev-h"><span>{t('预览 · {fmt}', { fmt: F[1] })}</span><span className="muted">{t('{n} 条 · {books} 本书 · {chars} 字符', { n: notes.length, books: nBooks, chars: text.length.toLocaleString() })}</span></div>
+          <div className="ex-prev-h"><span>{t('预览 · {fmt}', { fmt: F[1] })}</span><span className="muted">{t('{n} 条 · {books} 本书 · {chars} 字符', { n: notes.length, books: nBooks, chars: fmtNum(text.length) })}</span></div>
           <pre className={csvFmt ? 'csv' : ''}>{!given && !loaded ? '…' : notes.length ? text : t('（没有可导出的笔记）')}</pre>
         </div>
       </div>

@@ -4,7 +4,7 @@ import { nav, goBack, get, set } from '../../store.js'
 import { bookDetail, coverUrl, readingMeta, readingGet, setReadingStatus, annDel, annPut, useReadingVersion, isTauri } from '../../api.js'
 import { books as mockBooks, HL_COLORS } from '../../mock.js'
 import { Icon, GenCover, toast, wip } from '../../ui/kit.jsx'
-import { t } from '../../i18n.js'
+import { t, tn, fmtDate as fmtLocaleDate } from '../../i18n.js'
 import './book.css'
 
 const langName = l => ({ zho: t('中文'), chi: t('中文'), zh: t('中文'), eng: 'English', en: 'English', jpn: '日本語', ja: '日本語', fra: 'Français', deu: 'Deutsch', spa: 'Español', rus: 'Русский', kor: '한국어' })[l]
@@ -19,8 +19,7 @@ function fmtSize(n) {
 function fmtDate(s, withDay = true) {
   if (!s) return ''
   const d = new Date(s); if (isNaN(d) || d.getFullYear() < 102) return ''
-  const p = n => String(n).padStart(2, '0')
-  return withDay ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` : `${d.getFullYear()}-${p(d.getMonth() + 1)}`
+  return fmtLocaleDate(d, withDay ? { year: 'numeric', month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short' })
 }
 
 /** Sanitize Calibre's comments HTML: drop scripts/embeds/styles, on* handlers, javascript: URLs. */
@@ -112,7 +111,7 @@ export function BookPage({ params = {} }) {
     d.path && [t('路径'), d.path],
   ].filter(Boolean)
 
-  const lastRead = rm.lastRead != null ? (rm.lastRead === 0 ? t('今天读过') : t('{n} 天前读过', { n: rm.lastRead })) : ''
+  const lastRead = rm.lastRead != null ? (rm.lastRead === 0 ? t('今天读过') : tn('{n} 天前读过', rm.lastRead)) : ''
 
   return <div className="bp">
     <div className="bp-bar">
@@ -171,14 +170,14 @@ export function BookPage({ params = {} }) {
         <div className="bp-stats">
           <div><b>{started ? progress + '%' : '—'}</b><span>{t('进度')}</span></div>
           <div><b>{counts.hl}</b><span>{t('高亮与笔记')}</span></div>
-          <div><b>{rm.lastRead == null ? '—' : rm.lastRead === 0 ? t('今天') : t('{n} 天前', { n: rm.lastRead })}</b><span>{t('上次阅读')}</span></div>
+          <div><b>{rm.lastRead == null ? '—' : rm.lastRead === 0 ? t('今天') : tn('{n} 天前', rm.lastRead)}</b><span>{t('上次阅读')}</span></div>
         </div>
         {hls.slice(0, 3).map(a => <div key={a.id} className="bp-note click" style={{ '--c': HL_COLORS[a.color] || HL_COLORS.yellow }}
           title={t('在阅读器中打开')} onClick={() => openAnn(a)}>{a.text}</div>)}
         {!hls.length && <p className="muted small">{rd ? t('还没有笔记。在阅读器中选中文字即可高亮。') : '…'}</p>}
         <div className="bp-card-ft">
           <span className="muted">{t('高亮 {hl} · 批注 {note} · 书签 {bm}', { hl: counts.hl, note: counts.note, bm: counts.bookmark })}</span>
-          {hls.length > 3 && <a className="bp-link" onClick={() => setTab('notes')}>{t('查看全部 {n} 条', { n: hls.length })} ›</a>}
+          {hls.length > 3 && <a className="bp-link" onClick={() => setTab('notes')}>{tn('查看全部 {n} 条', hls.length)} ›</a>}
         </div>
       </section>
     </div>

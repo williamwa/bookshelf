@@ -115,6 +115,10 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm tauri build --no-bundle
 
+      - name: i18n (locale files valid, en complete)
+        working-directory: app
+        run: node scripts/i18n-test.mjs && node scripts/i18n.mjs --check
+
       - name: Bench smoke (core, strict)
         env:
           BENCH_STRICT: "1"

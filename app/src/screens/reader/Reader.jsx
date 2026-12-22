@@ -7,7 +7,7 @@ import { Icon, toast, MOD } from '../../ui/kit.jsx'
 import { DemoEngine } from './demoEngine.js'
 import { FoliateEngine } from './foliateEngine.js'
 import { DEFAULT_TYPO, FONTS, HL, HL_KEYS, HL_NAMES, READABLE, THEMES } from './consts.js'
-import { lang, t, tErr } from '../../i18n.js'
+import { lang, t, tn, tErr } from '../../i18n.js'
 import './reader.css'
 
 const LS_TYPO = 'bs-reader-typo' // pre-slice-5 global typography (localStorage); migrated into reader prefs once
@@ -15,7 +15,7 @@ const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); r
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 
 // ---------- reading data (api.js "reading data"; persisted for real books only, never for the demo book) ----------
-const locale = () => ({ en: 'en', 'zh-TW': 'zh-TW' })[lang()] || 'zh-CN'
+const locale = () => ({ zh: 'zh-CN', ar: 'ar-u-nu-latn' })[lang()] || lang()
 /** Short localized time label: today → 14:05; this year → Mar 3 / 3月3日; else with year. */
 function timeLabel(ms) {
   if (!ms) return ''
@@ -531,7 +531,7 @@ export function Reader({ params = {} }) {
         {(loc.ticks || []).map((tk, i) => <div key={i} className="tick" style={{ left: (tk.f * 100) + '%' }} title={tk.label} />)}
         <div className="knob" style={{ left: pct + '%' }} />
       </div>
-      <span className="lbl-r">{pct}%{loc.minutes ? ' · ' + t('本章剩 {n} 分钟', { n: loc.minutes }) : ''}</span>
+      <span className="lbl-r">{pct}%{loc.minutes ? ' · ' + tn('本章剩 {n} 分钟', loc.minutes) : ''}</span>
     </footer>
 
     {bar && <SelBar bar={bar} canMark={caps.highlights} hl={bar.mode === 'mark' ? hls.find(h => h.id === bar.id) : null}

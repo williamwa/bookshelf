@@ -7,7 +7,7 @@ import { closeOverlay, openOverlay, get, set, useStore } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { isTauri, isNotShelf, shelfImportPreview, shelfImportStart, shelfImportCancel, shelfImportResume, shelfStatus, onImportProgress, pickImport } from '../../api.js'
 import { createLib, switchLib, KIND } from '../../shell/libraries.js'
-import { t, tErr } from '../../i18n.js'
+import { t, tn, tErr } from '../../i18n.js'
 import './library.css'
 
 const GROUPS = () => [['issue', t('需要处理'), 'smart'], ['dup', t('重复·跳过'), 'x'], ['new', t('新书'), 'plus']]

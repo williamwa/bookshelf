@@ -37,7 +37,7 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
 } else if (cfg.mode === 'shot') {
-  // README screenshots (bench/shots.py)
+  // README / i18n screenshots (bench/shots.py)
   const { prepShot, runShots } = await import('./shotMode.js')
   prepShot(cfg)
   const { initI18n } = await import('./i18n.js')

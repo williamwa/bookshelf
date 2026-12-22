@@ -8,7 +8,7 @@ import { parseQuery, removeClause, hasSyntax, highlightTerm } from './query.js'
 import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
-import { t } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import './library.css'
 
 const PAGE = 240
@@ -313,7 +313,7 @@ function Library({ filter }) {
       <button className="chip add" title={t('字段语法：author: title: tag: series: publisher: isbn: rating:>=4，"短语"，-排除')}
         onClick={e => { const b = e.currentTarget.getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: filterMenu(query) }) }}>+ {t('筛选')}</button>
       <span className="spacer" />
-      <span className="count">{lib.total == null ? '…' : t('{n} 本', { n: total.toLocaleString() })}</span>
+      <span className="count">{lib.total == null ? '…' : tn('{n} 本', total)}</span>
       <label className="size" title={t('封面大小 {keys}', { keys: `${MOD}− / ${MOD}=` })} style={{ visibility: isWall ? 'visible' : 'hidden' }}>
         <svg className="i" viewBox="0 0 16 16" style={{ width: 11 }}><rect x="3" y="2" width="10" height="12" rx="1" /></svg>
         <input type="range" min="0" max="4" step="1" value={lvl} onChange={e => set({ coverSize: +e.target.value })} />
@@ -514,7 +514,7 @@ function DropZone() {
   }, [])
   return <div className={'dropzone' + (n >= 0 ? ' show' : '')}>
     <Icon name="import" style={{ width: 36, height: 36, color: 'var(--accent)' }} />
-    <b>{n > 0 ? t('松手导入 {n} 个文件', { n }) : t('松手导入')}</b>
+    <b>{n > 0 ? tn('松手导入 {n} 个文件', n) : t('松手导入')}</b>
     <span className="muted">{t('支持 EPUB · PDF · MOBI · AZW3 · TXT · CBZ · ZIP 压缩包')}</span>
   </div>
 }
@@ -567,7 +567,7 @@ function Browse({ kind }) {
   }, [groups, fq, order])
   const TITLES = titles()
   const n = list.length.toLocaleString()
-  const countLabel = kind === 'authors' ? t('{n} 位作者', { n }) : kind === 'series' ? t('{n} 套丛书', { n }) : t('{n} 个标签', { n })
+  const countLabel = kind === 'authors' ? tn('{n} 位作者', n) : kind === 'series' ? tn('{n} 套丛书', n) : tn('{n} 个标签', n)
   const go = name => {
     const f = { authors: 'author', series: 'series', tags: 'tag' }[kind]
     set({ query: name.includes('"') ? name : `${f}:="${name}"` }); nav('library', { filter: 'all' })
@@ -594,7 +594,7 @@ function Browse({ kind }) {
                 <div className="stk">{g.rows.slice(0, 3).map((r, k) => <div key={r.id} className="s" style={{ left: k * 26, zIndex: 3 - k, transform: `rotate(${(k - 1) * 4}deg)` }}>
                   <Cover id={r.id} title={r.title} authors={r.authors} cover={r.cover} v={r.v} w={56} badges={false} /></div>)}</div>
                 <div className="nm">{kind === 'tags' && <Icon name="tag" size={12} />}{g.name}</div>
-                <div className="muted">{t('{n} 本', { n: g.n.toLocaleString() })}</div>
+                <div className="muted">{tn('{n} 本', g.n)}</div>
               </div>)}
               {list.length > limit && <div className="more"><button className="btn" onClick={() => setLimit(l => l + 300)}>{t('显示更多（还有 {n}）', { n: (list.length - limit).toLocaleString() })}</button></div>}
             </div>}

@@ -5,7 +5,7 @@ import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { devices, HL_COLORS } from '../../mock.js'
 import { isTauri, libWindow, shelfTidy, shelfTrashList, shelfTrashEmpty, shelfRestore } from '../../api.js'
 import { switchLib, addLib, removeLib, openLibMenu, createLib } from '../../shell/libraries.js'
-import { t, LANGS, setLang } from '../../i18n.js'
+import { t, tn, langOptions, setLang, langMeta } from '../../i18n.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
 
@@ -80,7 +80,8 @@ function General() {
     </Group>
     <Group title={t('行为')}>
       <Row label={<>{t('启动时打开')} <Demo /></>}><Select value={p.start} onChange={s('start')} options={[['home', t('首页')], ['library', t('书库')], ['last', t('上次的位置')]]} /></Row>
-      <Row label={t('语言')}><Select value={lang} onChange={v => setLang(v)} options={LANGS} /></Row>
+      <Row label={t('语言')} hint={langMeta()?.reviewed === false ? t('翻译草稿（{status}），欢迎帮助改进', { status: langMeta().status === 'opencc' ? t('由简体自动转换') : t('机器翻译') }) : null}>
+        <Select value={lang} onChange={v => setLang(v)} options={langOptions()} /></Row>
       <Row label={<>{t('减少动态效果')} <Demo /></>} hint={t('默认跟随系统设置')}><Toggle on={p.motion} onChange={s('motion')} /></Row>
       <Row label={<>{t('删除前确认')} <Demo /></>} hint={t('关闭后直接删除，可用撤销恢复')}><Toggle on={p.confirmDel} onChange={s('confirmDel')} /></Row>
     </Group>
@@ -104,7 +105,7 @@ function Library() {
       <div className="body">
         <div className="t"><b>{lib?.name || t('书库')}</b><Pill kind="acc">{lib?.kind === 'bookshelf' ? t('Bookshelf 书库') : lib?.kind === 'folder' ? t('文件夹 · 只读') : t('只读附加')}</Pill>{!isTauri && <Pill kind="mute">{t('浏览器预览 · 示例数据')}</Pill>}</div>
         <div className="sub"><span className="st-path sm">{lib?.path}</span></div>
-        <div className="sub">{total != null ? t('{n} 本书', { n: total.toLocaleString() }) : t('正在读取…')} · {lib?.kind === 'bookshelf' ? t('Bookshelf 自己管理的书库：导入的书复制进书库文件夹，原文件不动')
+        <div className="sub">{total != null ? tn('{n} 本书', total) : t('正在读取…')} · {lib?.kind === 'bookshelf' ? t('Bookshelf 自己管理的书库：导入的书复制进书库文件夹，原文件不动')
           : lib?.kind === 'folder'
           ? t('扫描文件夹中的 EPUB/PDF/MOBI 等文件，同名不同格式合并为一本；文件变化会自动刷新')
           : t('打开时直接读取 metadata.db，书库变化会自动刷新')}</div>

@@ -12,7 +12,7 @@ import { onLibraryChanged, isTauri } from '../api.js'
 // Shelves, smart shelves, devices and the inbox count are demo data until their
 // backends land (M2/M3); the real app shows only what is real.
 const shelves = isTauri ? [] : mock.shelves, smartShelves = isTauri ? [] : mock.smartShelves, devices = isTauri ? [] : mock.devices
-import { t } from '../i18n.js'
+import { t, tn, fmtNum } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
 import { ImportPanel } from '../screens/library/ImportPanel.jsx'
@@ -99,7 +99,7 @@ function Toolbar({ crumb, route, hasInsp }) {
   const sub = route.name === 'library' ? libFilters()[route.params.filter] || shelfName(route.params.filter) : route.params.title
   const dark = document.documentElement.dataset.theme === 'dark'
   return <header className="titlebar" data-tauri-drag-region>
-    {isMac && <div style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
+    {isMac && <div className="tb-lights" style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
     <button className="icon-btn" title={t('切换侧栏') + ` ${MOD}⌥S`} onClick={() => set(s => ({ sidebar: !s.sidebar }))}><Icon name="side" /></button>
     <button className="icon-btn" title={t('后退') + ` ${MOD}[`} disabled={!back} style={{ opacity: back ? 1 : .35 }} onClick={goBack}><Icon name="back" /></button>
     <button className="icon-btn" title={t('前进') + ` ${MOD}]`} disabled={!fwd} style={{ opacity: fwd ? 1 : .35 }} onClick={goFwd}><Icon name="fwd" /></button>
@@ -127,8 +127,8 @@ function Sidebar({ route }) {
     <div className={'nav' + (on(name, match) ? ' on' : '')}
       onClick={() => nav(name, params)}>
       <Icon name={icon} /><span>{label}</span>
-      {dot && <i style={{ width: 6, height: 6, borderRadius: 3, background: '#3FA34D', marginLeft: 4 }} />}
-      {n != null && <span className="n">{n.toLocaleString()}</span>}{badge && <span className="badge">{badge}</span>}
+      {dot && <i style={{ width: 6, height: 6, borderRadius: 3, background: '#3FA34D', marginInlineStart: 4 }} />}
+      {n != null && <span className="n">{fmtNum(n)}</span>}{badge && <span className="badge">{badge}</span>}
     </div>
   return <nav className="side">
     <LibSwitcher />
@@ -167,7 +167,7 @@ function LibSwitcher() {
 function StatusBar() {
   const total = useStore(s => s.libTotal), sel = useStore(s => s.selection.length), status = useStore(s => s.status)
   return <footer className="status">
-    <span>{total != null ? t('{n} 本书', { n: total.toLocaleString() }) : t('加载中…')}{sel > 1 ? ' · ' + t('已选 {n}', { n: sel }) : ''}</span>
+    <span>{total != null ? tn('{n} 本书', total) : t('加载中…')}{sel > 1 ? ' · ' + t('已选 {n}', { n: sel }) : ''}</span>
     <span>{status}</span>
     <span className="sp" />
     <LibLabel />
