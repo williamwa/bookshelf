@@ -10,7 +10,7 @@ import { useShelves, shelfOfFilter, shelfLabel, onShelvesChanged, bookDrag, shel
 import { ContentSearch } from './ContentSearch.jsx'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
-import { t, tn } from '../../i18n.js'
+import { t, tn, collate } from '../../i18n.js'
 import { TrashView } from './TrashView.jsx'
 import { trashBooks, startEdit, canEdit } from './edit.js'
 import { setRating } from './BatchEdit.jsx'
@@ -598,7 +598,7 @@ function Browse({ kind }) {
     if (!groups) return []
     const f = fq.trim().toLowerCase()
     const l = f ? groups.filter(g => g.name.toLowerCase().includes(f)) : groups.slice()
-    l.sort(order === 'n' ? (a, b) => b.n - a.n || a.name.localeCompare(b.name, 'zh') : (a, b) => a.name.localeCompare(b.name, 'zh'))
+    l.sort(order === 'n' ? (a, b) => b.n - a.n || collate(a.name, b.name) : (a, b) => collate(a.name, b.name))
     return l
   }, [groups, fq, order])
   const TITLES = titles()

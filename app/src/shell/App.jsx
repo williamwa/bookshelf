@@ -31,6 +31,7 @@ import { ContextMenu } from '../ui/ContextMenu.jsx'
 import { MergeDialog } from '../screens/inbox/MergeDialog.jsx'
 import { OnlineDialog } from '../screens/inbox/OnlineDialog.jsx'
 import { ShelvesSection, ShelfEditor } from './Shelves.jsx'
+import { ActivityButton } from '../screens/activity/Activity.jsx'
 import { useShelves, shelfOfFilter, shelfLabel } from '../screens/library/shelves.js'
 
 const SCREENS = {
@@ -118,6 +119,7 @@ function Toolbar({ crumb, route, hasInsp }) {
       <kbd>{MOD}K</kbd>
     </label>
     <div className="tb-btns">
+      <ActivityButton />
       <button className="icon-btn" title={t('导入') + ` ${MOD}O`} onClick={() => openOverlay('import')}><Icon name="import" /></button>
       <button className="icon-btn" title={t('切换深浅色')} onClick={() => set({ theme: dark ? 'light' : 'dark' })}><Icon name={dark ? 'sun' : 'moon'} /></button>
       {hasInsp && <button className={'icon-btn' + (inspector ? ' on' : '')} title={t('切换检查器') + ` ${MOD}⌥I`} onClick={() => set(s => ({ inspector: !s.inspector }))}><Icon name="insp" /></button>}

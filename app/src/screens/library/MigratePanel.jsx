@@ -28,7 +28,7 @@ function watchJob(job) {
   })
 }
 
-export function MigratePanel({ source: initial }) {
+export function MigratePanel({ source: initial, report }) {
   const lib = useStore(s => s.lib), libs = useStore(s => s.libs) || []
   const [source, setSource] = useState(initial || null)
   const [pv, setPv] = useState(null), [err, setErr] = useState(null), [busy, setBusy] = useState(false)
@@ -45,6 +45,11 @@ export function MigratePanel({ source: initial }) {
   useEffect(() => job == null ? undefined : onImportProgress(p => { if (p.job_id === job) setProg(p) }), [job])
   useEffect(() => job == null ? undefined : onMigrateDone(d => { if (d.job === job) setDone(d) }), [job])
 
+  // opened from the activity centre (F-210): show that job's saved report
+  useEffect(() => {
+    if (report == null || !writable) return
+    shelfMigrateReport(report).then(r => { if (r) setDone({ ok: true, report: r }) }).catch(e => toast(tErr(e), { icon: 'x' }))
+  }, [report, writable])
   const pick = async () => { const p = await pickCalibre(); if (p) setSource(p) }
   const start = async () => {
     try {

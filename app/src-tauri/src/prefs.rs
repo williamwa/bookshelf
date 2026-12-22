@@ -109,9 +109,13 @@ fn relocale(st: &AppState, app: &tauri::AppHandle) {
         n
     };
     let len = n.lib.len();
+    // only a title/author order changes; the default "recently added" doesn't (no refetch at startup)
+    let collated = st.view.lock().unwrap().sorts.keys().any(|k| k.contains("title") || k.contains("author"));
     std::thread::spawn(move || {
         let _busy = hardening::busy();
         n.ranks();
     });
-    let _ = app.emit("library-changed", len);
+    if collated {
+        let _ = app.emit("library-changed", len);
+    }
 }

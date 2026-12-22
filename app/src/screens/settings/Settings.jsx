@@ -9,6 +9,7 @@ import { t, tn, langOptions, setLang, langMeta } from '../../i18n.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
 import { MetadataSettings } from '../inbox/MetadataSettings.jsx'
+import { NotifyRow, UpdatesGroup, CrashGroup } from './SystemSettings.jsx'
 
 // Functions (not constants) so labels are translated at render time.
 const TABS = () => [
@@ -18,14 +19,14 @@ const TABS = () => [
 // search index: [tab, label, extra keywords]
 const INDEX = () => [
   ['general', t('主题'), t('外观 深色 浅色 跟随系统')], ['general', t('强调色')], ['general', t('封面大小')], ['general', t('默认视图'), t('封面墙 列表')], ['general', t('显示侧栏')], ['general', t('显示检查器')],
-  ['general', t('启动时打开'), t('首页')], ['general', t('语言')], ['general', t('减少动态效果')], ['general', t('删除前确认')],
+  ['general', t('启动时打开'), t('首页')], ['general', t('语言')], ['general', t('减少动态效果')], ['general', t('删除前确认')], ['general', t('任务完成时发送系统通知'), t('通知 活动')],
   ['library', t('所有书库'), t('Calibre 书库 只读 附加 切换')], ['library', t('位置'), t('书库位置 移动')], ['library', t('文件组织'), t('命名模板')], ['library', t('监视文件夹'), t('自动导入')], ['library', t('废纸篓'), t('保留')], ['library', t('维护'), t('体检')],
   ['reading', t('阅读主题'), t('纸 深 纯黑')], ['reading', t('阅读器跟随界面主题')], ['reading', t('字体'), t('字号 行高')], ['reading', t('翻页方式'), t('滚动 分页')], ['reading', t('打开方式'), t('新窗口')], ['reading', t('显示本章剩余时间')],
   ['notes', t('默认高亮颜色')], ['notes', t('默认格式'), t('导出 模板 Markdown')], ['notes', t('插入 Kindle 时回收笔记')], ['notes', t('同步到 Readwise')], ['notes', t('每日回顾')],
   ['devices', t('已知设备'), 'Kindle Kobo'], ['devices', t('添加 Send to Kindle 邮箱…'), t('邮件')], ['devices', t('发送前自动转换为设备偏好格式')],
   ['metadata', t('来源（按优先级）'), t('豆瓣读书') + ' Google Books Open Library'], ['metadata', t('导入后自动补全')], ['metadata', t('覆盖方式')], ['metadata', t('优先使用高分辨率封面')],
   ['ai', t('提供方'), 'AI Ollama Claude API Key'], ['ai', t('命令面板理解长句')], ['ai', t('待整理：建议书名、作者与标签'), t('自动标签 分类')], ['ai', t('为一本书的笔记生成摘要')], ['ai', t('隐私')],
-  ['advanced', t('数据目录')], ['advanced', t('缩略图缓存'), t('清理')], ['advanced', t('全文索引'), t('重建')], ['advanced', t('日志级别')], ['advanced', t('显示性能浮层')], ['advanced', t('恢复默认界面设置')],
+  ['advanced', t('数据目录')], ['advanced', t('缩略图缓存'), t('清理')], ['advanced', t('全文索引'), t('重建')], ['advanced', t('日志级别')], ['advanced', t('显示性能浮层')], ['advanced', t('恢复默认界面设置')], ['advanced', t('检查更新'), t('更新 版本 通道 测试版')], ['advanced', t('崩溃报告'), t('诊断 错误')],
 ]
 
 export function Settings({ params = {} }) {
@@ -85,6 +86,7 @@ function General() {
         <Select value={lang} onChange={v => setLang(v)} options={langOptions()} /></Row>
       <Row label={<>{t('减少动态效果')} <Demo /></>} hint={t('默认跟随系统设置')}><Toggle on={p.motion} onChange={s('motion')} /></Row>
       <Row label={<>{t('删除前确认')} <Demo /></>} hint={t('关闭后直接删除，可用撤销恢复')}><Toggle on={p.confirmDel} onChange={s('confirmDel')} /></Row>
+      <NotifyRow />
     </Group>
   </>
 }
@@ -337,6 +339,8 @@ function Advanced() {
       <Row label={<>{t('显示性能浮层')} <Demo /></>} hint={t('帧率、虚拟滚动窗口与查询耗时')}><Toggle on={p.perf} onChange={s('perf')} /></Row>
       <Row label={<>{t('硬件加速')} <Demo /></>}><Toggle on={p.gpu} onChange={s('gpu')} /></Row>
     </Group>
+    <UpdatesGroup Group={Group} />
+    <CrashGroup Group={Group} />
     <Group title={t('重置')}>
       <Row label={t('恢复默认界面设置')} hint={t('主题、封面大小、视图、侧栏与检查器；可撤销')}><button className="btn danger" onClick={reset}>{t('恢复默认')}</button></Row>
     </Group>
