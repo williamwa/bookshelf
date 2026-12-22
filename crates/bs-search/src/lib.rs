@@ -34,22 +34,23 @@ pub fn ms_since(t: Instant) -> f64 {
 #[derive(Clone, Default)]
 pub struct CleanJieba(tantivy_jieba::JiebaTokenizer, String);
 
+/// Tokens are buffered and sorted by offset: jieba's search mode emits the
+/// sub-words of a compound *before* the compound (中华, 华人, …, 中华人民共和国),
+/// and tantivy's snippet generator assumes non-decreasing offsets (otherwise
+/// it underflows a highlight range and panics).
 pub struct CleanStream<'a> {
-    inner: tantivy_jieba::JiebaTokenStream<'a>,
+    toks: Vec<Token>,
+    i: usize,
     tok: Token,
+    _text: std::marker::PhantomData<&'a str>,
 }
 
 impl TokenStream for CleanStream<'_> {
     fn advance(&mut self) -> bool {
-        while self.inner.advance() {
-            let t = self.inner.token();
-            if t.text.chars().any(|c| c.is_alphanumeric()) {
-                self.tok = t.clone();
-                self.tok.text = bs_calibre::fold(&t.text);
-                return true;
-            }
-        }
-        false
+        let Some(t) = self.toks.get_mut(self.i) else { return false };
+        self.tok = std::mem::take(t);
+        self.i += 1;
+        true
     }
     fn token(&self) -> &Token {
         &self.tok
@@ -63,7 +64,18 @@ impl Tokenizer for CleanJieba {
     type TokenStream<'a> = CleanStream<'a>;
     fn token_stream<'a>(&'a mut self, text: &'a str) -> CleanStream<'a> {
         self.1 = bs_calibre::fold::t2s_same_len(text).into_owned();
-        CleanStream { inner: self.0.token_stream(&self.1), tok: Token::default() }
+        let mut inner = self.0.token_stream(&self.1);
+        let mut toks = Vec::new();
+        while inner.advance() {
+            let t = inner.token();
+            if t.text.chars().any(|c| c.is_alphanumeric()) {
+                let mut t = t.clone();
+                t.text = bs_calibre::fold(&t.text);
+                toks.push(t);
+            }
+        }
+        toks.sort_by_key(|t| (t.offset_from, t.offset_to));
+        CleanStream { toks, i: 0, tok: Token::default(), _text: std::marker::PhantomData }
     }
 }
 
@@ -386,6 +398,17 @@ mod tests {
     }
 
     #[test]
+    fn offsets_non_decreasing() {
+        let mut a = analyzer();
+        let mut s = a.token_stream("中華人民共和國成立，中华人民共和国");
+        let mut last = 0;
+        while s.advance() {
+            assert!(s.token().offset_from >= last, "{:?}", s.token());
+            last = s.token().offset_from;
+        }
+    }
+
+    #[test]
     fn traditional_segments_like_simplified() {
         for (tr, si) in [("孫悟空大鬧天宮", "孙悟空大闹天宫"), ("紅樓夢研究", "红楼梦研究"), ("臺灣歷史", "台湾历史")] {
             assert_eq!(tokens(tr), tokens(si), "{tr} vs {si}");
@@ -400,3 +423,4 @@ mod tests {
         }
     }
 }
+
