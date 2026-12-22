@@ -3,7 +3,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, use
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { useStore, set, get, nav, openOverlay } from '../../store.js'
-import { libWindow, onLibraryChanged, isTauri, coverUrl } from '../../api.js'
+import { libWindow, libWindowFiltered, onLibraryChanged, isTauri, coverUrl, useReadingVersion } from '../../api.js'
+import { parseQuery, removeClause, hasSyntax, highlightTerm } from './query.js'
 import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
@@ -15,6 +16,7 @@ const PAD = 20
 const LIST_ROW = 32, THEAD = 30
 const titles = () => ({ all: t('书库'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'), authors: t('作者|plural'), series: t('丛书'), tags: t('标签') })
 const REAL_SORTS = new Set(['added', 'title', 'author', 'pubdate'])
+const STATUS = new Set(['want', 'reading', 'done'])
 const sorts = () => [['added', t('最近添加')], ['title', t('书名')], ['author', t('作者')], ['pubdate', t('出版日期')], ['rating', t('评分')], ['progress', t('阅读进度')]]
 const shelfOf = k => [...shelves, ...smartShelves].find(s => s.id === k)
 
@@ -40,8 +42,8 @@ function useDebounced(v, ms) {
   return d
 }
 
-/** Paged window over lib_window. Old results stay on screen until the first page of a new (sort, query) arrives. */
-function useLibrary(sort, query) {
+/** Paged window over lib_window. Old results stay on screen until the first page of a new (sort, query, status) arrives. */
+function useLibrary(sort, query, status) {
   const [, bump] = useReducer(x => x + 1, 0)
   const s = useRef(null)
   if (!s.current) s.current = { pages: new Map(), total: null, gen: 0, inflight: new Set(), ready: false, swaps: 0, ms: 0, err: null, q: '' }
@@ -51,7 +53,7 @@ function useLibrary(sort, query) {
     if (st.inflight.has(k)) return
     st.inflight.add(k)
     const t0 = performance.now()
-    libWindow({ sort, query, offset: p * PAGE, limit: PAGE }).then(r => {
+    libWindowFiltered({ sort, query, offset: p * PAGE, limit: PAGE, filter: status }).then(r => {
       if (gen !== st.gen) return
       const rows = Array.isArray(r?.rows) ? r.rows : []
       rememberRows(rows)
@@ -64,7 +66,7 @@ function useLibrary(sort, query) {
       st.inflight.delete(k)
       if (gen === st.gen) { st.err = String(e?.message || e); bump() }
     })
-  }, [sort, query])
+  }, [sort, query, status])
 
   useEffect(() => {
     const st = s.current
@@ -72,13 +74,20 @@ function useLibrary(sort, query) {
     load(0, st.gen)
   }, [load])
 
-  // Calibre changed on disk: refetch held pages in place
-  useEffect(() => onLibraryChanged(() => {
+  // Calibre changed on disk (or, under a status filter, reading data changed): refetch held pages in place
+  const refetch = useCallback(() => {
     const st = s.current
     st.gen++; st.inflight = new Set()
     const held = [...st.pages.keys()]
     for (const p of held.length ? held : [0]) load(p, st.gen)
-  }), [load])
+  }, [load])
+  useEffect(() => onLibraryChanged(refetch), [refetch])
+  const rv = useReadingVersion(), rvSeen = useRef(rv)
+  useEffect(() => {
+    if (rvSeen.current === rv) return
+    rvSeen.current = rv
+    if (status) refetch()
+  }, [rv, status, refetch])
 
   const st = s.current
   return {
@@ -103,7 +112,7 @@ function Library({ filter }) {
   const view = useStore(s => s.view), lvl = useStore(s => s.coverSize), sort = useStore(s => s.sort)
   const query = useStore(s => s.query), selection = useStore(s => s.selection)
   const dq = useDebounced(query.trim(), 80)
-  const lib = useLibrary(sort, dq)
+  const lib = useLibrary(sort, dq, STATUS.has(filter) ? filter : null)
   const vpRef = useRef(null), hintRef = useRef(null)
   const [width, setWidth] = useState(0)
   const [focus, setFocus] = useState(-1)
@@ -285,7 +294,8 @@ function Library({ filter }) {
   const notice = filterNotice(filter, shelf)
   const SORTS = sorts()
   const setSort = val => { if (REAL_SORTS.has(val)) set({ sort: val }); else wip(t('按{field}排序', { field: SORTS.find(x => x[0] === val)?.[1] || val })) }
-  const q = lib.q
+  const q = lib.q, hl = highlightTerm(q)
+  const clauses = parseQuery(query)
 
   let body
   if (lib.err && !lib.ready) body = <Empty icon="lib" title={t('书库加载失败')} sub={lib.err} />
@@ -297,8 +307,11 @@ function Library({ filter }) {
       <h1>{title}</h1>
       {filter !== 'all' && <span className="chip">{shelf ? (shelf.rule ? t('智能书架：{name}', { name: shelf.name }) : t('书单：{name}', { name: shelf.name })) : t('状态：{name}', { name: title })}
         <button className="x" title={t('清除')} onClick={() => nav('library', { filter: 'all' })}>×</button></span>}
-      {query && <span className="chip">{t('包含 “{q}”', { q: query })} <button className="x" title={t('清除搜索')} onClick={() => set({ query: '' })}>×</button></span>}
-      <button className="chip add" onClick={() => wip(t('筛选条件'))}>+ {t('筛选')}</button>
+      {query && !hasSyntax(clauses) && <span className="chip">{t('包含 “{q}”', { q: query })} <button className="x" title={t('清除搜索')} onClick={() => set({ query: '' })}>×</button></span>}
+      {hasSyntax(clauses) && clauses.map(c => <span key={c.start} className="chip">{clauseLabel(c)}
+        <button className="x" title={t('移除此条件')} onClick={() => set({ query: removeClause(query, c) })}>×</button></span>)}
+      <button className="chip add" title={t('字段语法：author: title: tag: series: publisher: isbn: rating:>=4，"短语"，-排除')}
+        onClick={e => { const b = e.currentTarget.getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: filterMenu(query) }) }}>+ {t('筛选')}</button>
       <span className="spacer" />
       <span className="count">{lib.total == null ? '…' : t('{n} 本', { n: total.toLocaleString() })}</span>
       <label className="size" title={t('封面大小 {keys}', { keys: `${MOD}− / ${MOD}=` })} style={{ visibility: isWall ? 'visible' : 'hidden' }}>
@@ -327,13 +340,13 @@ function Library({ filter }) {
             if (i >= total) break
             const r = lib.rowAt(i)
             out.push(<Card key={i} row={r} i={i} x={PAD + c * (cw + gap)} y={it.start} w={cw}
-              sel={!!r && selSet.has(r.id)} focus={i === focus} q={q} />)
+              sel={!!r && selSet.has(r.id)} focus={i === focus} q={hl} />)
           }
           return out
         }) : items.map(it => {
           const r = lib.rowAt(it.index)
           return <Row key={it.index} row={r} i={it.index} y={it.start - THEAD} sel={!!r && selSet.has(r.id)} focus={it.index === focus}
-            q={q} d={r ? peekDetail(r.id) : undefined} />
+            q={hl} d={r ? peekDetail(r.id) : undefined} />
         })}
       </div>}
     </div>
@@ -344,12 +357,38 @@ function Library({ filter }) {
 
 function filterNotice(filter, shelf) {
   if (filter === 'all') return null
-  const TITLES = titles()
   if (filter === 'inbox') return t('「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍')
-  if (TITLES[filter]) return t('按阅读状态筛选（「{name}」）尚未接入书库查询，当前显示全部书籍', { name: TITLES[filter] })
+  if (STATUS.has(filter)) return null   // reading status filters run in lib_window
   if (shelf?.rule) return t('智能书架规则 {rule} 需要筛选接口，当前显示全部书籍', { rule: shelf.rule })
   if (shelf) return t('书单「{name}」需要书单数据（M2），当前显示全部书籍', { name: shelf.name })
   return null
+}
+
+// ---------------------------------------------------------------- query chips + filter menu (F-105)
+const fieldNames = () => ({ title: t('书名'), author: t('作者'), tag: t('标签'), series: t('丛书'), publisher: t('出版社'), isbn: 'ISBN', rating: t('评分'), format: t('格式') })
+function clauseLabel(c) {
+  const v = c.phrase ? `“${c.value}”` : c.value
+  const body = c.field ? t('{field}：{v}', { field: fieldNames()[c.field], v: (c.exact ? '= ' : '') + v }) : t('包含 “{q}”', { q: c.value })
+  return c.neg ? t('排除 {v}', { v: body }) : body
+}
+/** Insert a field prefix into the search box and focus it (the cursor lands after the prefix). */
+function addField(query, prefix) {
+  const q = (query.trim() ? query.trim() + ' ' : '') + prefix
+  set({ query: q })
+  setTimeout(() => {
+    const el = document.querySelector('.titlebar .search input')
+    if (el) { el.focus(); el.setSelectionRange(q.length, q.length) }
+  }, 0)
+}
+function filterMenu(query) {
+  const F = fieldNames()
+  return [
+    ...['author', 'title', 'tag', 'series', 'publisher', 'isbn', 'format'].map(f => ({ label: F[f], kbd: f + ':', run: () => addField(query, f + ':') })),
+    { label: t('评分 ≥ 4 星'), kbd: 'rating:>=4', run: () => addField(query, 'rating:>=4 ') },
+    { sep: true },
+    { label: t('排除…'), kbd: '-', run: () => addField(query, '-') },
+    { label: t('短语…'), kbd: '""', run: () => addField(query, '"') },
+  ]
 }
 
 // ---------------------------------------------------------------- wall card
@@ -530,7 +569,10 @@ function Browse({ kind }) {
   const TITLES = titles()
   const n = list.length.toLocaleString()
   const countLabel = kind === 'authors' ? t('{n} 位作者', { n }) : kind === 'series' ? t('{n} 套丛书', { n }) : t('{n} 个标签', { n })
-  const go = name => { set({ query: name }); nav('library', { filter: 'all' }) }
+  const go = name => {
+    const f = { authors: 'author', series: 'series', tags: 'tag' }[kind]
+    set({ query: name.includes('"') ? name : `${f}:="${name}"` }); nav('library', { filter: 'all' })
+  }
   return <div className="lib">
     <div className="bar">
       <h1>{TITLES[kind]}</h1>

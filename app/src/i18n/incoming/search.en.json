@@ -1,0 +1,9 @@
+{
+ "移除此条件": "Remove this condition",
+ "字段语法：author: title: tag: series: publisher: isbn: rating:>=4，\"短语\"，-排除": "Field syntax: author: title: tag: series: publisher: isbn: rating:>=4, \"phrase\", -exclude",
+ "{field}：{v}": "{field}: {v}",
+ "排除 {v}": "Not {v}",
+ "评分 ≥ 4 星": "Rating ≥ 4 stars",
+ "排除…": "Exclude…",
+ "短语…": "Phrase…"
+}

@@ -12,6 +12,8 @@ rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 memchr = "2"
+unicode-normalization = "0.1"
+pinyin = { version = "0.11", default-features = false, features = ["plain", "heteronym"] }
 icu_collator = "2"
 icu_locale = "2"
 rayon.workspace = true

@@ -17,6 +17,13 @@ const QUERIES: &[&str] = &[
     "红", "红楼", "红楼梦", "西游", "鲁迅", "小说", "中国", "张",
 ];
 
+/// New in M1 (F-104/F-105): traditional, pinyin and field syntax. Timed with
+/// `search_ranked` over the "added" order, as `lib_window` does.
+const QUERIES_M1: &[&str] = &[
+    "紅樓夢", "張", "hlm", "hongloumeng", "lx", "luxun", "zh",
+    "author:dickens", "title:history", "tag:fiction", "-tag:fiction love", "\"history of\" -dickens", "rating:>=4", "isbn:978",
+];
+
 fn pctl(v: &mut [f64], p: f64) -> f64 {
     v.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let i = ((v.len() as f64 - 1.0) * p).round() as usize;
@@ -118,6 +125,23 @@ fn main() -> Result<()> {
         search.push(json!({"q": q, "hits": hits, "p50_ms": pctl(&mut ts, 0.5), "p95_ms": pctl(&mut ts, 0.95)}));
     }
 
+    let perm = lib.sorted(Key::Added, &coll);
+    let mut search_m1 = Vec::new();
+    let mut all_m1 = Vec::new();
+    for q in QUERIES_M1 {
+        let mut ts = Vec::with_capacity(iters);
+        let mut hits = 0;
+        for _ in 0..iters {
+            let t = Instant::now();
+            let r = lib.search_ranked(q, &perm);
+            ts.push(t.elapsed().as_secs_f64() * 1000.0);
+            hits = r.len();
+        }
+        all_m1.extend_from_slice(&ts);
+        search_m1.push(json!({"q": q, "hits": hits, "p50_ms": pctl(&mut ts, 0.5), "p95_ms": pctl(&mut ts, 0.95)}));
+    }
+    let (hay_b, py_b) = lib.search_heap_bytes();
+
     let out = json!({
         "bench": "calibre-load",
         "lib": lib_path,
@@ -136,6 +160,12 @@ fn main() -> Result<()> {
         "search": search,
         "search_all_p50_ms": pctl(&mut all.clone(), 0.5),
         "search_all_p95_ms": pctl(&mut all, 0.95),
+        "search_m1": search_m1,
+        "search_m1_p50_ms": pctl(&mut all_m1.clone(), 0.5),
+        "search_m1_p95_ms": pctl(&mut all_m1, 0.95),
+        "haystack_mb": hay_b as f64 / 1048576.0,
+        "pinyin_keys_mb": py_b as f64 / 1048576.0,
+        "fold_table_mb": bs_calibre::fold::table_bytes() as f64 / 1048576.0,
         "index_heap_mb": lib.heap_bytes() as f64 / 1048576.0,
         "max_rss_mb": max_rss_bytes() as f64 / 1048576.0,
     });
