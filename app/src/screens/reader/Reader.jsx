@@ -88,7 +88,7 @@ async function loadBookFile(id, want) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const blob = await res.blob()
     if (!blob.size) throw new Error('empty')
-    return { detail: d, fmt, file: new File([blob], `book.${fmt.toLowerCase()}`, { type: blob.type }) }
+    return { detail: d, fmt, file: new File([blob], `book.${fmt === 'TXT' ? 'epub' : fmt.toLowerCase()}`, { type: blob.type }) }
   } catch (e) {
     console.warn('bookfile', e)
     return { detail: d, reason: t('书库文件服务（bookfile://）暂不可用：{error}', { error: e?.message || e }) }

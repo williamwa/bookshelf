@@ -14,10 +14,12 @@ serde_json.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
 bs-calibre = { path = "../bs-calibre" }
+bs-text = { path = "../bs-text" }
 tantivy = "0.27"
 tantivy-jieba = "0.21"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile = "3"
+encoding_rs = "0.8"
 bs-pdf = { path = "../bs-pdf" }

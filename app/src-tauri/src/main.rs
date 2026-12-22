@@ -42,6 +42,7 @@ mod search;
 mod userdata;
 mod shelves;
 mod fts;
+mod txt;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -379,10 +380,13 @@ fn book_file(state: &AppState, path: &str) -> Result<(&'static str, Vec<u8>), St
     let files = l.lib.format_files(r).map_err(|e| e.to_string())?;
     let (_, p, _) = files.into_iter().find(|f| f.0 == fmt).ok_or_else(|| format!("book {id} has no {fmt}"))?;
     let p = hardening::library_file(&l.lib, &p)?;
+    if fmt == "TXT" {
+        // F-209: decoded + chaptered, as an EPUB for the reader
+        return txt::epub(&l.lib, r, &p).map(|b| ("application/epub+zip", b));
+    }
     let ctype = match fmt.as_str() {
         "EPUB" | "KEPUB" => "application/epub+zip",
         "PDF" => "application/pdf",
-        "TXT" => "text/plain; charset=utf-8",
         "CBZ" | "ZIP" => "application/zip",
         "FB2" => "application/x-fictionbook+xml",
         _ => "application/octet-stream",

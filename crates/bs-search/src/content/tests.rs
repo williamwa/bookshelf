@@ -212,3 +212,22 @@ fn pdf_hook_pages() {
     let r = ix.search("图书馆", 0, 10, 3).unwrap();
     assert_eq!((keys(&r), r.books[0].hits[0].sec), (vec!["p"], 2));
 }
+
+/// F-209: a GBK TXT is readable and hits carry the chapter = EPUB spine item.
+#[test]
+fn txt_gbk_chapters() {
+    let f = fx();
+    let t = "书名：测试\n\n第一章 初入江湖\n少年背着行囊离开了山村。\n第二章 夜雨\n夜里下起了雨，对面屋顶上站着一个黑衣人。\n";
+    let (gbk, _, _) = encoding_rs::GBK.encode(t);
+    let p = f.src.join("g.txt");
+    std::fs::write(&p, &gbk).unwrap();
+    let docs = vec![doc("u-g", 1, "TXT", &p)];
+    let ix = ContentIndex::open(&f.ix).unwrap();
+    let st = upd(&ix, &docs);
+    assert_eq!((st.added, st.failed), (1, 0), "{st:?}");
+    let r = ix.search("黑衣人", 0, 10, 3).unwrap();
+    assert_eq!(keys(&r), vec!["u-g"]);
+    // sections: front matter, 第一章, 第二章
+    assert_eq!(r.books[0].hits[0].sec, 2);
+    assert_eq!(bs_text::Book::open(&p).unwrap().sections.len(), 3);
+}
