@@ -41,6 +41,12 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
   runCspProbe(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
+} else if (cfg.mode === 'bg-task') {
+  // the real UI idles while Rust runs the workload (hardening::maybe_bg_bench)
+  const { initI18n } = await import('./i18n.js')
+  await initI18n()
+  const { App } = await import('./shell/App.jsx')
+  root.render(<App />)
 } else if (cfg.mode) {
   await import('./app.css')
   const { Wall } = await import('./Wall.jsx')

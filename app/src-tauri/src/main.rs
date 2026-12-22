@@ -69,6 +69,7 @@ impl Loaded {
         let l = Arc::new(Loaded { gen, lib: Arc::new(lib), added, ranks: Default::default(), load_ms, ready_at_ms: now_ms() });
         let l2 = l.clone();
         std::thread::spawn(move || {
+            let _busy = hardening::busy();
             l2.ranks();
         });
         l
@@ -651,6 +652,7 @@ fn pdf_meta(fmt: &str, path: &Path) -> Option<folder::Meta> {
 
 /// Scan a plain folder into a full index (there is no separate fast path).
 fn load_folder(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
+    let _busy = hardening::busy();
     let t = Instant::now();
     let sidecar = folder::sidecar_for(&bs_calibre::attach::default_data_dir(), root);
     let lib = folder::open(root, &sidecar, Some(&pdf_meta)).map_err(|e| format!("{e:#}"))?;
@@ -665,6 +667,7 @@ fn load_folder(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
 /// Open `entry` for `epoch` and publish it unless a newer switch happened.
 /// `first`: startup, where the full Calibre index waits for the first screen.
 fn open_library(st: &AppState, app: Option<&tauri::AppHandle>, entry: &LibEntry, epoch: u64, first: bool) {
+    let _busy = hardening::busy();
     let publish_err = |e: String| {
         eprintln!("[lib] open {} failed: {e}", entry.path.display());
         let a = st.active.lock().unwrap();
@@ -801,6 +804,7 @@ fn library_remove(state: tauri::State<'_, Arc<AppState>>, id: String) -> Result<
 
 /// Build the full index and warm the default sort.
 fn load_full(gen: u64, att: &Attached) -> Result<Arc<Loaded>, String> {
+    let _busy = hardening::busy();
     // Bench knob: emulate a slower machine / bigger library to exercise the
     // fast first-screen path (only honoured in bench mode).
     if gen == 1 && std::env::var_os("BS_BENCH").is_some() {
@@ -952,12 +956,14 @@ fn main() {
                 let _ = w.set_focus();
             }
             spawn_watcher(app.handle().clone());
+            hardening::maybe_bg_bench(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("cover", move |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let path = req.uri().path().trim_start_matches('/').to_string();
             pool.spawn(move || {
+                let _busy = hardening::busy();
                 let st = app.state::<Arc<AppState>>();
                 let r = path.parse::<i64>().map_err(|e| e.to_string()).and_then(|id| thumb_for(&st, id));
                 responder.respond(match r {

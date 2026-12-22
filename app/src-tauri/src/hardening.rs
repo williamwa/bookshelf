@@ -89,6 +89,116 @@ pub fn bench_only() -> bool {
     std::env::var_os("BS_BENCH").is_some()
 }
 
+/// While a [`Busy`] is alive the process opts out of macOS App Nap. Without
+/// it, hiding the window for 60s made index work 4.4x slower (bench
+/// `app-bg`: Rust threads drop to background QoS, not just WebKit). Counted,
+/// so overlapping jobs share one activity; idle time still naps.
+pub struct Busy(());
+
+#[cfg(target_os = "macos")]
+mod nap {
+    use objc2::rc::Retained;
+    use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+    use std::sync::Mutex;
+
+    struct Token(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+    // The activity token is an immutable Foundation object; endActivity is
+    // documented thread-safe.
+    unsafe impl Send for Token {}
+    static STATE: Mutex<(usize, Option<Token>)> = Mutex::new((0, None));
+
+    pub fn begin() {
+        let mut s = STATE.lock().unwrap();
+        s.0 += 1;
+        if s.1.is_none() {
+            let t = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+                NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+                &NSString::from_str("Bookshelf background work"),
+            );
+            s.1 = Some(Token(t));
+        }
+    }
+    pub fn end() {
+        let mut s = STATE.lock().unwrap();
+        s.0 -= 1;
+        if s.0 == 0 {
+            if let Some(Token(t)) = s.1.take() {
+                unsafe { NSProcessInfo::processInfo().endActivity(&t) };
+            }
+        }
+    }
+}
+#[cfg(not(target_os = "macos"))]
+mod nap {
+    pub fn begin() {}
+    pub fn end() {}
+}
+
+pub fn busy() -> Busy {
+    nap::begin();
+    Busy(())
+}
+impl Drop for Busy {
+    fn drop(&mut self) {
+        nap::end();
+    }
+}
+
+/// Bench `BS_BENCH=bg-task` (M0 §4.2: WebKit throttles background windows;
+/// our long work must not care). Runs a real background workload — open the
+/// `BS_LIB` Calibre index and compute its sort ranks — on a plain Rust
+/// thread: window visible; hidden for 60s without [`busy`] (control: App
+/// Nap); still hidden, holding [`busy`] like the app's job paths. Writes
+/// `BS_BENCH_OUT`, exits.
+pub fn maybe_bg_bench<R: Runtime>(app: tauri::AppHandle<R>) {
+    if std::env::var("BS_BENCH").ok().as_deref() != Some("bg-task") {
+        return;
+    }
+    std::thread::spawn(move || {
+        use std::time::{Duration, Instant};
+        let params: serde_json::Value =
+            std::env::var("BS_BENCH_PARAMS").ok().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
+        let wait = Duration::from_secs(params["wait_s"].as_u64().unwrap_or(60));
+        let reps = params["reps"].as_u64().unwrap_or(7) as usize;
+        let lib = PathBuf::from(std::env::var("BS_LIB").unwrap_or_default());
+        let coll = bs_calibre::sort::collator("zh");
+        let work = || -> Result<Vec<f64>, String> {
+            (0..reps)
+                .map(|_| {
+                    let t = Instant::now();
+                    let l = Library::open(&lib).map_err(|e| format!("{e:#}"))?;
+                    std::hint::black_box(bs_calibre::sort::Ranks::compute(&l, &coll));
+                    Ok(t.elapsed().as_secs_f64() * 1000.0)
+                })
+                .collect()
+        };
+        let win = app.get_webview_window("main");
+        let run = || -> Result<serde_json::Value, String> {
+            std::thread::sleep(Duration::from_secs(2));
+            let visible = work()?;
+            if let Some(w) = &win {
+                w.hide().map_err(|e| e.to_string())?;
+            }
+            std::thread::sleep(wait);
+            let hidden_no_guard = work()?; // control: App Nap, as before the fix
+            std::thread::sleep(Duration::from_secs(10));
+            // a job that starts while the app is already napping, as the
+            // app's index/scan/thumbnail paths do
+            let hidden = {
+                let _b = busy();
+                work()?
+            };
+            Ok(serde_json::json!({ "bench": "bg-task", "wait_s": wait.as_secs(), "reps": reps,
+                "visible_ms": visible, "hidden_no_guard_ms": hidden_no_guard, "hidden_after_wait_ms": hidden }))
+        };
+        let report = run().unwrap_or_else(|e| serde_json::json!({ "bench": "bg-task", "error": e }));
+        let out = std::env::var("BS_BENCH_OUT").unwrap_or_else(|_| "bench-report.json".into());
+        let _ = std::fs::write(&out, serde_json::to_vec_pretty(&report).unwrap_or_default());
+        app.exit(0);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

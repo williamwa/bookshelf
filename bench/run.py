@@ -53,6 +53,7 @@ TARGETS = [
     ("highlights_restore", "高亮重开后精确恢复", True, "eq"),
     ("reading_data_persists", "阅读数据跨进程保存、书库间隔离", True, "eq"),
     ("content_security", "书内容不能执行脚本、不能联网（ADR-0020）", True, "eq"),
+    ("background_task_slowdown", "后台窗口 60s 后任务减速 <20%（Rust 线程）", 20, "le"),
     ("pdfium_off_startup", "启动路径上无 PDFium 加载（M0 §4.6）", True, "eq"),
 ]
 
@@ -393,6 +394,22 @@ def step_csp(args, R):
     R["app_csp"] = out
 
 
+def step_bg(args, R):
+    """M0 §4.2: background work runs on Rust threads, so hiding the window for
+    60s must not slow it (WebKit throttles hidden pages 10-17x; macOS App Nap
+    throttles the whole process). One launch: the app idles in the real UI
+    while a Rust thread times index-open + sort ranks visible, hidden 60s
+    without the App Nap guard, then hidden with it (hardening::busy)."""
+    if not app_bin():
+        R["app_bg"] = {"skipped": "app not built"}
+        return
+    big = ROOT / "data" / "synth" / "lib-50k"
+    lib = big if (big / "metadata.db").exists() else ensure_lib(args)
+    env = {"BS_LIB": lib, "BS_DATA_DIR": TMP / "bg-data", "BS_THUMBS": TMP / "bg-thumbs",
+           "BS_BENCH_PARAMS": json.dumps({"wait_s": 60, "reps": 7})}
+    R["app_bg"] = {**run_app("bg-task", env, timeout=400), "lib": str(lib)}
+
+
 STEPS = {
     "calibre": step_calibre,
     "cold": step_cold,
@@ -406,6 +423,7 @@ STEPS = {
     "app-userdata": lambda a, R: step_userdata(a, R),
     "app-reader-ui": lambda a, R: step_reader_ui(a, R),
     "app-csp": lambda a, R: step_csp(a, R),
+    "app-bg": lambda a, R: step_bg(a, R),
 }
 
 
@@ -444,6 +462,13 @@ def summarize(R):
     elif st:
         S["cold_start_first_screen"] = S["warm_start_first_screen"]
         notes["cold_start_first_screen"] = "no cold run on this OS; = warm e2e"
+    bg = R.get("app_bg")
+    if isinstance(bg, dict) and bg.get("hidden_after_wait_ms"):
+        med = statistics.median
+        base = med(bg["visible_ms"])
+        S["background_task_slowdown"] = round((med(bg["hidden_after_wait_ms"]) / base - 1) * 100, 1)
+        notes["background_task_slowdown"] = (f"index open + sort ranks, median of {bg['reps']}: visible {base:.0f}ms; hidden 60s, "
+                                             f"no App Nap guard {med(bg['hidden_no_guard_ms']):.0f}ms; with guard {med(bg['hidden_after_wait_ms']):.0f}ms")
     cal = R.get("calibre")
     if cal:
         # keys as the app sorts them: ICU keys via load-time ranks (TitleIcu/AuthorIcu are the old per-request path)
