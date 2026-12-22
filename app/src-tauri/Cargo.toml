@@ -21,11 +21,25 @@ bs-library = { path = "../../crates/bs-library" }
 bs-online = { path = "../../crates/bs-online" }
 bs-search = { path = "../../crates/bs-search" }
 bs-text = { path = "../../crates/bs-text" }
+bs-send = { path = "../../crates/bs-send" }
+bs-epubout = { path = "../../crates/bs-epubout" }
 tauri = { version = "2", features = [] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
+
+# SMTP password for Send to Kindle (F-302) in the OS keychain, never in JSON
+[target.'cfg(target_os = "macos")'.dependencies.keyring]
+version = "3"
+features = ["apple-native"]
+[target.'cfg(windows)'.dependencies.keyring]
+version = "3"
+features = ["windows-native"]
+# Secret Service (GNOME Keyring / KWallet) over D-Bus: building needs libdbus-1-dev
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies.keyring]
+version = "3"
+features = ["linux-native-sync-persistent", "crypto-rust"]
 
 # window chrome, invisible bench window, WKWebView snapshots, App Nap control (hardening::busy)
 [target.'cfg(target_os = "macos")'.dependencies]

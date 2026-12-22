@@ -17,7 +17,7 @@
 //! `.bookshelf/covers/` so a cover change can always be undone.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, OptionalExtension, Transaction};
@@ -37,6 +37,8 @@ pub enum Post {
     AddFile { file: i64, from_file: i64, present: bool },
     /// Copy the snapshot `src` (relative to the root) to the book's `cover.jpg`, or remove it.
     Cover { book: i64, src: Option<String> },
+    /// A converted format (`add_format`): move the book file to/from its stash copy (relative to the root).
+    Stash { file: i64, stash: String, present: bool },
 }
 
 fn covers_dir(lib: &Library) -> PathBuf {
@@ -110,6 +112,12 @@ pub(crate) fn replay_row(tx: &Transaction, op: &str, book: i64, from: &Value, to
             tx.execute("UPDATE file SET deleted=?1, updated_at=?2 WHERE id=?3", params![undo, now_ms(), file])?;
             Ok(Post::AddFile { file, from_file, present: !undo })
         }
+        "add_format" => {
+            let file = to["file"].as_i64().context("add_format: file")?;
+            let stash = to["stash"].as_str().context("add_format: stash")?.to_string();
+            tx.execute("UPDATE file SET deleted=?1, updated_at=?2 WHERE id=?3", params![undo, now_ms(), file])?;
+            Ok(Post::Stash { file, stash, present: !undo })
+        }
         "cover_file" => {
             let target = if undo { from } else { to };
             apply_cover_db(tx, book, target)?;
@@ -142,6 +150,22 @@ pub(crate) fn finish(lib: &Library, posts: &[Post]) -> Result<()> {
                 }
                 if let Some(d) = dst.parent() {
                     fsx::fsync_dir(d);
+                }
+            }
+            Post::Stash { file, stash, present } => {
+                let dst = file_path(lib, *file)?;
+                let st = lib.root().join(stash);
+                let (from, to) = if *present { (&st, &dst) } else { (&dst, &st) };
+                if from.exists() && !to.exists() {
+                    if let Some(d) = to.parent() {
+                        std::fs::create_dir_all(d)?;
+                    }
+                    std::fs::rename(from, to).with_context(|| format!("move {}", from.display()))?;
+                }
+                for p in [&dst, &st] {
+                    if let Some(d) = p.parent() {
+                        fsx::fsync_dir(d);
+                    }
                 }
             }
             Post::Cover { book, src } => {
@@ -491,6 +515,84 @@ impl Library {
         finish(self, &[post])?;
         Ok(grp)
     }
+
+    /// Add `src` as another format of book `id` (e.g. an ebook-convert result),
+    /// as one undoable action (op `add_format`). The file is copied next to the
+    /// book's existing files as `<stem>.<ext>`; undo moves it to
+    /// `.bookshelf/stash/` and redo moves it back. Returns (grp, file id).
+    pub fn add_format(&self, id: i64, src: &Path, format: &str) -> Result<(i64, i64)> {
+        let format = format.trim().to_ascii_uppercase();
+        if format.is_empty() || !format.chars().all(|c| c.is_ascii_alphanumeric()) {
+            bail!("bad format {format:?}");
+        }
+        let ext = if format == "KEPUB" { "kepub.epub".to_string() } else { format.to_lowercase() };
+        let dir = self.book_dir(id)?;
+        let first: Option<String> = self.conn().query_row("SELECT name FROM file WHERE book_id=? AND deleted=0 AND role='original' ORDER BY id LIMIT 1", [id], |r| r.get(0)).optional()?;
+        let stem = match &first {
+            Some(n) => n.strip_suffix(".kepub.epub").or_else(|| n.rsplit_once('.').map(|(s, _)| s)).unwrap_or(n).to_string(),
+            None => crate::sanitize::file_name(&self.book(id)?.title, "x").trim_end_matches(".x").to_string(),
+        };
+        let taken = |n: &str| -> Result<bool> {
+            Ok(dir.join(n).exists() || self.conn().query_row("SELECT count(*) FROM file WHERE book_id=? AND name=?", params![id, n], |r| r.get::<_, i64>(0))? > 0)
+        };
+        let mut name = format!("{stem}.{ext}");
+        let mut i = 2;
+        while taken(&name)? {
+            name = format!("{stem} ({i}).{ext}");
+            i += 1;
+        }
+        std::fs::create_dir_all(&dir)?;
+        let dst = dir.join(&name);
+        let part = dir.join(format!("{name}.part"));
+        let (size, sha, _) = fsx::copy_into(src, &part, None).with_context(|| format!("copy {}", src.display()))?;
+        std::fs::rename(&part, &dst)?;
+        fsx::fsync_dir(&dir);
+        let mtime = std::fs::metadata(&dst).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
+        let stash = format!("{META_DIR}/stash/{}-{name}", new_uuid());
+        let res = (|| -> Result<(i64, i64)> {
+            let mut c = self.conn();
+            let tx = c.transaction()?;
+            let grp = next_grp(&tx)?;
+            let now = now_ms();
+            tx.execute(
+                "INSERT INTO file(uuid, book_id, format, name, size, sha256, mtime, role, drm_flag, source_path, updated_at, origin_device)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'original', 0, ?8, ?9, ?10)",
+                params![new_uuid(), id, format, name, size as i64, sha, mtime, src.to_string_lossy(), now, self.device()],
+            )?;
+            let fid = tx.last_insert_rowid();
+            log(&tx, grp, "add_format", id, Some("formats"), &json!({}), &json!({"file": fid, "name": name, "format": format, "stash": stash}), "done")?;
+            touch(&tx, id, now)?;
+            tx.commit()?;
+            Ok((grp, fid))
+        })();
+        if res.is_err() {
+            let _ = std::fs::remove_file(&dst);
+        }
+        let _ = self.gc_stash();
+        self.write_opf(&[id]);
+        res
+    }
+
+    /// Remove stashed files no `add_format` log row refers to any more (redo stack dropped).
+    fn gc_stash(&self) -> Result<()> {
+        let dir = self.root().join(META_DIR).join("stash");
+        if !dir.exists() {
+            return Ok(());
+        }
+        let keep: std::collections::HashSet<String> = {
+            let c = self.conn();
+            let mut s = c.prepare("SELECT after FROM edit_log WHERE op='add_format'")?;
+            let rows: Vec<String> = s.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            rows.iter().filter_map(|a| serde_json::from_str::<Value>(a).ok()?["stash"].as_str().map(str::to_string)).collect()
+        };
+        for e in std::fs::read_dir(&dir)?.flatten() {
+            let rel = format!("{META_DIR}/stash/{}", e.file_name().to_string_lossy());
+            if !keep.contains(&rel) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -571,6 +673,46 @@ pub(crate) mod tests {
         lib.redo().unwrap();
         assert_eq!(lib.book(keep).unwrap().files.len(), 2);
         assert!(lib.book(other).unwrap().deleted);
+        assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check().unwrap());
+    }
+
+    #[test]
+    fn add_format_is_undoable() {
+        let (d, lib) = lib_with(&[("Dune.epub", epub("Dune", "Frank Herbert", "a"))]);
+        let id = id_of(&lib, "Dune");
+        let conv = d.path().join("out.azw3");
+        std::fs::write(&conv, b"converted azw3").unwrap();
+        let (_, fid) = lib.add_format(id, &conv, "azw3").unwrap();
+        let b = lib.book(id).unwrap();
+        assert_eq!(b.files.len(), 2);
+        let name: String = lib.conn().query_row("SELECT name FROM file WHERE id=?", [fid], |r| r.get(0)).unwrap();
+        assert!(name.ends_with(".azw3"), "{name}");
+        let dst = lib.book_dir(id).unwrap().join(&name);
+        assert_eq!(std::fs::read(&dst).unwrap(), b"converted azw3");
+        assert!(conv.exists(), "source left alone");
+        assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check().unwrap());
+        assert_eq!(lib.history().unwrap().undo.unwrap().op, "add_format");
+
+        lib.undo().unwrap();
+        assert_eq!(lib.book(id).unwrap().files.len(), 1);
+        assert!(!dst.exists());
+        assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check().unwrap());
+        lib.redo().unwrap();
+        assert_eq!(std::fs::read(&dst).unwrap(), b"converted azw3");
+        assert_eq!(lib.book(id).unwrap().files.len(), 2);
+
+        // a second conversion to the same format gets a distinct name; KEPUB keeps its double extension
+        let (_, f2) = lib.add_format(id, &conv, "AZW3").unwrap();
+        let (_, f3) = lib.add_format(id, &conv, "KEPUB").unwrap();
+        let n = |f: i64| -> String { lib.conn().query_row("SELECT name FROM file WHERE id=?", [f], |r| r.get(0)).unwrap() };
+        assert!(n(f2).ends_with(" (2).azw3"), "{}", n(f2));
+        assert!(n(f3).ends_with(".kepub.epub"), "{}", n(f3));
+        assert!(lib.add_format(id, &conv, "../x").is_err());
+        // undo then a new action: the stashed copy is garbage-collected
+        lib.undo().unwrap();
+        assert_eq!(std::fs::read_dir(lib.root().join(META_DIR).join("stash")).unwrap().count(), 1);
+        lib.add_format(id, &conv, "PDF").unwrap();
+        assert_eq!(std::fs::read_dir(lib.root().join(META_DIR).join("stash")).unwrap().count(), 0);
         assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check().unwrap());
     }
 

@@ -8,6 +8,7 @@ import { availableCommands } from '../commands.js'
 import { listMenu } from '../screens/library/shelves.js'
 import { Icon, toast, wip, MOD } from './kit.jsx'
 import { t, tn } from '../i18n.js'
+import { openKindle, openConvert } from '../screens/send/send.js'
 import './palette.css'
 
 const RECENT_KEY = 'bs-palette-recent'
@@ -131,10 +132,10 @@ export function CommandPalette({ prefix = '' }) {
       const acts = [
         { icon: 'book', title: t('阅读'), kbd: MOD + '↵', run: () => nav('reader', { id: b.id, title: b.title }) },
         { icon: 'insp', title: t('打开书籍页'), kbd: '↵', run: () => nav('book', { id: b.id, title: b.title }) },
-        { icon: 'dev', title: t('发送到 {device}', { device: 'Kindle Paperwhite' }), run: () => toast(t('已加入发送队列：《{title}》（演示）', { title: b.title }), { icon: 'dev' }) },
+        { icon: 'mail', title: t('发送到 Kindle…'), run: () => openKindle([b.id]) },
         { icon: 'edit', title: t('编辑元数据'), run: () => wip(t('编辑元数据')) },
         { icon: 'list', title: t('加入书单…'), run: () => listMenu([b.id]) },
-        { icon: 'sync', title: t('转换格式…'), run: () => wip(t('格式转换')) },
+        { icon: 'sync', title: t('转换格式…'), run: () => openConvert([b.id]) },
         { icon: 'folder', title: t('在访达中显示'), run: () => wip(t('在访达中显示')) },
         { icon: 'copy', title: t('复制书名'), run: () => { navigator.clipboard?.writeText(b.title).then(() => toast(t('已复制书名')), () => toast(t('复制失败'))) } },
         { icon: 'user', title: t('查看作者：{name}', { name: splitAuthors(b.authors)[0] || t('佚名') }), run: () => goLibraryQuery(splitAuthors(b.authors)[0] || '') },

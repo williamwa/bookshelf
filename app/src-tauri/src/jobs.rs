@@ -233,6 +233,8 @@ fn text(j: &Job) -> (String, String) {
         "fts" => "全文索引",
         "inbox-scan" => "待整理检查",
         "autofetch" => "联网补全元数据",
+        "kindle-send" => "发送到 Kindle",
+        "convert" => "格式转换",
         _ => "后台任务",
     };
     let title = match j.state.as_str() {

@@ -32,6 +32,8 @@ import { MergeDialog } from '../screens/inbox/MergeDialog.jsx'
 import { OnlineDialog } from '../screens/inbox/OnlineDialog.jsx'
 import { ShelvesSection, ShelfEditor } from './Shelves.jsx'
 import { ActivityButton } from '../screens/activity/Activity.jsx'
+import { SendKindleDialog } from '../screens/send/SendKindleDialog.jsx'
+import { ConvertDialog } from '../screens/send/ConvertDialog.jsx'
 import { useShelves, shelfOfFilter, shelfLabel } from '../screens/library/shelves.js'
 
 const SCREENS = {
@@ -44,7 +46,7 @@ const SCREENS = {
   reader: { Main: Reader, full: true },
   onboarding: { Main: Onboarding, full: true },
 }
-const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, migrate: MigratePanel, export: ExportDialog, contextmenu: ContextMenu, merge: MergeDialog, online: OnlineDialog, shelf: ShelfEditor }
+const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, migrate: MigratePanel, export: ExportDialog, contextmenu: ContextMenu, merge: MergeDialog, online: OnlineDialog, shelf: ShelfEditor, kindle: SendKindleDialog, convert: ConvertDialog }
 
 const libFilters = () => ({
   content: t('全文搜索'), all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),

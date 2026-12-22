@@ -7,6 +7,7 @@ import { devices } from './mock.js'
 import { switchLib, addLib, KIND } from './shell/libraries.js'
 import { listMenu } from './screens/library/shelves.js'
 import { t, tn } from './i18n.js'
+import { openKindle, openConvert } from './screens/send/send.js'
 import { startEdit, trashBooks, undoLast, redoLast, peekHistory, describe } from './screens/library/edit.js'
 
 const M = MOD // '⌘' on mac, 'Ctrl+' elsewhere
@@ -25,10 +26,8 @@ function readSelected() {
   const id = firstSel(); if (id == null) return
   nav('reader', { id })
 }
-function sendSelected() {
-  const n = selN(); const d = defaultDevice()
-  if (!n) return
-  toast(tn('已将 {n} 本书加入发送队列 → {device}（演示）', n, { device: d ? d.name : t('默认设备') }), { icon: 'dev' })
+function sendSelected() { // M3 F-302: ⌘⇧D → Send to Kindle (email) dialog
+  if (selN()) openKindle()
 }
 function markDone() {
   const n = selN(); if (!n) return
@@ -69,8 +68,8 @@ export function getCommands() {
     // ---- 书籍（作用于选择） ----
     { id: 'book.read', title: t('阅读'), group: G.book, icon: 'book', keys: '↵', when: oneSel, run: readSelected },
     { id: 'book.page', title: t('打开书籍页'), group: G.book, icon: 'insp', keys: M + 'I', when: oneSel, run: openBookPage },
-    { id: 'book.send', title: t('发送到 Kindle'), group: G.book, icon: 'dev', keys: M + '⇧D', when: hasSel, run: sendSelected },
-    { id: 'book.convert', title: t('转换格式…'), group: G.book, icon: 'sync', when: hasSel, run: () => wip(t('格式转换')) },
+    { id: 'book.send', title: t('发送到 Kindle'), group: G.book, icon: 'mail', keys: M + '⇧D', when: hasSel, run: sendSelected },
+    { id: 'book.convert', title: t('转换格式…'), group: G.book, icon: 'sync', when: hasSel, run: () => openConvert() },
     { id: 'book.edit', title: t('编辑元数据'), group: G.book, icon: 'edit', keys: M + 'E', when: hasSel, run: () => startEdit() },
     { id: 'book.fetch', title: t('补全元数据（联网）'), group: G.book, icon: 'sparkle', when: hasSel, run: () => wip(t('联网补全元数据')) },
     { id: 'book.done', title: t('标为读完'), group: G.book, icon: 'done', keys: M + '⇧R', when: hasSel, run: markDone },

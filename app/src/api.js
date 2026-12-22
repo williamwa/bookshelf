@@ -467,3 +467,29 @@ export async function onlineLookup(id, query = null) { return isTauri ? invoke('
 export async function onlineCover(url) { return isTauri ? invoke('shelf_online_cover', { url }) : null }
 /** Apply picked fields (+ optional cover url) as one undoable edit. → {grp, skipped:[locked fields]} */
 export async function onlineApply(id, fields, coverUrl = null) { return isTauri ? invoke('shelf_online_apply', { id, fields, coverUrl }) : null }
+// ---------------------------------------------------------------- M3 send (F-302 Kindle e-mail, F-305 convert, F-306 notes export)
+const mockKindle = { addresses: [], smtp: null, has_password: false, max_bytes: 50 * 1024 * 1024, presets: [
+  { id: 'gmail', name: 'Gmail', host: 'smtp.gmail.com', port: 587, security: 'starttls' },
+  { id: 'outlook', name: 'Outlook / Hotmail', host: 'smtp-mail.outlook.com', port: 587, security: 'starttls' },
+  { id: 'icloud', name: 'iCloud', host: 'smtp.mail.me.com', port: 587, security: 'starttls' },
+  { id: 'qq', name: 'QQ 邮箱', host: 'smtp.qq.com', port: 465, security: 'tls' },
+  { id: '163', name: '网易 163', host: 'smtp.163.com', port: 465, security: 'tls' }] }
+/** Send to Kindle settings → {addresses[], smtp:{preset, host, port, security:'starttls'|'tls', username, from}|null,
+ *  has_password, presets:[{id, name, host, port, security}], max_bytes}. The password lives in the OS keychain. */
+export async function kindleConfigGet() { return isTauri ? invoke('kindle_config_get') : { ...mockKindle } }
+/** Patch: {addresses?, smtp?, password? ('' removes it)} → same shape as kindleConfigGet. */
+export async function kindleConfigSet({ addresses = null, smtp = null, password = null }) {
+  if (!isTauri) { if (addresses) mockKindle.addresses = addresses; if (smtp) mockKindle.smtp = smtp; if (password != null) mockKindle.has_password = !!password; return { ...mockKindle } }
+  return invoke('kindle_config_set', { addresses, smtp, password })
+}
+/** Log in to the SMTP server (stored password unless one is given). Rejects with a readable message. */
+export async function kindleTest(smtp, password = null) { if (isTauri) return invoke('kindle_test', { smtp, password }) }
+/** Send books (active library) to Kindle addresses as a background job → activity job id. */
+export async function kindleSend(ids, to) { return isTauri ? invoke('kindle_send', { ids, to }) : null }
+/** ebook-convert status → {exe|null, version|null, targets[], builtin[] (no Calibre needed)} */
+export async function convertInfo() { return isTauri ? invoke('convert_info') : { exe: null, version: null, targets: ['EPUB', 'AZW3', 'MOBI', 'PDF', 'DOCX', 'TXT', 'KEPUB'], builtin: ['KEPUB'] } }
+/** Convert books to `target` as a job (result = extra format, undoable) → job id.
+ *  Rejects with 'NOT_BOOKSHELF:<kind>' (read-only library) or 'CALIBRE_MISSING'. */
+export async function convertStart(ids, target) { return isTauri ? invoke('convert_start', { ids, target }) : null }
+/** Render notes (keys [{lib, book, id}]) as 'md' | 'json' (schema bookshelf.notes/1). options: {notes, chapters, colors, dates, title, intro} */
+export async function notesExport(format, keys, options) { return invoke('notes_export', { format, keys, options }) }
