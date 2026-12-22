@@ -21,7 +21,7 @@
 //! * `"quoted phrase"` matches the phrase as one substring
 //! * `-term`, `-field:value` negate
 //! * fields: `title:` `author(s):` `tag(s):` `series:` `publisher:` `isbn:`
-//!   `format(s):` `rating:`; `field:"=value"` / `field:=value` is an exact
+//!   `format(s):` `rating:`; `field:=value` / `field:="two words"` is an exact
 //!   (whole field value) match
 //! * `rating:4`, `rating:>=4`, `rating:<3`, `rating:true|false` (stars, as in
 //!   Calibre; stored ratings are 0–10)

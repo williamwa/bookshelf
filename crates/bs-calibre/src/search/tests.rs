@@ -268,6 +268,12 @@ fn pinyin_full_initials_mixed() {
     assert_eq!(l.search("呐喊 lx"), vec![3]);
     // non-matches
     assert!(l.search("hlx").is_empty());
+    // the FEATURES.md examples: 三体 / liu / santi / st / 三體
+    let s3 = lib(&[B { title: "三体", authors: &["刘慈欣"], ..B::default() }, B { title: "Stardust", ..B::default() }]);
+    for q in ["三体", "三體", "liu", "santi", "st"] {
+        assert!(s3.search(q).contains(&0), "{q}");
+    }
+    assert_eq!(ranked(&s3, "st"), vec!["Stardust", "三体"], "text before pinyin");
     assert!(!l.search("h").contains(&0), "single letters don't use pinyin");
     // memory: only Han text gets keys
     assert_eq!(l.pinyin.title_rows.len(), 5);
