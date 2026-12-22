@@ -72,3 +72,4 @@
 .dv-off .btns{display:flex;gap:8px;margin-top:10px}
 
 @media (max-width:820px){.dv{padding:20px}.dv-row{grid-template-columns:26px minmax(0,1fr) 110px 80px}.dv-row>:nth-child(n+5){display:none}.dv-storage{width:100%}}
+.dv-hint{font-size:12px;margin:-4px 0 14px}

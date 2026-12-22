@@ -40,6 +40,7 @@ export function describe(g) {
   if (g.op === 'trash') return tn('移到废纸篓（{n} 本）', n)
   if (g.op === 'restore') return tn('从废纸篓恢复（{n} 本）', n)
   if (g.op === 'rename') return tn('整理文件名（{n} 本）', n)
+  if (g.op === 'add_format') return t('添加转换后的格式')
   if (g.op === 'cover' && !(g.fields || []).some(f => f !== 'cover')) return t('更换封面')
   return n > 1 ? tn('批量编辑（{n} 本）', n) : t('编辑元数据')
 }

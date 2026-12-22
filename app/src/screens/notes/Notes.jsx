@@ -10,7 +10,7 @@ import { t, tn, fmtDate } from '../../i18n.js'
 import './notes.css'
 
 const colorNames = () => ({ yellow: t('黄'), green: t('绿'), blue: t('蓝'), pink: t('粉'), purple: t('紫') })
-const sourceName = s => s === 'kindle' ? t('Kindle 回收') : t('阅读器')
+const sourceName = s => s === 'kindle' ? t('Kindle 回收') : s === 'kobo' ? t('Kobo 回收') : t('阅读器')
 const ANN_KEYS = ['id', 'kind', 'cfi', 'color', 'text', 'note', 'chapter', 'pos', 'fraction', 'extra', 'created']
 const pad2 = x => String(x).padStart(2, '0')
 
@@ -24,7 +24,7 @@ export function toNote(r) {
     id: r.id, bookId: r.bookId ?? null, bk: `${r.lib}/${r.book}`, lib: r.lib, libName: r.lib_name || '', book: r.book, cfi: r.cfi,
     bookTitle: r.title || t('未命名'), author: r.authors || '', chapter: chapLabel(r.chapter), color: r.color || 'yellow',
     text: r.text || '', note: r.note || '', pos: r.pos ?? 0, at: d.toISOString(), month: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`,
-    tags: Array.isArray(extra?.tags) ? extra.tags : [], source: extra?.source === 'kindle' ? 'kindle' : 'reader',
+    tags: Array.isArray(extra?.tags) ? extra.tags : [], source: extra?.source === 'kindle' || extra?.source === 'kobo' ? extra.source : 'reader',
     ann: Object.fromEntries(ANN_KEYS.map(k => [k, r[k] ?? null])),
   }
 }

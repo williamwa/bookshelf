@@ -733,7 +733,7 @@ impl Library {
                         tx.execute("UPDATE edit_log SET state='pending' WHERE id=?", [log_id])?;
                         renames.push(log_id);
                     }
-                    "add_file" | "cover_file" => post.push(crate::merge::replay_row(&tx, &op, book, &from, &to, undo)?),
+                    "add_file" | "add_format" | "cover_file" => post.push(crate::merge::replay_row(&tx, &op, book, &from, &to, undo)?),
                     _ => {}
                 }
             }

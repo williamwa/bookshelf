@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { closeOverlay } from '../../store.js'
 import { Icon, toast, wip } from '../../ui/kit.jsx'
-import { notesList, saveTextFile } from '../../api.js'
+import { notesList, saveTextFile, notesExport, isTauri } from '../../api.js'
 import { toNote } from './Notes.jsx'
 import { Check, Seg } from '../settings/controls.jsx'
 import './notes.css'
@@ -110,7 +110,19 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
   }, [])
 
   const notes = useMemo(() => source.filter(n => (range !== 'book' || inBook(n)) && (!o.onlyNotes || n.note)), [source, range, bookId, bookKey, o.onlyNotes]) // eslint-disable-line react-hooks/exhaustive-deps
-  const text = useMemo(() => build(fmt, notes, o), [fmt, notes, o])
+  // M3 F-306: in the app, Markdown / JSON come from bs_send::notes (stable `bookshelf.notes/1` schema with
+  // bookshelf://open back-links); build() stays as the browser-preview / fallback renderer.
+  const [rich, setRich] = useState(null)
+  const backend = isTauri && (fmt === 'md' || fmt === 'json') && notes.length > 0 && notes.every(n => n.lib && n.lib !== 'active' && n.book && n.id)
+  useEffect(() => {
+    setRich(null)
+    if (!backend) return
+    let alive = true
+    notesExport(fmt, notes.map(n => ({ lib: n.lib, book: n.book, id: n.id })), { notes: o.notes, chapters: o.chapters, colors: o.colors, dates: o.dates, title: t('我的笔记'), intro: t('导出自 Bookshelf · {n} 条高亮 · {books} 本书') })
+      .then(s => alive && setRich({ fmt, notes, o, s }), e => console.warn('notes_export', e))
+    return () => { alive = false }
+  }, [backend, fmt, notes, o])
+  const text = useMemo(() => rich && rich.fmt === fmt && rich.notes === notes && rich.o === o ? rich.s : build(fmt, notes, o), [rich, fmt, notes, o])
   const nBooks = new Set(notes.map(n => n.bookId)).size
   const FORMATS = formats()
   const F = FORMATS.find(f => f[0] === fmt)
