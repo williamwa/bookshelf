@@ -3,7 +3,7 @@ import { memo, useEffect, useState, useSyncExternalStore } from 'react'
 import { bookDetail, coverUrl, onLibraryChanged, readingMeta, useReadingVersion } from '../../api.js'
 import { hash } from '../../mock.js'
 import { GenCover, Icon, wip, MOD, isMac } from '../../ui/kit.jsx'
-import { nav } from '../../store.js'
+import { nav, get, openOverlay } from '../../store.js'
 import { t, tn } from '../../i18n.js'
 
 // ---- rows seen by the library view (id → {id,title,authors,cover,v}); lets the inspector paint instantly ----
@@ -150,6 +150,10 @@ export function bookMenu(row, n = 1) {
     { sep: true },
     { label: multi ? tn('发送 {n} 本到设备', n) : t('发送到设备'), icon: 'dev', kbd: MOD + '⇧D', run: () => wip(t('发送到设备')) },
     { label: multi ? tn('批量编辑 {n} 本', n) : t('编辑元数据'), icon: 'edit', kbd: 'F2', run: () => wip(t('编辑元数据')) },
+    ...(get().lib?.kind === 'bookshelf' ? [ // M2 slice 5: online metadata (F-204), merge (F-206)
+      multi ? { label: tn('合并 {n} 本…', n), icon: 'list', run: () => openOverlay('merge', { ids: get().selection.slice(0, 10) }) }
+        : { label: t('联网补全元数据…'), icon: 'search', run: () => openOverlay('online', { id: row.id }) },
+    ] : []),
     { label: t('转换格式'), icon: 'sync', run: () => wip(t('转换格式')) },
     { label: t('加入书单…'), icon: 'list', kbd: MOD + 'L', run: () => wip(t('加入书单')) },
     { sep: true },

@@ -1,13 +1,13 @@
 // App shell: toolbar / sidebar / main / inspector / status bar + overlays + global shortcuts.
 // Owned by foundation. Screens plug in via the SCREENS map below.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import '../styles/base.css'
 import { useStore, set, get, nav, goBack, goFwd, openOverlay, closeOverlay } from '../store.js'
 import { Icon, Toaster, MOD, isMac } from '../ui/kit.jsx'
 import * as mock from '../mock.js'
 import { handleKey } from '../commands.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
-import { onLibraryChanged, isTauri } from '../api.js'
+import { onLibraryChanged, isTauri, inboxCount, onInboxChanged } from '../api.js'
 
 // Shelves, smart shelves, devices and the inbox count are demo data until their
 // backends land (M2/M3); the real app shows only what is real.
@@ -27,6 +27,8 @@ import { Onboarding } from '../screens/onboarding/Onboarding.jsx'
 import { CommandPalette } from '../ui/CommandPalette.jsx'
 import { Shortcuts } from '../ui/Shortcuts.jsx'
 import { ContextMenu } from '../ui/ContextMenu.jsx'
+import { MergeDialog } from '../screens/inbox/MergeDialog.jsx'
+import { OnlineDialog } from '../screens/inbox/OnlineDialog.jsx'
 
 const SCREENS = {
   home: { Main: Home, crumb: () => t('首页') },
@@ -38,7 +40,7 @@ const SCREENS = {
   reader: { Main: Reader, full: true },
   onboarding: { Main: Onboarding, full: true },
 }
-const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, export: ExportDialog, contextmenu: ContextMenu }
+const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, export: ExportDialog, contextmenu: ContextMenu, merge: MergeDialog, online: OnlineDialog }
 
 const libFilters = () => ({
   all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),
@@ -120,8 +122,22 @@ function Toolbar({ crumb, route, hasInsp }) {
 }
 const shelfName = k => [...shelves, ...smartShelves].find(s => s.id === k)?.name
 
+function useInboxCount() {
+  const lib = useStore(s => s.lib)
+  const [n, setN] = useState(null)
+  useEffect(() => {
+    if (!isTauri) return
+    const load = () => inboxCount().then(setN, () => setN(null))
+    load()
+    const a = onInboxChanged(x => setN(x)), b = onLibraryChanged(load)
+    return () => { a(); b() }
+  }, [lib?.id])
+  return isTauri ? (n ? fmtNum(n) : null) : 12
+}
+
 function Sidebar({ route }) {
   const total = useStore(s => s.libTotal)
+  const inboxN = useInboxCount()
   const on = (name, params) => route.name === name && Object.entries(params).every(([k, v]) => route.params[k] === v)
   const Item = ({ icon, label, name, params = {}, n, badge, dot, match = params }) =>
     <div className={'nav' + (on(name, match) ? ' on' : '')}
@@ -134,7 +150,7 @@ function Sidebar({ route }) {
     <LibSwitcher />
     <Item icon="home" label={t('首页')} name="home" />
     <Item icon="lib" label={t('书库')} name="library" params={{ filter: 'all' }} n={total} />
-    <Item icon="inbox" label={t('待整理')} name="library" params={{ filter: 'inbox' }} badge={isTauri ? null : 12} />
+    <Item icon="inbox" label={t('待整理')} name="library" params={{ filter: 'inbox' }} badge={inboxN} />
     <Item icon="note" label={t('笔记')} name="notes" />
     <h6>{t('阅读|section')}</h6>
     <Item icon="read" label={t('在读')} name="library" params={{ filter: 'reading' }} />

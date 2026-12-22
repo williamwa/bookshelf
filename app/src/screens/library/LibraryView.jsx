@@ -10,6 +10,7 @@ import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
 import { t, tn } from '../../i18n.js'
 import './library.css'
+import { Inbox } from '../inbox/Inbox.jsx'
 
 const PAGE = 240
 const PAD = 20
@@ -28,6 +29,7 @@ let searchStatus = null
 export function LibraryView({ params }) {
   const filter = params?.filter || 'all'
   if (filter === 'authors' || filter === 'series' || filter === 'tags') return <Browse kind={filter} />
+  if (filter === 'inbox' && isTauri) return <Inbox />
   return <Library filter={filter} />
 }
 

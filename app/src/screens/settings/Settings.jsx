@@ -8,6 +8,7 @@ import { switchLib, addLib, removeLib, openLibMenu, createLib } from '../../shel
 import { t, tn, langOptions, setLang, langMeta } from '../../i18n.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
+import { MetadataSettings } from '../inbox/MetadataSettings.jsx'
 
 // Functions (not constants) so labels are translated at render time.
 const TABS = () => [
@@ -260,7 +261,9 @@ function DevicesTab() {
 
 // ---------------------------------------------------------------- 元数据
 const SOURCES = () => [['douban', t('豆瓣读书'), t('中文书首选')], ['google', 'Google Books', ''], ['openlib', 'Open Library', ''], ['amazon', 'Amazon', t('封面质量高')], ['isbndb', 'ISBNdb', t('需要 API Key')]]
-function Metadata() {
+// real pane in the app (M2 slice 5); the demo below stays for the browser preview
+function Metadata() { return isTauri ? <MetadataSettings H={H} Group={Group} /> : <MetadataDemo /> }
+function MetadataDemo() {
   const sources = SOURCES()
   const [p, setP] = useLocal('st-meta', { on: { douban: true, google: true, openlib: true, amazon: false, isbndb: false }, order: sources.map(x => x[0]), onImport: true, rule: 'empty', hiCover: true, tags: 'merge' })
   const s = k => v => setP({ ...p, [k]: v })
