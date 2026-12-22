@@ -11,3 +11,8 @@ anyhow.workspace = true
 serde.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = "0.42"
+
+[dev-dependencies]
+bs-library = { path = "../bs-library" }
+tempfile = "3"
+serde_json.workspace = true
