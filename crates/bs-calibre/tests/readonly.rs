@@ -137,6 +137,10 @@ fn exercise(a: &Attached) -> Library {
     for k in [sort::Key::TitleIcu, sort::Key::AuthorIcu, sort::Key::Added, sort::Key::Pubdate] {
         assert_eq!(lib.sorted(k, &coll).len(), lib.len());
     }
+    let ranks = sort::Ranks::compute(&lib, &coll);
+    for k in [sort::Key::TitleIcu, sort::Key::AuthorIcu] {
+        assert_eq!(lib.sorted_ranked(k, &ranks, &coll), lib.sorted(k, &coll));
+    }
     for r in 0..lib.len() {
         lib.comments(r).unwrap();
         if let Some(p) = lib.cover_path(r) {

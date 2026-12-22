@@ -441,8 +441,10 @@ def summarize(R):
         notes["cold_start_first_screen"] = "no cold run on this OS; = warm e2e"
     cal = R.get("calibre")
     if cal:
-        S["sort"] = max((v for r in cal["runs"] for v in r["sort_ms"].values()), default=None)
-        notes["sort"] = "Rust-side worst key (ICU), excl. IPC"
+        # keys as the app sorts them: ICU keys via load-time ranks (TitleIcu/AuthorIcu are the old per-request path)
+        app_keys = lambda d: {k: v for k, v in d.items() if k not in ("TitleIcu", "AuthorIcu") and "(load)" not in k} if "TitleIcuRanked" in d else d
+        S["sort"] = max((v for r in cal["runs"] for v in app_keys(r["sort_ms"]).values()), default=None)
+        notes["sort"] = "Rust-side worst key as the app sorts (ICU via load-time ranks), excl. IPC"
         if not R.get("app_search"):
             S["instant_search"] = max(q["p95_ms"] for r in cal["runs"] for q in r["search"])
             notes["instant_search"] = "Rust-side only (app not run)"

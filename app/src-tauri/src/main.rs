@@ -57,8 +57,30 @@ struct Loaded {
     gen: u64,
     lib: Arc<Library>,
     added: Arc<Vec<u32>>,
+    /// ICU collation ranks for title/author, filled by a background thread
+    /// right after publish (M0 §4.6); a sort request that comes first waits.
+    ranks: std::sync::OnceLock<bs_calibre::sort::Ranks>,
     load_ms: f64,
     ready_at_ms: f64,
+}
+
+impl Loaded {
+    fn new(gen: u64, lib: Library, added: Arc<Vec<u32>>, load_ms: f64) -> Arc<Self> {
+        let l = Arc::new(Loaded { gen, lib: Arc::new(lib), added, ranks: Default::default(), load_ms, ready_at_ms: now_ms() });
+        let l2 = l.clone();
+        std::thread::spawn(move || {
+            l2.ranks();
+        });
+        l
+    }
+    fn ranks(&self) -> &bs_calibre::sort::Ranks {
+        self.ranks.get_or_init(|| {
+            let t = Instant::now();
+            let r = bs_calibre::sort::Ranks::compute(&self.lib, &bs_calibre::sort::collator("zh"));
+            eprintln!("[lib] sort ranks gen {} in {:.0}ms", self.gen, t.elapsed().as_secs_f64() * 1000.0);
+            r
+        })
+    }
 }
 
 /// Rows shown before the full index is ready (default view: recently added).
@@ -405,7 +427,7 @@ async fn lib_window(
             Some(p) => p.clone(),
             None => {
                 let coll = bs_calibre::sort::collator("zh");
-                let p = Arc::new(lib.sorted(sort_key(&sort), &coll));
+                let p = Arc::new(lib.sorted_ranked(sort_key(&sort), l.ranks(), &coll));
                 v.sorts.insert(sort.clone(), p.clone());
                 p
             }
@@ -636,7 +658,7 @@ fn load_folder(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
     let coll = bs_calibre::sort::collator("zh");
     let added = Arc::new(lib.sorted(Key::Added, &coll));
     let fast = Fast { att: None, rows: Vec::new(), total: lib.len(), thumbs: thumbs_dir(&sidecar)?, ready_at_ms: now_ms() };
-    Ok((fast, Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() })))
+    Ok((fast, Loaded::new(gen, lib, added, load_ms)))
 }
 
 /// Open `entry` for `epoch` and publish it unless a newer switch happened.
@@ -793,7 +815,7 @@ fn load_full(gen: u64, att: &Attached) -> Result<Arc<Loaded>, String> {
     }
     let coll = bs_calibre::sort::collator("zh");
     let added = Arc::new(lib.sorted(Key::Added, &coll));
-    Ok(Arc::new(Loaded { gen, lib: Arc::new(lib), added, load_ms, ready_at_ms: now_ms() }))
+    Ok(Loaded::new(gen, lib, added, load_ms))
 }
 
 /// Poll the active library and reload when it changes on disk: a Calibre
