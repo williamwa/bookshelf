@@ -891,6 +891,10 @@
   "one": "Exported {n} note to {path}",
   "other": "Exported {n} notes to {path}"
  },
+ "已将 {n} 本书加入发送队列 → {device}（演示）": {
+  "one": "Queued {n} book for {device} (demo)",
+  "other": "Queued {n} books for {device} (demo)"
+ },
  "已将 {n} 本书移到废纸篓": {
   "one": "Moved 1 book to the Trash",
   "other": "Moved {n} books to the Trash"
@@ -1972,6 +1976,7 @@
  "默认只发送书名、作者与你的笔记；正文从不上传，除非开启此项": "By default only titles, authors and your notes are sent; book text is never uploaded unless this is on",
  "默认格式": "Default format",
  "默认视图": "Default view",
+ "默认设备": "default device",
  "默认跟随系统设置": "Follows the system setting by default",
  "默认高亮颜色": "Default highlight color",
  "（其中 {n} 个组合列不迁移）": " ({n} composite columns are not migrated)",
