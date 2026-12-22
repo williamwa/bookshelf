@@ -146,6 +146,12 @@ pub fn parse(q: &str) -> Vec<Clause> {
                 i = j + 1;
             }
         }
+        // `field:="exact phrase"`
+        let mut exact = false;
+        if !matches!(field, Field::Any | Field::Rating) && i + 1 < n && cs[i] == '=' && cs[i + 1] == '"' {
+            exact = true;
+            i += 1;
+        }
         // value: quoted phrase or bare token
         let (raw, phrase) = if i < n && cs[i] == '"' {
             let s = i + 1;
@@ -162,7 +168,7 @@ pub fn parse(q: &str) -> Vec<Clause> {
             }
             (cs[s..i].iter().collect::<String>(), false)
         };
-        let mut c = Clause { neg, field, text: String::new(), exact: false, phrase, num: None };
+        let mut c = Clause { neg, field, text: String::new(), exact, phrase, num: None };
         match field {
             Field::Rating => c.num = parse_rating(raw.trim()),
             Field::Any => c.text = fold(raw.trim()),

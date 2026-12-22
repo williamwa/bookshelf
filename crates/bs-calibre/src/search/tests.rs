@@ -340,6 +340,9 @@ fn fields_scope_the_match() {
     assert_eq!(l.search("publisher:penguin"), vec![0, 1]);
     assert_eq!(l.search("title:penguin"), vec![4]);
     assert_eq!(l.search("tag:fiction"), vec![0, 1, 2, 4]);
+    assert_eq!(l.search(r#"author:="Charles Dickens""#), vec![0, 1]);
+    assert_eq!(l.search(r#"author:="Charles""#), Vec::<u32>::new(), "exact = whole author");
+    assert_eq!(l.search(r#"tag:="fiction""#), vec![0, 1, 4]);
     assert_eq!(l.search("tag:=fiction"), vec![0, 1, 4]);
     assert_eq!(l.search(r#"tag:"=science fiction""#), vec![2]);
     assert_eq!(l.search("series:dune"), vec![2]);
