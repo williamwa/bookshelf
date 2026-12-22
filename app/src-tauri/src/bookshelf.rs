@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
-type St<'a> = tauri::State<'a, Arc<AppState>>;
+pub(crate) type St<'a> = tauri::State<'a, Arc<AppState>>;
 
 /// The open Bookshelf library (at most one: the active one, or the one an
 /// import is still running in after a switch — that import keeps its `Arc`).
@@ -37,7 +37,7 @@ pub fn lib_id(p: &Path) -> Option<String> {
     bs_library::peek_uuid(p).map(|u| format!("bs-{u}"))
 }
 
-fn e(x: anyhow::Error) -> String {
+pub(crate) fn e(x: anyhow::Error) -> String {
     format!("{x:#}")
 }
 
@@ -102,7 +102,7 @@ pub fn load(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
 }
 
 /// Republish the index of `shelf` if it is still the active library.
-fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
+pub(crate) fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
     let epoch = {
         let a = st.active.lock().unwrap();
         if !a.entry.as_ref().is_some_and(|x| x.kind == "bookshelf" && x.path == shelf.root()) {
@@ -128,7 +128,7 @@ fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
 
 /// The active library if it is a Bookshelf library. Calibre libraries and
 /// folders are read-only: the error tells the UI to offer creating one.
-fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
+pub(crate) fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
     let entry = st.active.lock().unwrap().entry.clone().ok_or("没有打开的书库")?;
     if entry.kind != "bookshelf" {
         return Err(format!("NOT_BOOKSHELF:{}", entry.kind));
@@ -136,7 +136,7 @@ fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
     open(&entry.path)
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|x| x.to_string())?
 }
 
@@ -210,17 +210,20 @@ pub async fn shelf_import_preview(state: St<'_>, paths: Vec<String>) -> Result<P
 
 /// Import threads: the copy is cheap (clonefile); fsync + cover work is
 /// what parallelism hides (bslib measurement: 4 → 8 threads ≈ +10–20%).
-fn threads() -> usize {
+pub(crate) fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8)
 }
 
-fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {
+pub(crate) fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {
     std::thread::Builder::new()
         .name(format!("import-{job}"))
         .spawn(move || {
             let last_emit = Mutex::new(Instant::now() - Duration::from_secs(1));
             let last_reload = Mutex::new((Instant::now(), 0usize));
+            let s2 = shelf.clone();
+            let jid = crate::jobs::start(&app, "import", crate::jobs::lib_of(&st), Some(job), Some(Box::new(move || s2.cancel_job(job))));
             let r = shelf.run_job(job, threads(), &|p: &Progress| {
+                crate::jobs::progress(&app, jid, p.done, p.total, p.failed, &p.current);
                 if let Ok(mut t) = last_emit.try_lock() {
                     if t.elapsed() >= Duration::from_millis(100) {
                         *t = Instant::now();
@@ -236,13 +239,19 @@ fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {
                 }
             });
             reload(&st, &app, &shelf);
+            crate::inbox::after_import(&app, &st, &shelf, job); // F-205/F-204: rules + opt-in auto-fetch
             match r {
                 Ok(p) => {
                     let _ = app.emit("import-progress", &p);
+                    crate::jobs::progress(&app, jid, p.done, p.total, p.failed, "");
+                    let summary = serde_json::json!({ "imported": p.imported, "duplicates": p.duplicates, "failed": p.failed });
+                    let errors = if p.failed > 0 { crate::jobs::item_errors(&shelf, job) } else { vec![] };
+                    crate::jobs::finish(&app, jid, &p.state, None, errors, Some(summary));
                 }
                 Err(x) => {
                     let p = Progress { job_id: job, state: "failed".into(), current: format!("{x:#}"), ..Default::default() };
                     let _ = app.emit("import-progress", &p);
+                    crate::jobs::finish(&app, jid, "failed", Some(format!("{x:#}")), vec![], None);
                 }
             }
         })
@@ -296,7 +305,7 @@ pub async fn shelf_job_items(state: St<'_>, job: i64) -> Result<Vec<bs_library::
 // ---------------------------------------------------------------- edits, trash, undo
 
 /// Run a mutation, then republish the index.
-async fn mutate<T: Send + 'static>(app: tauri::AppHandle, st: Arc<AppState>, f: impl FnOnce(&Shelf) -> anyhow::Result<T> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn mutate<T: Send + 'static>(app: tauri::AppHandle, st: Arc<AppState>, f: impl FnOnce(&Shelf) -> anyhow::Result<T> + Send + 'static) -> Result<T, String> {
     blocking(move || {
         let shelf = active(&st)?;
         let r = f(&shelf).map_err(e)?;
@@ -332,17 +341,41 @@ pub async fn shelf_restore(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>) 
     mutate(app, state.inner().clone(), move |s| s.restore(&ids)).await
 }
 
-#[derive(Serialize)]
-pub struct TrashItem {
-    id: i64,
-    title: String,
-    deleted_at: i64,
+/// Largest image accepted as a new cover.
+const MAX_COVER: u64 = 40 << 20;
+
+/// Edit one book (F-203 inspector): `fields` as for [`shelf_update`], plus an
+/// optional new cover image file (`cover`: absolute path, JPEG/PNG/GIF/WebP).
+/// One undo group; all-or-nothing. Returns the group or null if nothing changed.
+#[tauri::command]
+pub async fn shelf_edit(app: tauri::AppHandle, state: St<'_>, id: i64, fields: serde_json::Map<String, serde_json::Value>, cover: Option<String>) -> Result<Option<i64>, String> {
+    mutate(app, state.inner().clone(), move |s| {
+        let img = match cover {
+            Some(p) => {
+                let p = expand_home(&p);
+                let len = std::fs::metadata(&p).map_err(|x| anyhow::anyhow!("{}: {x}", p.display()))?.len();
+                anyhow::ensure!(len <= MAX_COVER, "image too large ({} MB)", len >> 20);
+                Some(std::fs::read(&p)?)
+            }
+            None => None,
+        };
+        s.update_book_cover(id, &fields, img.as_deref())
+    })
+    .await
 }
 
+/// Batch edit (F-203): `{set: {field: value}, add_tags, remove_tags, series: {name, start, step}}`
+/// over `ids` (series index increments in `ids` order). One undo group; all-or-nothing.
 #[tauri::command]
-pub async fn shelf_trash_list(state: St<'_>) -> Result<Vec<TrashItem>, String> {
+pub async fn shelf_batch(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, edit: bs_library::edit::Batch) -> Result<Option<i64>, String> {
+    mutate(app, state.inner().clone(), move |s| s.batch_edit(&ids, &edit)).await
+}
+
+/// Books in the trash, newest first: `[{id, title, authors, deleted_at, formats, size}]`.
+#[tauri::command]
+pub async fn shelf_trash_list(state: St<'_>) -> Result<Vec<bs_library::edit::TrashEntry>, String> {
     let st = state.inner().clone();
-    blocking(move || Ok(active(&st)?.list_trash().map_err(e)?.into_iter().map(|(id, title, deleted_at)| TrashItem { id, title, deleted_at }).collect())).await
+    blocking(move || active(&st)?.trash_entries().map_err(e)).await
 }
 
 /// Permanently delete the trash (not undoable).

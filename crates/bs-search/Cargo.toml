@@ -1,6 +1,6 @@
 [package]
 name = "bs-search"
-description = "M0 spike 5: FTS5 trigram vs Tantivy+jieba vs in-memory search"
+description = "Full-text content index (F-208) + M0 spike 5 search engines"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -14,9 +14,12 @@ serde_json.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
 bs-calibre = { path = "../bs-calibre" }
+bs-text = { path = "../bs-text" }
 tantivy = "0.27"
 tantivy-jieba = "0.21"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+tempfile = "3"
+encoding_rs = "0.8"
 bs-pdf = { path = "../bs-pdf" }

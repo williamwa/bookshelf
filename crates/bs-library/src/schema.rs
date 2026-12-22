@@ -162,6 +162,85 @@ CREATE TABLE edit_log(
   state TEXT NOT NULL DEFAULT 'done' CHECK(state IN ('pending','done')));
 CREATE INDEX edit_log_grp ON edit_log(grp);
 "#,
+    // ---- M2 slice 5 (F-204/205/206/213): inbox suggestions + field locks.
+    // Additive only; the coordinator may renumber this block.
+    r#"
+-- per-book per-field locks: online fetch and cleanup rules never overwrite a locked field
+CREATE TABLE field_lock(
+  book_id INTEGER NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+  field TEXT NOT NULL,                 -- 'title' | 'authors' | … | 'cover'
+  locked_at INTEGER NOT NULL,
+  PRIMARY KEY(book_id, field));
+
+-- 待整理 (Inbox): suggestions from the cleanup rules (F-213), possible
+-- duplicates, broken files, online lookups. Nothing here is applied until the
+-- user accepts it; rejected rows stay so the same suggestion never resurfaces.
+CREATE TABLE suggestion(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, -- ids are never reused: the UI may hold stale ones
+  book_id INTEGER REFERENCES book(id) ON DELETE CASCADE,  -- NULL: a failed import item
+  kind TEXT NOT NULL CHECK(kind IN ('metadata','duplicate','broken','weak')),
+  rule TEXT NOT NULL,                  -- 'filename' | 'casing' | 'author_order' | 'whitespace' | 'language' | 'duplicate' | 'broken' | 'weak' | 'online'
+  field TEXT,                          -- metadata field for kind 'metadata'
+  old TEXT, new TEXT,                  -- JSON values
+  other_book INTEGER REFERENCES book(id) ON DELETE CASCADE, -- duplicate partner
+  confidence REAL NOT NULL,
+  note TEXT,
+  state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','accepted','rejected')),
+  fingerprint TEXT NOT NULL,           -- identity of the suggestion (remembers rejections)
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER);
+CREATE UNIQUE INDEX suggestion_fp ON suggestion(coalesce(book_id, 0), fingerprint);
+CREATE INDEX suggestion_state ON suggestion(state, rule);
+"#,
+    // ---- F-207 smart shelves & lists (M2 slice 4) — self-contained block,
+    // renumber freely when merging with other slices' migrations.
+    // `position` orders the sidebar; `builtin` names a seeded shelf
+    // ('recent' | 'reading' | 'unread' | 'nocover' | 'nometa'), see shelves.rs.
+    r#"
+ALTER TABLE shelf ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shelf ADD COLUMN builtin TEXT;
+CREATE INDEX IF NOT EXISTS shelf_book_book ON shelf_book(book_id);
+CREATE INDEX IF NOT EXISTS shelf_book_pos ON shelf_book(shelf_id, position);
+"#,
+    // ---- end F-207
+    // ---------------------------------------------------------------------
+    // v2 — Calibre migration (M2 slice 3, F-202). Additive only: three new
+    // tables, nothing existing is altered. (Coordinator: renumber freely if
+    // another slice lands its own v2 first; this block has no dependencies
+    // beyond v1.)
+    r#"
+-- which Calibre book a migrated book came from; drives incremental re-runs
+CREATE TABLE calibre_source(
+  book_id INTEGER PRIMARY KEY REFERENCES book(id) ON DELETE CASCADE,
+  library_uuid TEXT NOT NULL,          -- Calibre library_id.uuid
+  calibre_id INTEGER NOT NULL,         -- books.id (informational; uuid is the key)
+  calibre_uuid TEXT NOT NULL,          -- books.uuid
+  last_modified TEXT NOT NULL,         -- books.last_modified as stored by Calibre
+  migrated_at INTEGER NOT NULL,        -- unix ms of the last create/update
+  UNIQUE(library_uuid, calibre_uuid));
+
+-- Calibre saved searches / virtual libraries that became smart shelves.
+-- shelf.query keeps the Calibre search expression verbatim (syntax='calibre').
+CREATE TABLE calibre_shelf(
+  shelf_id INTEGER PRIMARY KEY REFERENCES shelf(id) ON DELETE CASCADE,
+  library_uuid TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('saved_search','virtual_library')),
+  name TEXT NOT NULL,
+  query TEXT NOT NULL,
+  UNIQUE(library_uuid, kind, name));
+
+-- Calibre highlights / bookmarks / last-read positions mapped to the app's
+-- reading-data shape (JSON), waiting to be merged into userdata.db (which
+-- lives outside the library). imported_at is set once merged.
+CREATE TABLE calibre_annotation(
+  book_id INTEGER NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+  ann_id TEXT NOT NULL,                -- highlight cfi / bookmark id / 'progress'
+  kind TEXT NOT NULL CHECK(kind IN ('hl','bookmark','progress')),
+  data TEXT NOT NULL,
+  imported_at INTEGER,
+  PRIMARY KEY(book_id, ann_id));
+CREATE INDEX calibre_annotation_pending ON calibre_annotation(imported_at);
+"#,
 ];
 
 pub fn version(c: &Connection) -> Result<i64> {

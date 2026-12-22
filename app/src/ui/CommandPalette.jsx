@@ -5,6 +5,7 @@ import { useStore, get, set, nav, closeOverlay } from '../store.js'
 import { libWindow, coverUrl, readingMeta, notesList, useReadingVersion } from '../api.js'
 import { HL_COLORS, genCover, hash } from '../mock.js'
 import { availableCommands } from '../commands.js'
+import { listMenu } from '../screens/library/shelves.js'
 import { Icon, toast, wip, MOD } from './kit.jsx'
 import { t, tn } from '../i18n.js'
 import './palette.css'
@@ -132,7 +133,7 @@ export function CommandPalette({ prefix = '' }) {
         { icon: 'insp', title: t('打开书籍页'), kbd: '↵', run: () => nav('book', { id: b.id, title: b.title }) },
         { icon: 'dev', title: t('发送到 {device}', { device: 'Kindle Paperwhite' }), run: () => toast(t('已加入发送队列：《{title}》（演示）', { title: b.title }), { icon: 'dev' }) },
         { icon: 'edit', title: t('编辑元数据'), run: () => wip(t('编辑元数据')) },
-        { icon: 'list', title: t('加入书单…'), run: () => wip(t('加入书单')) },
+        { icon: 'list', title: t('加入书单…'), run: () => listMenu([b.id]) },
         { icon: 'sync', title: t('转换格式…'), run: () => wip(t('格式转换')) },
         { icon: 'folder', title: t('在访达中显示'), run: () => wip(t('在访达中显示')) },
         { icon: 'copy', title: t('复制书名'), run: () => { navigator.clipboard?.writeText(b.title).then(() => toast(t('已复制书名')), () => toast(t('复制失败'))) } },

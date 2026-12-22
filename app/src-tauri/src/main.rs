@@ -34,10 +34,20 @@
 mod reader;
 mod chrome;
 mod bookshelf;
+mod migrate;
 mod hardening;
+mod inbox;
 mod reading;
 mod search;
 mod userdata;
+mod shelves;
+mod fts;
+mod prefs;
+mod jobs;
+mod crash;
+mod updates;
+mod txt;
+mod doctor;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -82,7 +92,7 @@ impl Loaded {
     fn ranks(&self) -> &bs_calibre::sort::Ranks {
         self.ranks.get_or_init(|| {
             let t = Instant::now();
-            let r = bs_calibre::sort::Ranks::compute(&self.lib, &bs_calibre::sort::collator("zh"));
+            let r = bs_calibre::sort::Ranks::compute(&self.lib, &bs_calibre::sort::collator(&prefs::sort_locale()));
             eprintln!("[lib] sort ranks gen {} in {:.0}ms", self.gen, t.elapsed().as_secs_f64() * 1000.0);
             r
         })
@@ -375,10 +385,13 @@ fn book_file(state: &AppState, path: &str) -> Result<(&'static str, Vec<u8>), St
     let files = l.lib.format_files(r).map_err(|e| e.to_string())?;
     let (_, p, _) = files.into_iter().find(|f| f.0 == fmt).ok_or_else(|| format!("book {id} has no {fmt}"))?;
     let p = hardening::library_file(&l.lib, &p)?;
+    if fmt == "TXT" {
+        // F-209: decoded + chaptered, as an EPUB for the reader
+        return txt::epub(&l.lib, r, &p).map(|b| ("application/epub+zip", b));
+    }
     let ctype = match fmt.as_str() {
         "EPUB" | "KEPUB" => "application/epub+zip",
         "PDF" => "application/pdf",
-        "TXT" => "text/plain; charset=utf-8",
         "CBZ" | "ZIP" => "application/zip",
         "FB2" => "application/x-fictionbook+xml",
         _ => "application/octet-stream",
@@ -407,8 +420,9 @@ async fn lib_window(
 ) -> Result<WindowResp, String> {
     let t = Instant::now();
     let status = search::status_set(&state, filter.as_deref())?;
+    let is_shelf = filter.as_deref().is_some_and(|f| f.starts_with("shelf:"));
     // Fast path: default view, index still loading, window inside the first rows.
-    if state.loaded.get().is_none() && sort == "added" && query.trim().is_empty() && status.is_none() {
+    if state.loaded.get().is_none() && sort == "added" && query.trim().is_empty() && status.is_none() && !is_shelf {
         let f = state.wait_fast()?;
         if state.loaded.get().is_none() && offset < f.rows.len() && (offset + limit <= f.rows.len() || f.rows.len() == f.total) {
             let rows = f.rows[offset..(offset + limit).min(f.rows.len())]
@@ -421,6 +435,8 @@ async fn lib_window(
         }
     }
     state.wait_lib()?;
+    let shelf = shelves::selection(&state, filter.as_deref())?;
+    let qc = search::qctx(&state, query.trim())?;
     let mut v = state.view.lock().unwrap();
     // Read the index under the view lock so a concurrent reload can't pair
     // an old index with a new view (or the reverse).
@@ -430,18 +446,26 @@ async fn lib_window(
         *v = View { gen: l.gen, ..View::default() };
         v.sorts.insert("added".into(), l.added.clone());
     }
-    let key = (sort.clone(), query.trim().to_string() + &search::filter_key(filter.as_deref(), status.as_ref()));
+    let key = (
+        sort.clone(),
+        query.trim().to_string() + &search::filter_key(filter.as_deref(), status.as_ref()) + &qc.key + shelf.as_ref().map_or("", |s| &s.key),
+    );
     if v.key != key || v.rows.is_empty() {
-        let perm = match v.sorts.get(&sort) {
+        // "list": a manual list's own order (other filters: recently added)
+        let sort_by = if sort == "list" { "added".to_string() } else { sort.clone() };
+        let perm = match v.sorts.get(&sort_by) {
             Some(p) => p.clone(),
             None => {
-                let coll = bs_calibre::sort::collator("zh");
-                let p = Arc::new(lib.sorted_ranked(sort_key(&sort), l.ranks(), &coll));
-                v.sorts.insert(sort.clone(), p.clone());
+                let coll = bs_calibre::sort::collator(&prefs::sort_locale());
+                let p = Arc::new(lib.sorted_ranked(sort_key(&sort_by), l.ranks(), &coll));
+                v.sorts.insert(sort_by.clone(), p.clone());
                 p
             }
         };
-        v.rows = search::rows(lib, &perm, query.trim(), status.as_ref());
+        v.rows = match &shelf {
+            Some(s) => s.rows(lib, &perm, search::tiers(lib, query.trim(), &qc), sort == "list" && s.is_list()),
+            None => search::rows(lib, &perm, query.trim(), status.as_ref(), &qc),
+        };
         v.key = key;
     }
     let total = v.rows.len();
@@ -633,8 +657,26 @@ fn thumbs_dir(sidecar: &Path) -> Result<PathBuf, String> {
     Ok(thumbs)
 }
 
-/// PDF metadata for folder libraries (PDFium's document info dictionary).
+/// Metadata for folder libraries beyond EPUB: PDF (PDFium's document info
+/// dictionary) and MOBI/AZW3 (MOBI header + EXTH, [`bs_library::extract::mobi`]).
 fn pdf_meta(fmt: &str, path: &Path) -> Option<folder::Meta> {
+    if matches!(fmt, "MOBI" | "AZW" | "AZW3" | "PRC") {
+        let m = bs_library::extract::mobi(path)?;
+        let ser = m.series.first();
+        return Some(folder::Meta {
+            title: m.title,
+            authors: m.authors,
+            publisher: m.publisher,
+            pubdate: m.pubdate,
+            languages: m.languages,
+            description: m.description,
+            tags: m.tags,
+            series: ser.map(|s| s.0.clone()),
+            series_index: ser.and_then(|s| s.1),
+            identifiers: m.identifiers,
+            cover: None,
+        });
+    }
     if fmt != "PDF" {
         return None;
     }
@@ -947,8 +989,14 @@ fn main() {
     let pool = Arc::new(rayon::ThreadPoolBuilder::new().num_threads(6).thread_name(|i| format!("cover-{i}")).build().unwrap());
     let pool2 = pool.clone();
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    crash::install(prefs::get().crash_reports);
+    let mut ctx = tauri::generate_context!();
+    let updater = updates::configure(&mut ctx);
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_notification::init());
+    if updater {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(hardening::nav_guard())
         .manage(state)
         .setup(move |app| {
@@ -972,6 +1020,7 @@ fn main() {
             }
             spawn_watcher(app.handle().clone());
             hardening::maybe_bg_bench(app.handle().clone());
+            updates::auto_check(app.handle());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("cover", move |ctx, req, responder| {
@@ -1014,7 +1063,15 @@ fn main() {
             });
         })
         .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text, reader::reader_prefs_get, reader::reader_prefs_set, reader::reader_traffic_lights, chrome::window_buttons,
-            chrome::shot_capture, chrome::open_external, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy])
-        .run(tauri::generate_context!())
+            chrome::shot_capture, chrome::open_external, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy,
+            bookshelf::shelf_edit, bookshelf::shelf_batch,
+            doctor::shelf_doctor, doctor::shelf_doctor_fix, doctor::shelf_rebuild_db,
+            inbox::shelf_inbox_settings_get, inbox::shelf_inbox_settings_set, inbox::shelf_inbox_list, inbox::shelf_inbox_count, inbox::shelf_inbox_scan, inbox::shelf_inbox_accept, inbox::shelf_inbox_accept_rule, inbox::shelf_inbox_reject, inbox::shelf_locks_get, inbox::shelf_locks_set, inbox::shelf_merge, inbox::shelf_set_cover, inbox::shelf_online_lookup, inbox::shelf_online_cover, inbox::shelf_online_apply,
+            shelves::shelves_list, shelves::shelves_preview, shelves::shelves_create, shelves::shelves_update, shelves::shelves_delete, shelves::shelves_order, shelves::shelves_add, shelves::shelves_remove, shelves::shelves_reorder, shelves::shelves_of_book,
+            fts::fts_status, fts::fts_build, fts::fts_cancel, fts::fts_delete, fts::fts_search,
+            migrate::shelf_migrate_preview, migrate::shelf_migrate_start, migrate::shelf_migrate_report,
+            prefs::prefs_get, prefs::prefs_set, jobs::jobs_list, jobs::job_cancel, jobs::job_retry, jobs::job_errors, jobs::jobs_clear, reading::reading_stats,
+            crash::crash_report_js, crash::crash_list, crash::crash_get, crash::crash_delete, crash::crash_open_folder, updates::update_status, updates::update_check, updates::update_install])
+        .run(ctx)
         .expect("error while running tauri application");
 }

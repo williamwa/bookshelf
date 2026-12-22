@@ -22,7 +22,7 @@ export function toNote(r) {
   const extra = r.extra && typeof r.extra === 'object' ? r.extra : null
   return {
     id: r.id, bookId: r.bookId ?? null, bk: `${r.lib}/${r.book}`, lib: r.lib, libName: r.lib_name || '', book: r.book, cfi: r.cfi,
-    bookTitle: r.title || t('未命名'), author: r.authors || '', chapter: r.chapter || '', color: r.color || 'yellow',
+    bookTitle: r.title || t('未命名'), author: r.authors || '', chapter: chapLabel(r.chapter), color: r.color || 'yellow',
     text: r.text || '', note: r.note || '', pos: r.pos ?? 0, at: d.toISOString(), month: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`,
     tags: Array.isArray(extra?.tags) ? extra.tags : [], source: extra?.source === 'kindle' ? 'kindle' : 'reader',
     ann: Object.fromEntries(ANN_KEYS.map(k => [k, r[k] ?? null])),
@@ -179,7 +179,7 @@ export function Notes() {
               </div> : <div className="nt-gh time"><b>{monthLabel(g.key)}</b><span>{tn('{n} 条', g.items.length)}</span></div>}
 
               {g.items.map((n, i) => {
-                const showChap = view === 'book' && (i === 0 || g.items[i - 1].chapter !== n.chapter)
+                const showChap = view === 'book' && !!n.chapter && (i === 0 || g.items[i - 1].chapter !== n.chapter)
                 return <div key={n.id}>
                   {showChap && <div className="nt-chap">{n.chapter}</div>}
                   <article className="nt-item" style={{ '--c': HL_COLORS[n.color] || HL_COLORS.yellow }}>
@@ -208,7 +208,15 @@ export function Notes() {
   </div>
 }
 
-const chapNo = n => parseInt(String(n.chapter).replace(/\D+/g, '')) || 0
+// first number in the label ("第 3 章 · 1984" → 3, not 31984); only a tie-break after the position
+const chapNo = n => +(/\d+/.exec(n.chapter)?.[0] ?? 0)
+/** Display form of a stored chapter label: TOC labels can carry line breaks / runs of spaces, and the reader's
+ *  no-TOC fallback was stored as the Chinese "第 N 节" — show that in the UI language. */
+export function chapLabel(c) {
+  const s = String(c || '').replace(/\s+/g, ' ').trim()
+  const m = /^第 (\d+) 节$/.exec(s)
+  return m ? t('第 {n} 节', { n: m[1] }) : s
+}
 /** 'YYYY-MM' → localized month heading. */
 function monthLabel(key) {
   const [y, m] = String(key).split('-').map(Number)

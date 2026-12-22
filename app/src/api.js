@@ -227,6 +227,7 @@ function mockNotesList() {
  *  Query syntax (author: title: tag: series: publisher: isbn: format: rating:>=4, "phrase", -neg) is parsed in Rust. */
 export async function libWindowFiltered({ sort = 'added', query = '', offset = 0, limit = 240, filter = null }) {
   const status = ['want', 'reading', 'done'].includes(filter) ? filter : null
+  const shelf = /^shelf:\d+$/.test(filter || '') ? filter : null   // F-207: shelves filter in lib_window
   if (!isTauri) {
     const { parseQuery, mockMatch } = await import('./screens/library/query.js')
     const cs = parseQuery(query)
@@ -236,7 +237,7 @@ export async function libWindowFiltered({ sort = 'added', query = '', offset = 0
     const rows = all.rows.filter(r => (!status || readingMeta(r.id).status === status) && mockMatch(byId.get(r.id), cs))
     return { total: rows.length, offset, rust_ms: 0, rows: rows.slice(offset, offset + limit) }
   }
-  return invoke('lib_window', { sort, query, offset, limit, filter: status })
+  return invoke('lib_window', { sort, query, offset, limit, filter: status || shelf })
 }
 // ---------------------------------------------------------------- reader prefs (slice 5 — reader)
 // Typography/theme/layout: a global set + optional per-book override (Rust: reader-prefs.json in the data dir).
@@ -341,15 +342,63 @@ export function onImportProgress(cb) {
   const p = listen('import-progress', e => cb(e.payload))
   return () => { p.then(un => un()) }
 }
+
+// ---------------------------------------------------------------- Calibre → Bookshelf migration (F-202)
+// Into the active Bookshelf library; the Calibre library is only read. Progress: 'import-progress' events
+// (same shape, job_id = migration job). End: 'migrate-done' {job, ok, report:{report, summary, merged}, error}.
+// report: MigrateReport (crates/bs-library/src/migrate.rs): {new, updated, unchanged, conflicts, failed,
+//   deleted_in_source:[{book_id,calibre_uuid,title}], files, covers, custom_columns, shelves, annotations,
+//   coverage:{percent, checked, matched, mismatch_count, ...}, skipped:[{what, reason}], warnings:[...]}.
+/** Dry run → {books, new, changed, unchanged, conflicts, deleted:[...], formats, bytes, custom_columns, saved_searches, virtual_libraries, annotations, ...} */
+export async function shelfMigratePreview(source) {
+  if (!isTauri) return { books: 0, new: 0, changed: 0, unchanged: 0, conflicts: 0, deleted: [], formats: 0, missing_files: 0, bytes: 0, custom_columns: [], saved_searches: 0, virtual_libraries: 0, annotations: 0 }
+  return invoke('shelf_migrate_preview', { source })
+}
+/** Plan (or resume) and start; resolves with the job id. */
+export async function shelfMigrateStart(source) { return isTauri ? invoke('shelf_migrate_start', { source }) : null }
+/** {report, summary, merged} of a migration job (latest when job is null) or null. */
+export async function shelfMigrateReport(job = null) { return isTauri ? invoke('shelf_migrate_report', { job }) : null }
+export function onMigrateDone(cb) {
+  if (!isTauri) return () => {}
+  const p = listen('migrate-done', e => cb(e.payload))
+  return () => { p.then(un => un()) }
+}
+/** Native picker for a Calibre library folder → path or null. */
+export async function pickCalibre() {
+  if (!isTauri) return null
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  return open({ directory: true, multiple: false, title: t('选择 Calibre 书库文件夹（含 metadata.db）') })
+}
 /** Editable metadata: {id, uuid, title, title_sort, authors:[[name, sort]], series:[[name, idx]], tags, languages,
  *  identifiers:[[scheme, value]], publisher, pubdate, description, rating, files:[{format, name, size, sha256, role}], path, ...} */
 export async function shelfBook(id) { return isTauri ? invoke('shelf_book', { id }) : null }
-/** Update fields (see shelf_update in bookshelf.rs). Returns undo group or null if nothing changed. Never renames files. */
+/** Update fields `{title, title_sort, authors:[name], author_sort, series:[{name, index}], tags, languages,
+ *  identifiers:{scheme: value}, publisher, pubdate, description, rating:0-10}`. Returns undo group or null
+ *  if nothing changed. Never renames files. */
 export async function shelfUpdate(id, fields) { return isTauri ? invoke('shelf_update', { id, fields }) : null }
+/** Inspector save: fields as shelfUpdate plus optional new cover (absolute image path). One undo group. */
+export async function shelfEdit(id, fields, cover = null) { return isTauri ? invoke('shelf_edit', { id, fields, cover }) : null }
+/** Batch edit: `{set:{field: value}, add_tags:[], remove_tags:[], series:{name, start, step}}` over ids
+ *  (series index increments in ids order). One undo group, all-or-nothing. */
+export async function shelfBatch(ids, edit) { return isTauri ? invoke('shelf_batch', { ids, edit }) : null }
+/** Native confirm sheet (OK/Cancel with custom labels) → boolean. `window.confirm` is replaced by the dialog
+ *  plugin with an async version, so `if (!confirm(..))` never blocks; use this instead. */
+export async function askConfirm(message, { title = '', ok = t('好'), cancel = t('取消'), warning = false } = {}) {
+  if (!isTauri) return window.confirm(message)
+  const { ask } = await import('@tauri-apps/plugin-dialog')
+  return ask(message, { title, kind: warning ? 'warning' : 'info', okLabel: ok, cancelLabel: cancel })
+}
+/** Native picker for a cover image → path or null. */
+export async function pickCoverImage() {
+  if (!isTauri) return null
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const r = await open({ multiple: false, title: t('选择封面图片'), filters: [{ name: t('图片'), extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }] })
+  return Array.isArray(r) ? r[0] ?? null : r
+}
 /** Move books to the trash (undoable). */
 export async function shelfTrash(ids) { return isTauri ? invoke('shelf_trash', { ids }) : null }
 export async function shelfRestore(ids) { return isTauri ? invoke('shelf_restore', { ids }) : null }
-/** [{id, title, deleted_at}] */
+/** [{id, title, authors:[], deleted_at, formats:[], size}], newest first */
 export async function shelfTrashList() { return isTauri ? invoke('shelf_trash_list') : [] }
 /** Permanently delete the trash. Returns the number of books removed. */
 export async function shelfTrashEmpty() { return isTauri ? invoke('shelf_trash_empty') : 0 }
@@ -359,6 +408,12 @@ export async function shelfRedo() { return isTauri ? invoke('shelf_redo') : null
 export async function shelfHistory() { return isTauri ? invoke('shelf_history') : { can_undo: false, can_redo: false } }
 /** 整理文件名: rename folders/files to current metadata (ids or all). Undoable. → number renamed. */
 export async function shelfTidy(ids = null) { return isTauri ? invoke('shelf_tidy', { ids }) : 0 }
+/** 书库体检 (F-212) → {deep, books, files, bytes_hashed, ms, schema_version, issues:[{id, kind, severity, book_id, title, path, detail, fix, message}]} */
+export async function shelfDoctor(deep = false) { return isTauri ? invoke('shelf_doctor', { deep }) : { deep, books: 0, files: 0, ms: 0, issues: [] } }
+/** Apply the fixes of issue ids → {fixed, failed, results:[{id, ok, message}], log} */
+export async function shelfDoctorFix(ids, deep = false) { return isTauri ? invoke('shelf_doctor_fix', { ids, deep }) : { fixed: 0, failed: 0, results: [] } }
+/** Rebuild library.db from metadata.opf (old DB kept in .bookshelf/backup/) → RestoreReport */
+export async function shelfRebuildDb(path = null) { return isTauri ? invoke('shelf_rebuild_db', { path }) : null }
 /** Native picker for files to import (multiple) or a folder → [path] or null. */
 export async function pickImport(dir = false) {
   if (!isTauri) return null
@@ -375,3 +430,40 @@ export async function pickNewLibFolder() {
   const { open } = await import('@tauri-apps/plugin-dialog')
   return open({ directory: true, multiple: false, title: t('选择一个空文件夹作为新书库') })
 }
+
+// ---------------------------------------------------------------- inbox / cleanup / merge / online (M2 slice 5)
+// Suggestion: {id, book_id|null, title, authors, kind: metadata|duplicate|broken|weak, rule, field, old, new,
+//   other_book, other_title, confidence, note, created_at}. Accepting edits is undoable (shelfUndo).
+export async function inboxList() { return isTauri ? invoke('shelf_inbox_list') : [] }
+/** Home reading stats (F-210 gaps): minutes per day (6 days ago … today), streak, finished this year. */
+export async function readingStats() {
+  const now = new Date()
+  if (!isTauri) return { week: [42, 18, 0, 36, 55, 21, 14], streak: 4, finished_year: 3, finished_total: 9, reading: 2, minutes_year: 1260 }
+  return invoke('reading_stats', { tz: -now.getTimezoneOffset(), yearStart: new Date(now.getFullYear(), 0, 1).getTime() })
+}
+export async function inboxCount() { return isTauri ? invoke('shelf_inbox_count') : 0 }
+export async function inboxScan(ids = null) { return isTauri ? invoke('shelf_inbox_scan', { ids }) : 0 }
+/** → {grp, applied, locked, stale, not_applicable} */
+export async function inboxAccept(ids) { return isTauri ? invoke('shelf_inbox_accept', { ids }) : null }
+export async function inboxAcceptRule(rule) { return isTauri ? invoke('shelf_inbox_accept_rule', { rule }) : null }
+/** Reject (remembered: the same suggestion is not offered again). */
+export async function inboxReject({ ids = null, rule = null }) { return isTauri ? invoke('shelf_inbox_reject', { ids, rule }) : 0 }
+export function onInboxChanged(cb) {
+  if (!isTauri) return () => {}
+  const p = listen('inbox-changed', e => cb(e.payload))
+  return () => { p.then(un => un()) }
+}
+/** {auto_rules: bool|null (null: no Bookshelf library open), auto_fetch, google_key} */
+export async function inboxSettingsGet() { return isTauri ? invoke('shelf_inbox_settings_get') : { auto_rules: true, auto_fetch: false, google_key: '' } }
+export async function inboxSettingsSet(patch) { if (isTauri) return invoke('shelf_inbox_settings_set', { autoRules: patch.auto_rules ?? null, autoFetch: patch.auto_fetch ?? null, googleKey: patch.google_key ?? null }) }
+/** Locked fields of a book: online fetch and cleanup rules never change them. */
+export async function locksGet(id) { return isTauri ? invoke('shelf_locks_get', { id }) : [] }
+export async function locksSet(id, field, on) { return isTauri ? invoke('shelf_locks_set', { id, field, on }) : [] }
+/** Merge `others` into `keep`; winners: {field: bookId | 'union'}. Undoable. → {grp, keep, trashed, files_added, fields} */
+export async function shelfMerge(keep, others, winners) { return isTauri ? invoke('shelf_merge', { keep, others, winners }) : null }
+/** → {query, current, locks, candidates:[{source, title, authors, …, cover_url, matched_by, score, fields}], errors:[[provider, msg]]} */
+export async function onlineLookup(id, query = null) { return isTauri ? invoke('shelf_online_lookup', { id, query }) : { query: {}, current: {}, locks: [], candidates: [], errors: [] } }
+/** Candidate cover as a data: URL (the webview cannot load remote images). */
+export async function onlineCover(url) { return isTauri ? invoke('shelf_online_cover', { url }) : null }
+/** Apply picked fields (+ optional cover url) as one undoable edit. → {grp, skipped:[locked fields]} */
+export async function onlineApply(id, fields, coverUrl = null) { return isTauri ? invoke('shelf_online_apply', { id, fields, coverUrl }) : null }

@@ -6,6 +6,8 @@ members = [
     "crates/bs-search",
     "crates/bs-pdf",
     "crates/bs-library",
+    "crates/bs-online",
+    "crates/bs-text",
     "app/src-tauri",
 ]
 

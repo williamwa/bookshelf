@@ -88,12 +88,15 @@ async function loadBookFile(id, want) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const blob = await res.blob()
     if (!blob.size) throw new Error('empty')
-    return { detail: d, fmt, file: new File([blob], `book.${fmt.toLowerCase()}`, { type: blob.type }) }
+    return { detail: d, fmt, file: new File([blob], `book.${fmt === 'TXT' ? 'epub' : fmt.toLowerCase()}`, { type: blob.type }) }
   } catch (e) {
     console.warn('bookfile', e)
     return { detail: d, reason: t('书库文件服务（bookfile://）暂不可用：{error}', { error: e?.message || e }) }
   }
 }
+
+/** liveRef.skip sentinel: don't save progress (a jump is in flight). */
+const HOLD = Symbol('hold')
 
 export function Reader({ params = {} }) {
   const id = params.id
@@ -235,7 +238,7 @@ export function Reader({ params = {} }) {
   const queueProgress = l => {
     const live = liveRef.current
     if (!live || !l.cfi) return
-    if (live.skip) { if (l.cfi === live.skip) return; live.skip = null }
+    if (live.skip) { if (live.skip === HOLD || l.cfi === live.skip) return; live.skip = null }
     progRef.current = { id: live.id, cfi: l.cfi, fraction: l.fraction || 0 }
     clearTimeout(progT.current); progT.current = setTimeout(flushProgress, 1000)
   }
@@ -348,6 +351,30 @@ export function Reader({ params = {} }) {
     if (innerWidth < 900) setTocOpen(false)
   }
   const stepResult = d => { if (sres?.length) showResult(((scur < 0 ? (d > 0 ? -1 : 0) : scur) + d + sres.length) % sres.length) }
+  // Opened from full-text search (F-208): params.at = section (EPUB spine item / PDF page), params.find = the
+  // matched text. Jump there and select the match in that section, without saving it as the reading position.
+  const jumped = useRef('')
+  useEffect(() => {
+    if (phase !== 'ready' || params.at == null) return
+    const e = eng(), live = liveRef.current, at = +params.at, k = id + '|' + at + '|' + (params.find || '')
+    if (!e || e.kind !== 'foliate' || !live || jumped.current === k || !Number.isInteger(at)) return
+    jumped.current = k
+    live.skip = HOLD
+    ;(async () => {
+      try {
+        await e.goTo(at)
+        const q = String(params.find || '').trim()
+        if (q && caps.search && e.search) {
+          setSq(q); setTocOpen(true); setLeftTab('search'); setScur(-1); setSres([]); setSprog(0)
+          const res = await e.search(q, { index: at, onResults: setSres })
+          if (res) { setSres(res); setSprog(1); if (res.length) showResult(0, res) }
+        }
+      } catch (err) { console.warn('jump to hit', err) }
+      // let the relocate settle, then treat the landing page like an opened-at-CFI page
+      setTimeout(() => { if (liveRef.current === live && live.skip === HOLD) live.skip = e.loc?.cfi || null }, 400)
+    })()
+  }, [phase, id, params.at, params.find]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const closeSearch = () => { eng()?.clearSearch?.(); setSres(null); setSq(''); setScur(-1); setSprog(1); setLeftTab('toc') }
 
   // ---------- table of contents: keep the current chapter in view ----------

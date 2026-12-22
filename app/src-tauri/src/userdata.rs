@@ -106,6 +106,19 @@ pub struct NoteRow {
     pub ann: Ann,
 }
 
+/// Home page reading statistics.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Stats {
+    /// Minutes read per day, 6 days ago … today (local days).
+    pub week: [i64; 7],
+    /// Consecutive reading days ending today (or yesterday).
+    pub streak: i64,
+    pub finished_year: i64,
+    pub finished_total: i64,
+    pub reading: i64,
+    pub minutes_year: i64,
+}
+
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -124,6 +137,12 @@ CREATE TABLE IF NOT EXISTS anns(
   created INTEGER NOT NULL, updated INTEGER NOT NULL,
   PRIMARY KEY(lib, book, id));
 CREATE INDEX IF NOT EXISTS anns_time ON anns(created);
+CREATE TABLE IF NOT EXISTS read_log(
+  minute INTEGER NOT NULL, lib TEXT NOT NULL, book TEXT NOT NULL,
+  PRIMARY KEY(minute, lib, book));
+CREATE TABLE IF NOT EXISTS finished(
+  lib TEXT NOT NULL, book TEXT NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY(lib, book));
 PRAGMA user_version = 1;
 ";
 
@@ -176,6 +195,12 @@ impl Store {
         Self { db: Mutex::new(c) }
     }
 
+    /// The connection, for sibling modules that keep their own tables in
+    /// this file (`shelves`: lists and smart shelves of read-only libraries).
+    pub fn with<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> R<T> {
+        f(&mut self.db.lock().unwrap()).map_err(e)
+    }
+
     /// Insert the book row if missing and refresh its snapshot.
     fn touch_book(c: &Connection, b: &BookRef) -> R<()> {
         c.execute(
@@ -223,6 +248,8 @@ impl Store {
             params![b.lib, b.book, cfi, f, now_ms()],
         )
         .map_err(e)?;
+        // reading time: one row per (minute, book) with a position save
+        c.execute("INSERT OR IGNORE INTO read_log(minute, lib, book) VALUES(?1, ?2, ?3)", params![now_ms() / 60_000, b.lib, b.book]).map_err(e)?;
         Ok(())
     }
 
@@ -235,7 +262,55 @@ impl Store {
         let c = self.db.lock().unwrap();
         Self::touch_book(&c, b)?;
         c.execute("UPDATE books SET status=?3, updated=?4 WHERE lib=?1 AND book=?2", params![b.lib, b.book, status, now_ms()]).map_err(e)?;
+        if status == Some("done") {
+            c.execute("INSERT OR IGNORE INTO finished(lib, book, at) VALUES(?1, ?2, ?3)", params![b.lib, b.book, now_ms()]).map_err(e)?;
+        } else {
+            c.execute("DELETE FROM finished WHERE lib=?1 AND book=?2", params![b.lib, b.book]).map_err(e)?;
+        }
         Ok(())
+    }
+
+    /// Reading statistics (home page). `tz`: local offset east of UTC in
+    /// minutes; `year_start`: ms of local Jan 1st 00:00. Minutes read = minutes
+    /// with at least one position save (page turns), so idle time doesn't count.
+    pub fn stats(&self, tz: i64, year_start: i64) -> R<Stats> {
+        Self::stats_at(&self.db.lock().unwrap(), tz, year_start, now_ms())
+    }
+
+    fn stats_at(c: &Connection, tz: i64, year_start: i64, now: i64) -> R<Stats> {
+        let today = (now / 60_000 + tz).div_euclid(1440);
+        let mut s = c.prepare_cached("SELECT (minute + ?1) / 1440 AS d, COUNT(DISTINCT minute) FROM read_log WHERE minute >= ?2 GROUP BY d ORDER BY d DESC").map_err(e)?;
+        let since = (today - 400) * 1440 - tz;
+        let days: Vec<(i64, i64)> = s.query_map(params![tz, since], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+        let mut week = [0i64; 7];
+        for (d, m) in &days {
+            let back = today - d;
+            if (0..7).contains(&back) {
+                week[6 - back as usize] = *m;
+            }
+        }
+        // consecutive days up to today (or yesterday, if today has no reading yet)
+        let mut streak = 0;
+        let mut want = if days.first().is_some_and(|x| x.0 == today) { today } else { today - 1 };
+        for (d, _) in &days {
+            if *d > want {
+                continue;
+            }
+            if *d != want {
+                break;
+            }
+            streak += 1;
+            want -= 1;
+        }
+        let q = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> R<i64> { c.query_row(sql, p, |r| r.get(0)).map_err(e) };
+        Ok(Stats {
+            week,
+            streak,
+            finished_year: q("SELECT COUNT(*) FROM finished WHERE at >= ?1", &[&year_start])?,
+            finished_total: q("SELECT COUNT(*) FROM books WHERE status='done'", &[])?,
+            reading: q("SELECT COUNT(*) FROM books WHERE status='reading'", &[])?,
+            minutes_year: q("SELECT COUNT(DISTINCT minute) FROM read_log WHERE minute*60000 >= ?1", &[&year_start])?,
+        })
     }
 
     pub fn anns(&self, lib: &str, book: &str) -> R<Vec<Ann>> {
@@ -291,6 +366,33 @@ impl Store {
         )
         .map_err(e)?;
         Ok(a)
+    }
+
+    /// Carry a book's reading data to another key (Calibre → Bookshelf
+    /// migration). Data already at the target wins: progress/status fill
+    /// only empty fields, annotations with the same id are kept. Returns
+    /// the number of annotations copied.
+    pub fn copy_book(&self, from_lib: &str, from_book: &str, to: &BookRef) -> R<usize> {
+        let c = self.db.lock().unwrap();
+        let src = c
+            .query_row("SELECT cfi, fraction, status, opened, updated FROM books WHERE lib=?1 AND book=?2", params![from_lib, from_book], |r| reading_of(r, 0))
+            .optional()
+            .map_err(e)?;
+        let Some(src) = src else { return Ok(0) };
+        Self::touch_book(&c, to)?;
+        c.execute(
+            "UPDATE books SET cfi=COALESCE(cfi, ?3), fraction=COALESCE(fraction, ?4), status=COALESCE(status, ?5), opened=COALESCE(opened, ?6), updated=COALESCE(updated, ?7)
+             WHERE lib=?1 AND book=?2",
+            params![to.lib, to.book, src.cfi, src.fraction, src.status, src.opened, src.updated],
+        )
+        .map_err(e)?;
+        let n = c
+            .execute(
+                &format!("INSERT OR IGNORE INTO anns(lib, book, {ANN_COLS}) SELECT ?3, ?4, {ANN_COLS} FROM anns WHERE lib=?1 AND book=?2"),
+                params![from_lib, from_book, to.lib, to.book],
+            )
+            .map_err(e)?;
+        Ok(n)
     }
 
     pub fn delete(&self, lib: &str, book: &str, id: &str) -> R<bool> {
@@ -423,6 +525,27 @@ mod tests {
     }
 
     #[test]
+    fn copy_book_keeps_target_data() {
+        let s = Store::memory();
+        let (cal, bs) = (bk("cal", "u1"), bk("bs-x", "n1"));
+        s.progress(&cal, "epubcfi(/6/4)", 0.4).unwrap();
+        s.put(&cal, ann("a", 1.0)).unwrap();
+        s.put(&cal, ann("b", 2.0)).unwrap();
+        let mut mine = ann("a", 1.0);
+        mine.note = "kept".into();
+        s.put(&bs, mine).unwrap();
+        assert_eq!(s.copy_book("cal", "u1", &bs).unwrap(), 1, "only the missing annotation is copied");
+        let got = s.anns("bs-x", "n1").unwrap();
+        assert_eq!((got.len(), got[0].note.as_str()), (2, "kept"));
+        assert_eq!(s.reading(&bs).unwrap().cfi.as_deref(), Some("epubcfi(/6/4)"));
+        // existing progress at the target wins
+        s.progress(&bs, "epubcfi(/6/8)", 0.8).unwrap();
+        s.copy_book("cal", "u1", &bs).unwrap();
+        assert_eq!(s.reading(&bs).unwrap().cfi.as_deref(), Some("epubcfi(/6/8)"));
+        assert_eq!(s.copy_book("cal", "none", &bs).unwrap(), 0);
+    }
+
+    #[test]
     fn file_store_persists() {
         let dir = std::env::temp_dir().join(format!("bs-ud-test-{}", std::process::id()));
         let p = dir.join("userdata.db");
@@ -436,5 +559,30 @@ mod tests {
         assert_eq!(s.reading(&bk("L", "u")).unwrap().fraction, Some(0.25));
         drop(s);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reading_stats() {
+        let s = Store::memory();
+        let c = s.db.lock().unwrap();
+        let day = 1440 * 60_000i64;
+        let now = 20_000 * day + 12 * 3_600_000; // noon UTC
+        let m = |ms: i64| ms / 60_000;
+        for (t, book) in [(now, "a"), (now - 60_000, "a"), (now - 60_000, "b"), (now - day, "a"), (now - 2 * day, "a"), (now - 4 * day, "a")] {
+            c.execute("INSERT OR IGNORE INTO read_log(minute, lib, book) VALUES(?1,'L',?2)", params![m(t), book]).unwrap();
+        }
+        c.execute("INSERT INTO finished(lib, book, at) VALUES('L','a',?1)", [now - 3 * day]).unwrap();
+        let st = Store::stats_at(&c, 0, now - 10 * day, now).unwrap();
+        assert_eq!(st.week, [0, 0, 1, 0, 1, 1, 2]);
+        assert_eq!(st.streak, 3);
+        assert_eq!(st.finished_year, 1);
+        assert_eq!(st.minutes_year, 5);
+        // the next day, nothing read yet: the streak still counts up to yesterday
+        let st = Store::stats_at(&c, 0, now - 10 * day, now + day).unwrap();
+        assert_eq!((st.week[5], st.week[6]), (2, 0));
+        assert_eq!(st.streak, 3);
+        // UTC+14: 02:00 the next local day, both minutes fall on that local day
+        let st = Store::stats_at(&c, 14 * 60, now - 10 * day, now).unwrap();
+        assert_eq!(st.week[6], 2);
     }
 }

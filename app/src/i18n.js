@@ -86,12 +86,28 @@ export async function initI18n() {
   }
   await load(l)
   applyDoc(l)
+  syncBackend(l)
+}
+
+// The backend sorts titles/authors with the UI language's collation (pinyin for zh): tell it.
+function syncBackend(l) {
+  if (!window.__TAURI_INTERNALS__) return
+  import('@tauri-apps/api/core').then(({ invoke }) => invoke('prefs_set', { patch: { ui_lang: l } })).catch(() => {})
+}
+
+/** Locale-aware string compare in the UI language (pinyin order for zh); same rules as the backend sort. */
+let coll = null
+export function collate(a, b) {
+  const l = uiLocale()
+  if (coll?.l !== l) coll = { l, c: new Intl.Collator(l, { numeric: true }) }
+  return coll.c.compare(a ?? '', b ?? '')
 }
 
 /** Switch language; the app shell is keyed on `lang`, so every screen re-renders. */
 export async function setLang(l) {
   await load(l)
   applyDoc(l)
+  syncBackend(l)
   set({ lang: l })
 }
 

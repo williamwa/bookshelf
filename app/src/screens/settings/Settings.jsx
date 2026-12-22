@@ -3,11 +3,14 @@ import { useEffect, useState } from 'react'
 import { useStore, set, get, nav } from '../../store.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { devices, HL_COLORS } from '../../mock.js'
-import { isTauri, libWindow, shelfTidy, shelfTrashList, shelfTrashEmpty, shelfRestore } from '../../api.js'
+import { isTauri, libWindow, shelfTidy, shelfTrashList, askConfirm, shelfTrashEmpty, shelfRestore } from '../../api.js'
 import { switchLib, addLib, removeLib, openLibMenu, createLib } from '../../shell/libraries.js'
 import { t, tn, langOptions, setLang, langMeta } from '../../i18n.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
+import { MetadataSettings } from '../inbox/MetadataSettings.jsx'
+import { NotifyRow, UpdatesGroup, CrashGroup } from './SystemSettings.jsx'
+import { DoctorRows } from './Doctor.jsx'
 
 // Functions (not constants) so labels are translated at render time.
 const TABS = () => [
@@ -17,14 +20,14 @@ const TABS = () => [
 // search index: [tab, label, extra keywords]
 const INDEX = () => [
   ['general', t('主题'), t('外观 深色 浅色 跟随系统')], ['general', t('强调色')], ['general', t('封面大小')], ['general', t('默认视图'), t('封面墙 列表')], ['general', t('显示侧栏')], ['general', t('显示检查器')],
-  ['general', t('启动时打开'), t('首页')], ['general', t('语言')], ['general', t('减少动态效果')], ['general', t('删除前确认')],
-  ['library', t('所有书库'), t('Calibre 书库 只读 附加 切换')], ['library', t('位置'), t('书库位置 移动')], ['library', t('文件组织'), t('命名模板')], ['library', t('监视文件夹'), t('自动导入')], ['library', t('回收站'), t('保留')], ['library', t('维护'), t('体检')],
+  ['general', t('启动时打开'), t('首页')], ['general', t('语言')], ['general', t('减少动态效果')], ['general', t('删除前确认')], ['general', t('任务完成时发送系统通知'), t('通知 活动')],
+  ['library', t('所有书库'), t('Calibre 书库 只读 附加 切换')], ['library', t('位置'), t('书库位置 移动')], ['library', t('文件组织'), t('命名模板')], ['library', t('监视文件夹'), t('自动导入')], ['library', t('废纸篓'), t('保留')], ['library', t('维护'), t('体检')],
   ['reading', t('阅读主题'), t('纸 深 纯黑')], ['reading', t('阅读器跟随界面主题')], ['reading', t('字体'), t('字号 行高')], ['reading', t('翻页方式'), t('滚动 分页')], ['reading', t('打开方式'), t('新窗口')], ['reading', t('显示本章剩余时间')],
   ['notes', t('默认高亮颜色')], ['notes', t('默认格式'), t('导出 模板 Markdown')], ['notes', t('插入 Kindle 时回收笔记')], ['notes', t('同步到 Readwise')], ['notes', t('每日回顾')],
   ['devices', t('已知设备'), 'Kindle Kobo'], ['devices', t('添加 Send to Kindle 邮箱…'), t('邮件')], ['devices', t('发送前自动转换为设备偏好格式')],
   ['metadata', t('来源（按优先级）'), t('豆瓣读书') + ' Google Books Open Library'], ['metadata', t('导入后自动补全')], ['metadata', t('覆盖方式')], ['metadata', t('优先使用高分辨率封面')],
   ['ai', t('提供方'), 'AI Ollama Claude API Key'], ['ai', t('命令面板理解长句')], ['ai', t('待整理：建议书名、作者与标签'), t('自动标签 分类')], ['ai', t('为一本书的笔记生成摘要')], ['ai', t('隐私')],
-  ['advanced', t('数据目录')], ['advanced', t('缩略图缓存'), t('清理')], ['advanced', t('全文索引'), t('重建')], ['advanced', t('日志级别')], ['advanced', t('显示性能浮层')], ['advanced', t('恢复默认界面设置')],
+  ['advanced', t('数据目录')], ['advanced', t('缩略图缓存'), t('清理')], ['advanced', t('全文索引'), t('重建')], ['advanced', t('日志级别')], ['advanced', t('显示性能浮层')], ['advanced', t('恢复默认界面设置')], ['advanced', t('检查更新'), t('更新 版本 通道 测试版')], ['advanced', t('崩溃报告'), t('诊断 错误')],
 ]
 
 export function Settings({ params = {} }) {
@@ -84,6 +87,7 @@ function General() {
         <Select value={lang} onChange={v => setLang(v)} options={langOptions()} /></Row>
       <Row label={<>{t('减少动态效果')} <Demo /></>} hint={t('默认跟随系统设置')}><Toggle on={p.motion} onChange={s('motion')} /></Row>
       <Row label={<>{t('删除前确认')} <Demo /></>} hint={t('关闭后直接删除，可用撤销恢复')}><Toggle on={p.confirmDel} onChange={s('confirmDel')} /></Row>
+      <NotifyRow />
     </Group>
   </>
 }
@@ -153,7 +157,7 @@ function Library() {
             <label className="st-inline"><Toggle on={p.inPlace} onChange={s('inPlace')} />{t('原地（不复制文件）')}</label>
             <button className="btn" onClick={() => wip(t('添加监视文件夹'))}><Icon name="plus" />{t('添加')}</button></div>
         </Row>
-        <Row label={t('回收站')}><Select value={p.trash} onChange={s('trash')} options={[['7', t('保留 7 天')], ['30', t('保留 30 天')], ['90', t('保留 90 天')], ['forever', t('永久保留')]]} /></Row>
+        <Row label={t('废纸篓')}><Select value={p.trash} onChange={s('trash')} options={[['7', t('保留 7 天')], ['30', t('保留 30 天')], ['90', t('保留 90 天')], ['forever', t('永久保留')]]} /></Row>
         <Row label={t('维护')} hint={t('上次体检：今天 09:12 · 无问题')}><button className="btn" onClick={() => wip(t('书库体检'))}>{t('立即体检')}</button></Row>
       </div>
     </Group>
@@ -260,7 +264,9 @@ function DevicesTab() {
 
 // ---------------------------------------------------------------- 元数据
 const SOURCES = () => [['douban', t('豆瓣读书'), t('中文书首选')], ['google', 'Google Books', ''], ['openlib', 'Open Library', ''], ['amazon', 'Amazon', t('封面质量高')], ['isbndb', 'ISBNdb', t('需要 API Key')]]
-function Metadata() {
+// real pane in the app (M2 slice 5); the demo below stays for the browser preview
+function Metadata() { return isTauri ? <MetadataSettings H={H} Group={Group} /> : <MetadataDemo /> }
+function MetadataDemo() {
   const sources = SOURCES()
   const [p, setP] = useLocal('st-meta', { on: { douban: true, google: true, openlib: true, amazon: false, isbndb: false }, order: sources.map(x => x[0]), onImport: true, rule: 'empty', hiCover: true, tags: 'merge' })
   const s = k => v => setP({ ...p, [k]: v })
@@ -334,6 +340,8 @@ function Advanced() {
       <Row label={<>{t('显示性能浮层')} <Demo /></>} hint={t('帧率、虚拟滚动窗口与查询耗时')}><Toggle on={p.perf} onChange={s('perf')} /></Row>
       <Row label={<>{t('硬件加速')} <Demo /></>}><Toggle on={p.gpu} onChange={s('gpu')} /></Row>
     </Group>
+    <UpdatesGroup Group={Group} />
+    <CrashGroup Group={Group} />
     <Group title={t('重置')}>
       <Row label={t('恢复默认界面设置')} hint={t('主题、封面大小、视图、侧栏与检查器；可撤销')}><button className="btn danger" onClick={reset}>{t('恢复默认')}</button></Row>
     </Group>
@@ -352,7 +360,7 @@ function ShelfTools() {
     catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
   }
   const empty = async () => {
-    if (!confirm(t('永久删除废纸篓中的 {n} 本书？此操作不能撤销。', { n: trash.length }))) return
+    if (!await askConfirm(t('永久删除废纸篓中的 {n} 本书？此操作不能撤销。', { n: trash.length }), { ok: t('清空废纸篓'), warning: true })) return
     try { const n = await shelfTrashEmpty(); toast(t('已永久删除 {n} 本书', { n })); load() } catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
   }
   const restoreAll = async () => {
@@ -366,5 +374,6 @@ function ShelfTools() {
       <button className="btn" disabled={!trash?.length} onClick={restoreAll}>{t('全部恢复')}</button>
       <button className="btn" disabled={!trash?.length} onClick={empty}>{t('清空废纸篓…')}</button>
     </Row>
+    <DoctorRows />
   </Group>
 }

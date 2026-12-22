@@ -1,0 +1,520 @@
+//! F-202 Calibre → Bookshelf migration: full run, field coverage, idempotent
+//! re-run, changed-book update, conflicts, deleted-in-source, crash/resume
+//! (SIGKILL of `bslib migrate`), and a read-only check of the source tree.
+//!
+//! Sources are synthetic Calibre libraries from `tools/synth-library`
+//! (built on demand, release profile) over a tiny generated corpus.
+//! `BS_MIGRATE_BOOKS` overrides the size of the coverage test (default 5000).
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+
+use bs_library::{Library, Options};
+
+fn bslib() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_bslib"))
+}
+
+/// Build `synth-library` (release; cover rendering is slow in debug) once.
+fn synth_bin() -> PathBuf {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    BIN.get_or_init(|| {
+        let ok = Command::new(env!("CARGO"))
+            .args(["build", "-q", "--release", "-p", "synth-library"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "cargo build -p synth-library failed");
+        let out = Command::new(env!("CARGO"))
+            .args(["metadata", "--format-version", "1", "--no-deps"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        PathBuf::from(v["target_directory"].as_str().unwrap())
+            .join("release")
+            .join("synth-library")
+    })
+    .clone()
+}
+
+fn epub(path: &Path, i: usize, pad: usize) {
+    let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    let st =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let opf = format!(
+        r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Corpus {i}</dc:title></metadata><manifest><item id="t" href="t.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="t"/></spine></package>"#
+    );
+    let body = "x".repeat(4000 + i * 131 + pad);
+    for (n, b) in [
+        ("mimetype", "application/epub+zip"),
+        (
+            "META-INF/container.xml",
+            r#"<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>"#,
+        ),
+        ("content.opf", &opf),
+        ("t.xhtml", &body),
+    ] {
+        w.start_file(n, st).unwrap();
+        w.write_all(b.as_bytes()).unwrap();
+    }
+    w.finish().unwrap();
+}
+
+fn corpus(dir: &Path) -> PathBuf {
+    let c = dir.join("corpus");
+    std::fs::create_dir_all(&c).unwrap();
+    for i in 0..6 {
+        epub(&c.join(format!("c{i}.epub")), i, 0);
+    }
+    std::fs::write(
+        c.join("c.pdf"),
+        [b"%PDF-1.4\n".as_slice(), &vec![7u8; 30_000]].concat(),
+    )
+    .unwrap();
+    c
+}
+
+/// A synthetic Calibre library of `n` books under `dir/cal`.
+fn calibre(dir: &Path, n: usize, seed: u64) -> PathBuf {
+    let c = corpus(dir);
+    let out = dir.join("cal");
+    let st = Command::new(synth_bin())
+        .arg("--out")
+        .arg(&out)
+        .args([
+            "--count",
+            &n.to_string(),
+            "--seed",
+            &seed.to_string(),
+            "--link-mode",
+            "copy",
+        ])
+        .arg("--files")
+        .arg(&c)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(st.success(), "synth-library failed");
+    out
+}
+
+/// Edit the Calibre DB the way Calibre would (its triggers need these functions).
+fn calibre_sql(root: &Path, sql: &[&str]) {
+    let c = rusqlite::Connection::open(root.join("metadata.db")).unwrap();
+    use rusqlite::functions::FunctionFlags;
+    c.create_scalar_function("title_sort", 1, FunctionFlags::SQLITE_UTF8, |ctx| {
+        ctx.get::<String>(0)
+    })
+    .unwrap();
+    c.create_scalar_function("uuid4", 0, FunctionFlags::SQLITE_UTF8, |_| {
+        Ok(uuid::Uuid::now_v7().to_string())
+    })
+    .unwrap();
+    c.create_scalar_function("books_list_filter", 1, FunctionFlags::SQLITE_UTF8, |_| {
+        Ok(1)
+    })
+    .unwrap();
+    for s in sql {
+        c.execute_batch(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+    }
+}
+
+/// Path → (size, mtime ns, sha256) of every file, plus every directory.
+fn tree(root: &Path) -> BTreeMap<String, (u64, u128, String)> {
+    use sha2::Digest;
+    let mut out = BTreeMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            let rel = p.strip_prefix(root).unwrap().to_string_lossy().to_string();
+            let m = std::fs::symlink_metadata(&p).unwrap();
+            let mt = m
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            if m.is_dir() {
+                out.insert(format!("{rel}/"), (0, mt, String::new()));
+                stack.push(p);
+            } else {
+                let h: String = sha2::Sha256::digest(std::fs::read(&p).unwrap())
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                out.insert(rel, (m.len(), mt, h));
+            }
+        }
+    }
+    out
+}
+
+fn migrate(cal: &Path, target: &Path) -> serde_json::Value {
+    let out = bslib()
+        .arg("migrate")
+        .arg(cal)
+        .arg(target)
+        .args(["--threads", "4", "--quiet"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "migrate failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn check(root: &Path) -> i64 {
+    let out = bslib().arg("check").arg(root).output().unwrap();
+    assert!(
+        out.status.success(),
+        "check: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    v["books"].as_i64().unwrap()
+}
+
+fn one(root: &Path, sql: &str) -> i64 {
+    let c = rusqlite::Connection::open(root.join("library.db")).unwrap();
+    c.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn full_rerun_update_conflict_readonly() {
+    let d = tempfile::tempdir().unwrap();
+    let cal = calibre(d.path(), 300, 7);
+    let bs = d.path().join("bs");
+    let before = tree(&cal);
+
+    // 1) full migration
+    let v = migrate(&cal, &bs);
+    assert_eq!(v["new"], 300, "{v}");
+    assert_eq!(v["failed"], 0);
+    assert_eq!(v["coverage_percent"].as_f64().unwrap(), 100.0, "{v}");
+    assert_eq!(check(&bs), 300);
+    let lib = Library::open(&bs, Options::default()).unwrap();
+    let rep = lib.migrate_report(v["job"].as_i64().unwrap()).unwrap();
+    // every non-composite custom column became a field, the composite one is reported
+    let migrated = rep
+        .custom_columns
+        .iter()
+        .filter(|c| c.status == "migrated")
+        .count();
+    assert_eq!(migrated, 20);
+    assert!(rep.custom_columns.iter().any(|c| c.datatype == "composite"
+        && c.status == "skipped"
+        && c.reason.as_deref().unwrap_or("").contains("template")));
+    assert!(rep.skipped.iter().any(|s| s.what.contains("titleauthor")));
+    // saved searches (5) + virtual libraries (3) → smart shelves
+    assert_eq!(rep.shelves.len(), 8);
+    drop(lib);
+    assert_eq!(
+        one(
+            &bs,
+            "SELECT count(*) FROM shelf WHERE kind='smart' AND query IS NOT NULL"
+        ),
+        8
+    );
+    assert_eq!(one(&bs, "SELECT count(*) FROM custom_field"), 20);
+    shelf_queries_converted(&bs);
+    assert!(
+        one(
+            &bs,
+            "SELECT count(*) FROM calibre_annotation WHERE kind='hl'"
+        ) > 0
+    );
+    assert!(
+        one(
+            &bs,
+            "SELECT count(*) FROM calibre_annotation WHERE kind='progress'"
+        ) > 0
+    );
+    // the Calibre uuid is kept as the book uuid (reading data keyed by it carries over)
+    assert_eq!(one(&bs, "SELECT count(*) FROM book b JOIN calibre_source cs ON cs.book_id=b.id WHERE b.uuid=cs.calibre_uuid"), 300);
+    assert_eq!(tree(&cal), before, "the Calibre library was modified");
+
+    // 2) idempotent re-run
+    let v = migrate(&cal, &bs);
+    assert_eq!(
+        (
+            v["new"].as_i64(),
+            v["updated"].as_i64(),
+            v["unchanged"].as_i64()
+        ),
+        (Some(0), Some(0), Some(300)),
+        "{v}"
+    );
+    assert_eq!(v["coverage_percent"].as_f64().unwrap(), 100.0);
+    assert_eq!(check(&bs), 300);
+    assert_eq!(one(&bs, "SELECT count(*) FROM custom_field"), 20);
+    assert_eq!(one(&bs, "SELECT count(*) FROM shelf WHERE builtin IS NULL"), 8);
+    assert_eq!(
+        tree(&cal),
+        before,
+        "the Calibre library was modified by a re-run"
+    );
+
+    // 3) changes in Calibre: metadata, a replaced EPUB, a deleted book,
+    //    and a book also edited in Bookshelf (conflict → kept)
+    let c = rusqlite::Connection::open(cal.join("metadata.db")).unwrap();
+    let (fid, path, stem): (i64, String, String) = c
+        .query_row("SELECT b.id, b.path, d.name FROM books b JOIN data d ON d.book=b.id WHERE d.format='EPUB' ORDER BY b.id LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap();
+    let ids: Vec<i64> = c
+        .prepare("SELECT id FROM books WHERE id<>? ORDER BY id LIMIT 3")
+        .unwrap()
+        .query_map([fid], |r| r.get(0))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    drop(c);
+    let (meta_id, gone_id, conflict_id) = (ids[0], ids[1], ids[2]);
+    let new_epub = cal.join(&path).join(format!("{stem}.epub"));
+    epub(&new_epub, 99, 7777);
+    let lm = "2026-12-01 10:00:00+00:00";
+    calibre_sql(
+        &cal,
+        &[
+            &format!("UPDATE books SET title='Renamed In Calibre', last_modified='{lm}' WHERE id={meta_id}"),
+            "INSERT OR IGNORE INTO ratings(rating) VALUES (8)",
+            &format!("DELETE FROM books_ratings_link WHERE book={meta_id}"),
+            &format!("INSERT INTO books_ratings_link(book, rating) SELECT {meta_id}, id FROM ratings WHERE rating=8 LIMIT 1"),
+            &format!("UPDATE books SET last_modified='{lm}' WHERE id={fid}"),
+            &format!("UPDATE data SET uncompressed_size={} WHERE book={fid} AND format='EPUB'", std::fs::metadata(&new_epub).unwrap().len()),
+            &format!("DELETE FROM books WHERE id={gone_id}"),
+            &format!("UPDATE books SET title='Calibre Side Edit', last_modified='{lm}' WHERE id={conflict_id}"),
+        ],
+    );
+    let conflict_bs = one(
+        &bs,
+        &format!("SELECT book_id FROM calibre_source WHERE calibre_id={conflict_id}"),
+    );
+    {
+        let c = rusqlite::Connection::open(bs.join("library.db")).unwrap();
+        c.execute(
+            "UPDATE book SET title='Bookshelf Side Edit', modified_at=?1 WHERE id=?2",
+            rusqlite::params![bs_library::now_ms() + 1000, conflict_bs],
+        )
+        .unwrap();
+    }
+    let before = tree(&cal);
+    let v = migrate(&cal, &bs);
+    assert_eq!(v["updated"], 2, "{v}");
+    assert_eq!(v["conflicts"], 1, "{v}");
+    assert_eq!(v["deleted_in_source"], 1, "{v}");
+    assert_eq!(v["unchanged"], 296, "{v}");
+    assert_eq!(
+        check(&bs),
+        300,
+        "a book deleted in Calibre must not be deleted"
+    );
+    let meta_bs = one(
+        &bs,
+        &format!("SELECT book_id FROM calibre_source WHERE calibre_id={meta_id}"),
+    );
+    let lib = Library::open(&bs, Options::default()).unwrap();
+    let b = lib.book(meta_bs).unwrap();
+    assert_eq!(b.title, "Renamed In Calibre");
+    assert_eq!(b.rating, 8);
+    assert_eq!(lib.book(conflict_bs).unwrap().title, "Bookshelf Side Edit");
+    // the replaced EPUB: new copy live, old row retired, old file gone
+    let f_bs = one(
+        &bs,
+        &format!("SELECT book_id FROM calibre_source WHERE calibre_id={fid}"),
+    );
+    let fb = lib.book(f_bs).unwrap();
+    let e = fb.files.iter().find(|f| f.format == "EPUB").unwrap();
+    assert_eq!(e.size as u64, std::fs::metadata(&new_epub).unwrap().len());
+    assert_eq!(
+        std::fs::metadata(bs.join(&fb.path).join(&e.name))
+            .unwrap()
+            .len(),
+        e.size as u64
+    );
+    let rep = lib.migrate_report(v["job"].as_i64().unwrap()).unwrap();
+    // the only mismatch left is the conflicting title we chose to keep
+    assert!(
+        rep.coverage
+            .mismatches
+            .iter()
+            .all(|m| m.calibre_id == conflict_id),
+        "{:?}",
+        rep.coverage.mismatches
+    );
+    assert!(rep.coverage.percent >= 99.0);
+    assert!(rep
+        .warnings
+        .iter()
+        .any(|w| w.contains("deleted in Calibre")));
+    assert!(rep.summary().contains("迁移报告"));
+    assert_eq!(
+        tree(&cal),
+        before,
+        "the Calibre library was modified by an update run"
+    );
+}
+
+/// Field coverage on a 5k-book library (≥ 99 %), timing printed.
+#[test]
+fn coverage_5k() {
+    let n: usize = std::env::var("BS_MIGRATE_BOOKS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5000);
+    let d = tempfile::tempdir().unwrap();
+    let cal = calibre(d.path(), n, 42);
+    let before = tree(&cal);
+    let bs = d.path().join("bs");
+    let t = std::time::Instant::now();
+    let v = migrate(&cal, &bs);
+    eprintln!(
+        "migrated {n} books in {:.1}s: {v}",
+        t.elapsed().as_secs_f64()
+    );
+    assert_eq!(v["new"].as_u64().unwrap() as usize, n);
+    assert_eq!(v["failed"], 0);
+    let pct = v["coverage_percent"].as_f64().unwrap();
+    assert!(pct >= 99.0, "coverage {pct}");
+    assert_eq!(check(&bs) as usize, n);
+    assert_eq!(tree(&cal), before, "the Calibre library was modified");
+}
+
+/// SIGKILL `bslib migrate` at random moments; after every kill the library
+/// is consistent, the count never goes down, and a final run completes the
+/// migration with every book exactly once.
+#[test]
+fn kill_during_migration() {
+    const N: usize = 400;
+    let loops: usize = std::env::var("BS_CRASH_LOOPS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(10);
+    let d = tempfile::tempdir().unwrap();
+    let cal = calibre(d.path(), N, 3);
+    let before = tree(&cal);
+    let bs = d.path().join("bs");
+    assert!(bslib()
+        .arg("create")
+        .arg(&bs)
+        .stdout(Stdio::null())
+        .status()
+        .unwrap()
+        .success());
+    let mut rng: u64 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64
+        | 1;
+    let mut next = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        rng
+    };
+    let mut last = 0;
+    let mut mid = 0;
+    for k in 0..loops {
+        let mut child = bslib()
+            .arg("migrate")
+            .arg(&cal)
+            .arg(&bs)
+            .args(["--threads", "4", "--verbose", "--quiet"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        // kill after a random number of finished books
+        let want = 1 + (next() % 60) as usize;
+        let mut seen = 0;
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        while seen < want {
+            match lines.next() {
+                Some(Ok(l)) if l.starts_with("progress ") => seen += 1,
+                Some(Ok(_)) => {}
+                _ => break,
+            }
+        }
+        let finished = child.try_wait().unwrap().is_some();
+        let _ = child.kill();
+        let _ = child.wait();
+        if !finished && seen == want {
+            mid += 1;
+        }
+        let n = check(&bs);
+        assert!(n >= last, "book count went down: {last} → {n}");
+        assert!(n as usize <= N);
+        assert_eq!(
+            one(&bs, "SELECT count(*) FROM book"),
+            one(&bs, "SELECT count(*) FROM calibre_source"),
+            "book without its Calibre origin"
+        );
+        eprintln!("kill {k}: after {seen} books, {n} in library");
+        last = n;
+    }
+    let v = migrate(&cal, &bs);
+    assert_eq!(check(&bs) as usize, N);
+    assert_eq!(v["failed"], 0, "{v}");
+    assert_eq!(v["coverage_percent"].as_f64().unwrap(), 100.0, "{v}");
+    assert_eq!(
+        one(
+            &bs,
+            "SELECT count(DISTINCT calibre_uuid) FROM calibre_source"
+        ) as usize,
+        N
+    );
+    // a further run finds nothing to do
+    let v = migrate(&cal, &bs);
+    assert_eq!(v["unchanged"].as_u64().unwrap() as usize, N, "{v}");
+    let staging = bs.join(".bookshelf/staging");
+    assert!(!staging.exists() || std::fs::read_dir(&staging).unwrap().next().is_none());
+    assert_eq!(tree(&cal), before, "the Calibre library was modified");
+    assert!(mid >= 1, "no kill landed mid-run");
+}
+
+/// Saved searches / virtual libraries become shelves in our query language
+/// (the Calibre original stays in calibre_shelf) and evaluate on the index,
+/// custom columns included.
+fn shelf_queries_converted(bs: &Path) {
+    let lib = Library::open(bs, Options::default()).unwrap();
+    let shelves = lib.shelves().unwrap();
+    let idx = lib.index().unwrap();
+    let get = |n: &str| shelves.iter().find(|s| s.name == n).unwrap_or_else(|| panic!("no shelf {n}"));
+    assert_eq!(get("高分科幻").query.as_deref(), Some("tag:\"Science Fiction\" rating:>=4"));
+    assert_eq!(get("Fiction").query.as_deref(), Some("tag:Fiction OR tag:\"Science Fiction\""));
+    assert_eq!(get("Recently added").query.as_deref(), Some("added:<30d"));
+    let o = get("Unread long books").calibre.as_ref().unwrap();
+    assert_eq!(o.query, "#read:false and #pages:>400");
+    // the synthetic library has no #pages column: dropped and reported
+    assert_eq!((o.converted.as_str(), o.unsupported.len(), o.edited), ("#read:false", 1, false), "{o:?}");
+    assert!(o.unsupported[0].starts_with("#pages:>400"));
+    assert!(get("Series in progress").calibre.as_ref().unwrap().unsupported.is_empty());
+    for s in shelves.iter().filter(|s| s.calibre.is_some()) {
+        let q = bs_calibre::query::parse(s.query.as_deref().unwrap()).unwrap_or_else(|e| panic!("{}: {e}", s.name));
+        let n = idx.query_rows(&q, &Default::default()).len();
+        if s.name == "中文书" {
+            assert_eq!(n as i64, one_conn(&lib, "SELECT count(DISTINCT book_id) FROM book_language WHERE lang='zho'"));
+        }
+    }
+    // custom column search agrees with the stored values
+    let q = bs_calibre::query::parse(get("Unread long books").query.as_deref().unwrap()).unwrap();
+    let got = idx.query_rows(&q, &Default::default()).len() as i64;
+    drop(lib);
+    let want = one(bs, "SELECT count(*) FROM book b WHERE b.deleted=0 AND NOT EXISTS(SELECT 1 FROM custom_value v JOIN custom_field f ON f.id=v.field_id WHERE f.key='read' AND v.book_id=b.id AND v.value_int=1)");
+    assert_eq!(got, want);
+    assert!(got > 0);
+}
+
+fn one_conn(lib: &Library, sql: &str) -> i64 {
+    let c = rusqlite::Connection::open(lib.db_path()).unwrap();
+    c.query_row(sql, [], |r| r.get(0)).unwrap()
+}

@@ -30,6 +30,7 @@ function restore() {
 export async function runShots(cfg) {
   const p = cfg.params || {}
   const { nav, set, openOverlay, closeOverlay } = await import('./store.js')
+  const { t } = await import('./i18n.js')
   const R = () => window.__bsReader
   const w = await invoke('lib_window', { sort: 'title', query: '', offset: 0, limit: 200 })
   const find = re => w.rows.find(r => re.test(r.title))?.id
@@ -60,6 +61,23 @@ export async function runShots(cfg) {
     else if (s === 'settings') { nav('settings', {}); await scene(s, 1500) }
     else if (s === 'devices') { nav('devices', {}); await scene(s, 1500) }
     else if (s === 'onboarding') { nav('onboarding', {}); await scene(s, 1500) }
+    // M2 screens (need a Bookshelf library for edit/inbox/trash)
+    else if (s === 'inbox' || s === 'trash' || s === 'content') { nav('library', { filter: s }); await scene(s, 2500) }
+    else if (s === 'edit') {
+      nav('library', {}); await sleep(1200); set({ selection: [book] })
+      const { startEdit } = await import('./screens/library/edit.js'); startEdit([book]); await scene(s, 1500)
+      set({ editing: null })
+    }
+    else if (s === 'batch') {
+      nav('library', {}); await sleep(1200)
+      const ids = w.rows.slice(0, 3).map(r => r.id); set({ selection: ids })
+      const { startEdit } = await import('./screens/library/edit.js'); startEdit(ids); await scene(s, 1500)
+      set({ editing: null, selection: [] })
+    }
+    else if (s === 'shelf') { nav('library', {}); openOverlay('shelf', { kind: 'smart', query: p.sq || 'rating:4..5 -tag:fiction' }); await scene(s, 1500); closeOverlay() }
+    else if (s === 'migrate') { nav('library', {}); openOverlay('migrate'); await scene(s, 1200); closeOverlay() }
+    else if (s === 'activity') { nav('library', {}); await sleep(800); document.querySelector('.act-btn')?.click(); await scene(s, 1200); document.querySelector('.act-btn')?.click() }
+    else if (s === 'maint') { nav('settings', { tab: 'library' }); await sleep(1200); [...document.querySelectorAll('.st-pane button')].find(b => b.textContent === t('立即体检'))?.click(); await sleep(2500); (document.querySelector('.st-doc') || document.querySelector('.st-pane .st-inner > :last-child'))?.scrollIntoView({ block: 'end' }); await scene(s, 800) }
     else if (s === 'menu') {
       // right-click menu on the first cover (long labels: "Send 3 books to device")
       nav('library', {}); await sleep(1500)

@@ -5,20 +5,25 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { useStore, set, get, nav, openOverlay } from '../../store.js'
 import { libWindow, libWindowFiltered, onLibraryChanged, isTauri, coverUrl, useReadingVersion, pickImport } from '../../api.js'
 import { parseQuery, removeClause, hasSyntax, highlightTerm } from './query.js'
-import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
+import { books as mockBooks } from '../../mock.js'
+import { useShelves, shelfOfFilter, shelfLabel, onShelvesChanged, bookDrag, shelvesReorder, shelfErr } from './shelves.js'
+import { ContentSearch } from './ContentSearch.jsx'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
-import { t, tn } from '../../i18n.js'
+import { t, tn, collate } from '../../i18n.js'
+import { TrashView } from './TrashView.jsx'
+import { trashBooks, startEdit, canEdit } from './edit.js'
+import { setRating } from './BatchEdit.jsx'
 import './library.css'
+import { Inbox } from '../inbox/Inbox.jsx'
 
 const PAGE = 240
 const PAD = 20
 const LIST_ROW = 32, THEAD = 30
-const titles = () => ({ all: t('书库'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'), authors: t('作者|plural'), series: t('丛书'), tags: t('标签') })
+const titles = () => ({ trash: t('废纸篓'), all: t('书库'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'), authors: t('作者|plural'), series: t('丛书'), tags: t('标签') })
 const REAL_SORTS = new Set(['added', 'title', 'author', 'pubdate'])
 const STATUS = new Set(['want', 'reading', 'done'])
 const sorts = () => [['added', t('最近添加')], ['title', t('书名')], ['author', t('作者')], ['pubdate', t('出版日期')], ['rating', t('评分')], ['progress', t('阅读进度')]]
-const shelfOf = k => [...shelves, ...smartShelves].find(s => s.id === k)
 
 // scroll position survives library → book page → back (UI.md §8 #3)
 let lastScroll = { key: '', top: 0 }
@@ -28,6 +33,9 @@ let searchStatus = null
 export function LibraryView({ params }) {
   const filter = params?.filter || 'all'
   if (filter === 'authors' || filter === 'series' || filter === 'tags') return <Browse kind={filter} />
+  if (filter === 'trash') return <TrashView />
+  if (filter === 'inbox' && isTauri) return <Inbox />
+  if (filter === 'content') return <ContentSearch q={params?.q} />
   return <Library filter={filter} />
 }
 
@@ -82,6 +90,7 @@ function useLibrary(sort, query, status) {
     for (const p of held.length ? held : [0]) load(p, st.gen)
   }, [load])
   useEffect(() => onLibraryChanged(refetch), [refetch])
+  useEffect(() => (String(status || '').startsWith('shelf:') ? onShelvesChanged(refetch) : undefined), [status, refetch])
   const rv = useReadingVersion(), rvSeen = useRef(rv)
   useEffect(() => {
     if (rvSeen.current === rv) return
@@ -109,10 +118,15 @@ function useLibrary(sort, query, status) {
 
 // ---------------------------------------------------------------- main view
 function Library({ filter }) {
-  const view = useStore(s => s.view), lvl = useStore(s => s.coverSize), sort = useStore(s => s.sort)
+  const view = useStore(s => s.view), lvl = useStore(s => s.coverSize), gsort = useStore(s => s.sort)
   const query = useStore(s => s.query), selection = useStore(s => s.selection)
   const dq = useDebounced(query.trim(), 80)
-  const lib = useLibrary(sort, dq, STATUS.has(filter) ? filter : null)
+  useShelves()
+  const shelf = shelfOfFilter(filter), isList = shelf?.kind === 'manual'
+  // manual lists default to their own order ('list'); the choice is per view, the global sort is untouched
+  const [listSort, setListSort] = useState('list')
+  const sort = isList ? listSort : gsort
+  const lib = useLibrary(sort, dq, STATUS.has(filter) || /^shelf:/.test(filter) ? filter : null)
   const vpRef = useRef(null), hintRef = useRef(null)
   const [width, setWidth] = useState(0)
   const [focus, setFocus] = useState(-1)
@@ -226,6 +240,27 @@ function Library({ filter }) {
     openOverlay('contextmenu', { x: e.clientX, y: e.clientY, items: bookMenu(r, k) })
   }
 
+  // drag books onto a sidebar list; inside a manual list (in list order, no search) also reorder
+  const onDown = e => {
+    const n = e.target.closest('[data-i]'); if (!n || e.target.closest('[data-act]')) return
+    const r = lib.rowAt(+n.dataset.i); if (!r) return
+    const canReorder = isList && sort === 'list' && !dq
+    bookDrag(e, {
+      ids: () => (get().selection.includes(r.id) ? get().selection : [r.id]),
+      label: r.title,
+      onDropRow: canReorder ? async (j, books) => {
+        const target = lib.rowAt(j); if (!target || books.includes(target.id)) return
+        try {
+          const all = (await libWindowFiltered({ sort: 'list', query: '', offset: 0, limit: 1e6, filter })).rows.map(x => x.id)
+          const rest = all.filter(id => !books.includes(id)), at = rest.indexOf(target.id)
+          const moved = all.indexOf(books[0]) < all.indexOf(target.id) ? at + 1 : at   // dropping downwards lands after the target
+          rest.splice(at < 0 ? rest.length : moved, 0, ...books)
+          await shelvesReorder(shelf.id, rest)
+        } catch (err) { console.warn('reorder', err) }
+      } : undefined,
+    })
+  }
+
   const onKey = e => {
     if (e.target !== vpRef.current) return
     const mod = e.metaKey || e.ctrlKey
@@ -248,9 +283,9 @@ function Library({ filter }) {
     else if (e.key === ' ' && fi >= 0) { e.preventDefault(); openBook(fi, true) }
     else if (e.key === 'Escape' && !get().overlay && selection.length) { setSel([]) }
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(lib.allLoaded().map(r => r.id)) }
-    else if (/^[1-5]$/.test(e.key) && !mod && selection.length) wip(t('评分'))
-    else if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) wip(t('移到回收站'))
-    else if (e.key === 'F2' && selection.length) wip(t('编辑元数据'))
+    else if ((/^[1-5]$/.test(e.key) || (e.key === '0' && canEdit())) && !mod && !e.altKey && selection.length) { if (canEdit()) setRating(selection, +e.key); else wip(t('评分')) }
+    else if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) { e.preventDefault(); trashBooks(selection) }
+    else if (e.key === 'F2' && selection.length) { e.preventDefault(); startEdit(selection) }
     else if (e.key.length === 1 && !mod && !e.altKey && e.key !== ' ') {
       document.querySelector('.titlebar .search input')?.focus() // typing in the library = search (UI.md §8 #4)
     }
@@ -288,24 +323,25 @@ function Library({ filter }) {
   }
 
   // ---- header ----
-  const shelf = shelfOf(filter)
   const TITLES = titles()
-  const title = TITLES[filter] || shelf?.name || t('书库')
+  const title = TITLES[filter] || (shelf && shelfLabel(shelf)) || t('书库')
   const notice = filterNotice(filter, shelf)
-  const SORTS = sorts()
-  const setSort = val => { if (REAL_SORTS.has(val)) set({ sort: val }); else wip(t('按{field}排序', { field: SORTS.find(x => x[0] === val)?.[1] || val })) }
+  const SORTS = isList ? [['list', t('书单顺序')], ...sorts()] : sorts()
+  const setSort = val => { if (isList && (val === 'list' || REAL_SORTS.has(val))) setListSort(val); else if (REAL_SORTS.has(val)) set({ sort: val }); else wip(t('按{field}排序', { field: SORTS.find(x => x[0] === val)?.[1] || val })) }
   const q = lib.q, hl = highlightTerm(q)
   const clauses = parseQuery(query)
 
   let body
   if (lib.err && !lib.ready) body = <Empty icon="lib" title={t('书库加载失败')} sub={lib.err} />
   else if (lib.ready && total === 0 && q) body = <SearchEmpty q={q} />
+  else if (lib.ready && total === 0 && /^shelf:/.test(filter)) body = <Empty icon={isList ? 'list' : 'smart'} title={isList ? t('书单是空的') : t('没有符合条件的书')}
+    sub={isList ? t('把书拖到侧栏的书单上，或在右键菜单中选择“加入书单…”') : shelf?.query} />
   else if (lib.ready && total === 0) body = <LibraryEmpty />
 
   return <div className="lib">
     <div className="bar">
       <h1>{title}</h1>
-      {filter !== 'all' && <span className="chip">{shelf ? (shelf.rule ? t('智能书架：{name}', { name: shelf.name }) : t('书单：{name}', { name: shelf.name })) : t('状态：{name}', { name: title })}
+      {filter !== 'all' && <span className="chip">{shelf ? (shelf.kind === 'smart' ? t('智能书架：{name}', { name: shelfLabel(shelf) }) : t('书单：{name}', { name: shelfLabel(shelf) })) : /^shelf:/.test(filter) ? t('书架') : t('状态：{name}', { name: title })}
         <button className="x" title={t('清除')} onClick={() => nav('library', { filter: 'all' })}>×</button></span>}
       {query && !hasSyntax(clauses) && <span className="chip">{t('包含 “{q}”', { q: query })} <button className="x" title={t('清除搜索')} onClick={() => set({ query: '' })}>×</button></span>}
       {hasSyntax(clauses) && clauses.map(c => <span key={c.start} className="chip">{clauseLabel(c)}
@@ -329,7 +365,7 @@ function Library({ filter }) {
     </div>
     {notice && <div className="lib-notice"><Icon name="smart" size={13} /><span>{notice}</span></div>}
     <div className={'viewport' + (isWall ? '' : ' listvp')} ref={vpRef} tabIndex={0} onKeyDown={onKey} onScroll={onScroll}
-      onClick={body ? undefined : onClick} onDoubleClick={body ? undefined : onDouble} onContextMenu={body ? undefined : onContext}>
+      onClick={body ? undefined : onClick} onDoubleClick={body ? undefined : onDouble} onContextMenu={body ? undefined : onContext} onPointerDown={body || !isTauri ? undefined : onDown}>
       {body}
       {!body && !isWall && <ListHead sort={sort} setSort={setSort} />}
       {!body && <div className="lib-sp" style={{ height: v.getTotalSize() }}>
@@ -359,8 +395,8 @@ function filterNotice(filter, shelf) {
   if (filter === 'all') return null
   if (filter === 'inbox') return t('「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍')
   if (STATUS.has(filter)) return null   // reading status filters run in lib_window
-  if (shelf?.rule) return t('智能书架规则 {rule} 需要筛选接口，当前显示全部书籍', { rule: shelf.rule })
-  if (shelf) return t('书单「{name}」需要书单数据（M2），当前显示全部书籍', { name: shelf.name })
+  if (shelf?.error) return t('查询有误：{error}', { error: shelfErr(shelf.error) })
+  if (shelf?.kind === 'smart') return shelf.query
   return null
 }
 
@@ -457,7 +493,7 @@ function Empty({ icon, title, sub, children }) {
 }
 function SearchEmpty({ q }) {
   return <Empty icon="search" title={t('没有找到「{q}」', { q })} sub={t('试试更短的关键词、作者名，或在正文中搜索')}>
-    <button className="btn" onClick={() => wip(t('全文搜索'))}><Icon name="toc" />{t('在全文中搜索')}</button>
+    <button className="btn" onClick={() => nav('library', { filter: 'content', q })}><Icon name="toc" />{t('在全文中搜索')}</button>
     <button className="btn" onClick={() => set({ query: '' })}><Icon name="x" />{t('清除搜索')}</button>
     <button className="btn" onClick={() => wip(t('用 AI 理解'))}><Icon name="sparkle" />{t('用 AI 理解')}</button>
   </Empty>
@@ -562,7 +598,7 @@ function Browse({ kind }) {
     if (!groups) return []
     const f = fq.trim().toLowerCase()
     const l = f ? groups.filter(g => g.name.toLowerCase().includes(f)) : groups.slice()
-    l.sort(order === 'n' ? (a, b) => b.n - a.n || a.name.localeCompare(b.name, 'zh') : (a, b) => a.name.localeCompare(b.name, 'zh'))
+    l.sort(order === 'n' ? (a, b) => b.n - a.n || collate(a.name, b.name) : (a, b) => collate(a.name, b.name))
     return l
   }, [groups, fq, order])
   const TITLES = titles()

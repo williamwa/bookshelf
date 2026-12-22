@@ -93,7 +93,7 @@ svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stro
 .placeholder{flex:1;display:grid;place-items:center;color:var(--text-3);font-size:14px}
 .overlay{position:fixed;inset:0;background:rgba(20,15,10,.28);display:flex;align-items:flex-start;justify-content:center;padding-top:12vh;z-index:20;animation:fade .12s var(--ease)}
 .dialog{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);animation:pop .16s var(--ease);max-height:76vh;overflow:auto}
-.btn{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--line-2);background:var(--surface);color:var(--text);font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+.btn{white-space:nowrap;height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--line-2);background:var(--surface);color:var(--text);font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{border-color:var(--text-3)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
 .btn.primary:hover{filter:brightness(1.06)}

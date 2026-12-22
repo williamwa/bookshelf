@@ -81,6 +81,10 @@ export function ImportPanel({ files }) {
       <button className="btn primary" onClick={() => pick(false)}>{t('选择文件…')}</button>
       <input ref={fileRef} type="file" multiple hidden onChange={e => { const l = [...(e.target.files || [])].map(f => f.name); if (l.length) setPaths(l) }} />
     </div>
+    <div className="lib-imp-resume">
+      <Icon name="lib" /><span>{t('已经在用 Calibre？可以把整个 Calibre 书库迁移过来（含自定义列、保存的搜索和阅读进度）。')}</span><span className="sp" />
+      <button className="btn sm" onClick={() => openOverlay('migrate')}>{t('从 Calibre 迁移…')}</button>
+    </div>
     {resumable.map(j => <div key={j.id} className="lib-imp-resume">
       <Icon name="smart" /><span>{t('上次的导入没有完成（{done}/{total}）', { done: j.done, total: j.total })}</span><span className="sp" />
       <button className="btn sm primary" onClick={() => resume(j)}>{t('继续导入')}</button>
@@ -114,7 +118,8 @@ function ReadOnly({ lib, libs, paths }) {
     <b>{t('「{name}」是只读的{kind}', { name: lib?.name || '', kind: KIND[lib?.kind] || '' })}</b>
     <p className="muted">{t('Bookshelf 不会在 Calibre 书库或普通文件夹里写入任何文件。要导入书，请新建一个 Bookshelf 书库（或切换到已有的）——之后可以把 Calibre 书库也迁移过来。')}</p>
     <div className="acts">
-      <button className="btn primary" onClick={create}><Icon name="plus" />{t('新建 Bookshelf 书库…')}</button>
+      {lib?.kind === 'calibre' && <button className="btn primary" onClick={() => openOverlay('migrate', { source: lib.path })}><Icon name="import" />{t('迁移到 Bookshelf 书库…')}</button>}
+      <button className={'btn' + (lib?.kind === 'calibre' ? '' : ' primary')} onClick={create}><Icon name="plus" />{t('新建 Bookshelf 书库…')}</button>
       {shelves.map(l => <button key={l.id} className="btn" onClick={() => go(l.id)}>{t('切换到「{name}」', { name: l.name })}</button>)}
       <button className="btn" onClick={closeOverlay}>{t('取消')}</button>
     </div>

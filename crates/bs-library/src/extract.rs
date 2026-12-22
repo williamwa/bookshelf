@@ -7,7 +7,7 @@
 //! | MOBI/AZW3 | PalmDB + MOBI header + EXTH records (100 author, 101 publisher, 103 description, 104 ISBN, 105 subject, 106 date, 113/504 ASIN, 201 cover offset, 503 title, 524 language) |
 //! | FB2       | `<description>`: title-info, publish-info, sequence, coverpage binary |
 //! | CBZ       | `ComicInfo.xml` if present; first image is the cover |
-//! | TXT       | file name only: `作者 - 书名`, `书名（作者）`, `《书名》作者`, `Title - Author` |
+//! | TXT       | file name: `作者 - 书名`, `书名（作者）`, `《书名》作者`, `Title - Author`; any encoding (bs-text): `书名：`/`作者：` header lines, language from the script |
 //!
 //! Every parser is bounded (entry sizes, record counts) and never panics on
 //! malformed input; failures yield an empty [`Meta`] and the file name wins.
@@ -47,9 +47,27 @@ pub fn extract(fmt: &str, path: &Path) -> Meta {
         "MOBI" | "AZW" | "AZW3" | "PRC" => mobi(path),
         "FB2" => fb2(path),
         "CBZ" => cbz(path),
+        "TXT" => txt(path),
         _ => None,
     };
     m.unwrap_or_default()
+}
+
+/// TXT (F-209): any encoding; `书名：`/`作者：` header lines; language from
+/// the script. The file name still wins when meaningful ([`finalize`]).
+fn txt(path: &Path) -> Option<Meta> {
+    let mut b = Vec::with_capacity(64 << 10);
+    std::fs::File::open(path).ok()?.take(64 << 10).read_to_end(&mut b).ok()?;
+    let d = bs_text::decode::decode(&b);
+    let (title, author) = bs_text::header_meta(&d.text);
+    // as the cleanup language rule writes them; Latin script is left to it
+    let lang = match bs_text::decode::guess_lang(&d.text, d.encoding) {
+        "zh" | "zh-Hant" => "zh",
+        "ja" => "ja",
+        "ko" => "ko",
+        _ => "",
+    };
+    Some(Meta { title, authors: author.into_iter().collect(), languages: if lang.is_empty() { vec![] } else { vec![lang.into()] }, ..Default::default() })
 }
 
 // ------------------------------------------------------------------ xml
@@ -1121,6 +1139,19 @@ pub fn finalize(fmt: &str, file_stem: &str, mut m: Meta) -> Meta {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn txt_header_any_encoding() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("dl_12345.txt");
+        let (gbk, _, _) = encoding_rs::GBK.encode("书名：《夜雨江湖》\n作者：某甲\n\n第一章 初入江湖\n少年背着行囊离开了山村，走了三天三夜才看到城门。\n");
+        std::fs::write(&p, &gbk).unwrap();
+        let m = extract("TXT", &p);
+        assert_eq!((m.title.as_deref(), m.authors.clone(), m.languages.clone()), (Some("夜雨江湖"), vec!["某甲".to_string()], vec!["zh".to_string()]));
+        // a meaningful file name still wins
+        let m = finalize("TXT", "某乙 - 另一个书名", m);
+        assert_eq!((m.title.as_deref(), m.authors), (Some("另一个书名"), vec!["某乙".to_string()]));
+    }
 
     #[test]
     fn filenames() {

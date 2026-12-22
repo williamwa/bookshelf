@@ -1,21 +1,22 @@
 // App shell: toolbar / sidebar / main / inspector / status bar + overlays + global shortcuts.
 // Owned by foundation. Screens plug in via the SCREENS map below.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import '../styles/base.css'
 import { useStore, set, get, nav, goBack, goFwd, openOverlay, closeOverlay } from '../store.js'
 import { Icon, Toaster, MOD, isMac } from '../ui/kit.jsx'
 import * as mock from '../mock.js'
 import { handleKey } from '../commands.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
-import { onLibraryChanged, isTauri } from '../api.js'
+import { onLibraryChanged, isTauri, inboxCount, onInboxChanged } from '../api.js'
 
 // Shelves, smart shelves, devices and the inbox count are demo data until their
 // backends land (M2/M3); the real app shows only what is real.
-const shelves = isTauri ? [] : mock.shelves, smartShelves = isTauri ? [] : mock.smartShelves, devices = isTauri ? [] : mock.devices
+const devices = isTauri ? [] : mock.devices
 import { t, tn, fmtNum } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
 import { ImportPanel } from '../screens/library/ImportPanel.jsx'
+import { MigratePanel } from '../screens/library/MigratePanel.jsx'
 import { BookPage } from '../screens/book/BookPage.jsx'
 import { Reader } from '../screens/reader/Reader.jsx'
 import { Home } from '../screens/home/Home.jsx'
@@ -27,6 +28,11 @@ import { Onboarding } from '../screens/onboarding/Onboarding.jsx'
 import { CommandPalette } from '../ui/CommandPalette.jsx'
 import { Shortcuts } from '../ui/Shortcuts.jsx'
 import { ContextMenu } from '../ui/ContextMenu.jsx'
+import { MergeDialog } from '../screens/inbox/MergeDialog.jsx'
+import { OnlineDialog } from '../screens/inbox/OnlineDialog.jsx'
+import { ShelvesSection, ShelfEditor } from './Shelves.jsx'
+import { ActivityButton } from '../screens/activity/Activity.jsx'
+import { useShelves, shelfOfFilter, shelfLabel } from '../screens/library/shelves.js'
 
 const SCREENS = {
   home: { Main: Home, crumb: () => t('首页') },
@@ -38,11 +44,11 @@ const SCREENS = {
   reader: { Main: Reader, full: true },
   onboarding: { Main: Onboarding, full: true },
 }
-const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, export: ExportDialog, contextmenu: ContextMenu }
+const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, migrate: MigratePanel, export: ExportDialog, contextmenu: ContextMenu, merge: MergeDialog, online: OnlineDialog, shelf: ShelfEditor }
 
 const libFilters = () => ({
-  all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),
-  authors: t('作者|plural'), series: t('丛书'), tags: t('标签'),
+  content: t('全文搜索'), all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),
+  authors: t('作者|plural'), series: t('丛书'), tags: t('标签'), trash: t('废纸篓'),
 })
 
 export function App() {
@@ -97,6 +103,7 @@ function Toolbar({ crumb, route, hasInsp }) {
   const back = useStore(s => s.back.length), fwd = useStore(s => s.fwd.length)
   const query = useStore(s => s.query), theme = useStore(s => s.theme), inspector = useStore(s => s.inspector)
   const sub = route.name === 'library' ? libFilters()[route.params.filter] || shelfName(route.params.filter) : route.params.title
+  useShelves()
   const dark = document.documentElement.dataset.theme === 'dark'
   return <header className="titlebar" data-tauri-drag-region>
     {isMac && <div className="tb-lights" style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
@@ -112,16 +119,32 @@ function Toolbar({ crumb, route, hasInsp }) {
       <kbd>{MOD}K</kbd>
     </label>
     <div className="tb-btns">
+      <ActivityButton />
       <button className="icon-btn" title={t('导入') + ` ${MOD}O`} onClick={() => openOverlay('import')}><Icon name="import" /></button>
       <button className="icon-btn" title={t('切换深浅色')} onClick={() => set({ theme: dark ? 'light' : 'dark' })}><Icon name={dark ? 'sun' : 'moon'} /></button>
       {hasInsp && <button className={'icon-btn' + (inspector ? ' on' : '')} title={t('切换检查器') + ` ${MOD}⌥I`} onClick={() => set(s => ({ inspector: !s.inspector }))}><Icon name="insp" /></button>}
     </div>
   </header>
 }
-const shelfName = k => [...shelves, ...smartShelves].find(s => s.id === k)?.name
+const shelfName = k => { const s = shelfOfFilter(k); return s && shelfLabel(s) }
+
+function useInboxCount() {
+  const lib = useStore(s => s.lib)
+  const [n, setN] = useState(null)
+  useEffect(() => {
+    if (!isTauri) return
+    const load = () => inboxCount().then(setN, () => setN(null))
+    load()
+    const a = onInboxChanged(x => setN(x)), b = onLibraryChanged(load)
+    return () => { a(); b() }
+  }, [lib?.id])
+  return isTauri ? (n ? fmtNum(n) : null) : 12
+}
 
 function Sidebar({ route }) {
   const total = useStore(s => s.libTotal)
+  const own = useStore(s => s.lib?.kind === 'bookshelf')
+  const inboxN = useInboxCount()
   const on = (name, params) => route.name === name && Object.entries(params).every(([k, v]) => route.params[k] === v)
   const Item = ({ icon, label, name, params = {}, n, badge, dot, match = params }) =>
     <div className={'nav' + (on(name, match) ? ' on' : '')}
@@ -134,7 +157,7 @@ function Sidebar({ route }) {
     <LibSwitcher />
     <Item icon="home" label={t('首页')} name="home" />
     <Item icon="lib" label={t('书库')} name="library" params={{ filter: 'all' }} n={total} />
-    <Item icon="inbox" label={t('待整理')} name="library" params={{ filter: 'inbox' }} badge={isTauri ? null : 12} />
+    <Item icon="inbox" label={t('待整理')} name="library" params={{ filter: 'inbox' }} badge={inboxN} />
     <Item icon="note" label={t('笔记')} name="notes" />
     <h6>{t('阅读|section')}</h6>
     <Item icon="read" label={t('在读')} name="library" params={{ filter: 'reading' }} />
@@ -144,13 +167,11 @@ function Sidebar({ route }) {
     <Item icon="user" label={t('作者|plural')} name="library" params={{ filter: 'authors' }} />
     <Item icon="series" label={t('丛书')} name="library" params={{ filter: 'series' }} />
     <Item icon="tag" label={t('标签')} name="library" params={{ filter: 'tags' }} />
-    {shelves.length > 0 && <h6>{t('书单')}</h6>}
-    {shelves.map(s => <Item key={s.id} icon="list" label={s.name} name="library" params={{ filter: s.id }} n={s.n} />)}
-    {smartShelves.length > 0 && <h6>{t('智能书架')}</h6>}
-    {smartShelves.map(s => <Item key={s.id} icon="smart" label={s.name} name="library" params={{ filter: s.id }} />)}
+    <ShelvesSection route={route} />
     {devices.length > 0 && <h6>{t('设备')}</h6>}
     {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind === 'usb'} />)}
     <div style={{ height: 12 }} />
+    {own && <Item icon="trash" label={t('废纸篓')} name="library" params={{ filter: 'trash' }} />}
     <Item icon="gear" label={t('设置')} name="settings" params={{ tab: 'general' }} match={{}} />
   </nav>
 }

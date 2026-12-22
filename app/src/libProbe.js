@@ -3,6 +3,7 @@
 //   preview → import job (progress events) → wall/detail/cover → edit + undo/redo → trash/restore →
 //   re-preview says "all duplicates" → optional big import (params.big) for throughput.
 // phase 'verify' (fresh process, BS_LIB = the new library): books, history and reading data persisted.
+// phase 'migrate' (BS_LIB = a synthetic Calibre library): Calibre → Bookshelf migration (F-202).
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
@@ -109,6 +110,36 @@ export async function runLibProbe(cfg) {
     await invoke('shelf_restore', { ids: [row.id] })
     ok('restored', (await windowTotal(expect, 5000)).total === expect)
 
+    // 7b. F-203: a batch edit is one undo step; inspector save with a new cover file, undone
+    const ids3 = w.rows.slice(0, 3).map(r => r.id)
+    const book = id => invoke('shelf_book', { id })
+    const before = await Promise.all(ids3.map(book))
+    t0 = ms()
+    const g = await invoke('shelf_batch', { ids: ids3, edit: { set: { publisher: 'Probe Pub' }, add_tags: ['probe-tag'], remove_tags: [], series: { name: 'Probe Series', start: 1, step: 1 } } })
+    R.batch_ms = +(ms() - t0).toFixed(1)
+    const after = await Promise.all(ids3.map(book))
+    ok('batch applied', g != null && after.every((b, k) => b.publisher === 'Probe Pub' && b.tags.includes('probe-tag') && b.series[0]?.[0] === 'Probe Series' && b.series[0][1] === k + 1),
+      after.map(b => [b.publisher, b.tags, b.series]))
+    const h = await invoke('shelf_history')
+    ok('batch is one undo group', h.undo?.grp === g && h.undo.books.length === ids3.length, h.undo)
+    await invoke('shelf_undo')
+    const back = await Promise.all(ids3.map(book))
+    ok('batch undone', back.every((b, k) => b.publisher === before[k].publisher && JSON.stringify(b.tags) === JSON.stringify(before[k].tags) && JSON.stringify(b.series) === JSON.stringify(before[k].series)))
+    const donor = before.find((b, k) => k > 0 && b.has_cover)
+    if (donor) {
+      const img = `${e.path.replace(/\/$/, '')}/${donor.path}/cover.jpg`
+      t0 = ms()
+      const g2 = await invoke('shelf_edit', { id: ids3[0], fields: { title: 'Probe Cover Edit' }, cover: img })
+      R.edit_cover_ms = +(ms() - t0).toFixed(1)
+      const b2 = await book(ids3[0])
+      ok('edit with new cover', g2 != null && b2.title === 'Probe Cover Edit' && b2.has_cover, { g2, title: b2.title })
+      const u2 = await invoke('shelf_undo')
+      ok('edit + cover undone together', u2?.fields?.includes('cover') && u2.fields.includes('title') && (await book(ids3[0])).title === before[0].title, u2)
+    } else ok('cover donor found', false, before.map(b => b.has_cover))
+    let bad = null
+    try { await invoke('shelf_batch', { ids: [...ids3, 987654321], edit: { set: { publisher: 'Nope' } } }) } catch (x) { bad = String(x) }
+    ok('batch with a bad id is refused atomically', bad && (await book(ids3[0])).publisher === before[0].publisher, bad)
+
     // 8. reading data on a shelf book (keyed by library uuid + book uuid)
     await invoke('reading_progress', { id: row.id, cfi: 'epubcfi(/6/8!/4/2/1:0)', fraction: 0.37 })
 
@@ -128,6 +159,42 @@ export async function runLibProbe(cfg) {
     }
     R.row = { id: row.id, title0 }
     R.expect_total = (await windowTotal(null)).total
+  } else if (p.phase === 'migrate') {
+    // F-202 (M2 slice 3): active library = a synthetic Calibre library → new Bookshelf library →
+    // migrate it (job + import-progress + migrate-done) → wall + coverage → re-run is all unchanged.
+    let err = null
+    try { await invoke('shelf_migrate_preview', { source: p.calibre }) } catch (e) { err = String(e) }
+    ok('migrate needs a Bookshelf target', err && err.startsWith('NOT_BOOKSHELF:calibre'), err)
+    const e = await invoke('shelf_create', { path: p.newlib })
+    await invoke('library_switch', { id: e.id })
+    await windowTotal(0)
+    const run = async () => {
+      let jobId = null, events = 0, done
+      const fin = new Promise(r => { done = r })
+      const un1 = await listen('import-progress', ev => { if (jobId == null || ev.payload.job_id === jobId) events++ })
+      const un2 = await listen('migrate-done', ev => { if (jobId == null || ev.payload.job === jobId) done(ev.payload) })
+      const t0 = ms()
+      jobId = await invoke('shelf_migrate_start', { source: p.calibre })
+      const d = await Promise.race([fin, sleep(600000).then(() => ({ ok: false, error: 'timeout' }))])
+      un1(); un2()
+      return { ms: +(ms() - t0).toFixed(1), events, d }
+    }
+    let t0 = ms()
+    const pv = await invoke('shelf_migrate_preview', { source: p.calibre })
+    R.preview = { ms: +(ms() - t0).toFixed(1), books: pv.books, new: pv.new, columns: pv.custom_columns.length, saved_searches: pv.saved_searches, virtual_libraries: pv.virtual_libraries }
+    ok('preview: all new', pv.books > 0 && pv.new === pv.books, R.preview)
+    const a = await run()
+    const r = a.d.report?.report
+    R.migrate = { ms: a.ms, events: a.events, ok: a.d.ok, error: a.d.error, new: r?.new, failed: r?.failed, coverage: r?.coverage?.percent, checked: r?.coverage?.checked, shelves: r?.shelves?.length, books_per_s: r ? +(r.new / (a.ms / 1000)).toFixed(1) : null }
+    ok('migration done', a.d.ok && r.state === 'done' && r.new === pv.books && r.failed === 0, R.migrate)
+    ok('coverage >= 99%', r?.coverage?.percent >= 99, r?.coverage?.percent)
+    ok('summary text', /Calibre → Bookshelf/.test(a.d.report?.summary || ''))
+    const w = await windowTotal(pv.books, 30000)
+    ok('wall shows migrated books', w.total === pv.books, w.total)
+    const b = await run()
+    const r2 = b.d.report?.report
+    R.rerun = { ms: b.ms, unchanged: r2?.unchanged, new: r2?.new, updated: r2?.updated }
+    ok('re-run: all unchanged', b.d.ok && r2.unchanged === pv.books && r2.new === 0 && r2.updated === 0, R.rerun)
   } else {
     // verify: fresh process opened straight into the Bookshelf library
     const w = await windowTotal(p.expect_total, 20000)

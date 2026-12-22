@@ -14,6 +14,7 @@ serde_json.workspace = true
 rayon.workspace = true
 clap.workspace = true
 bs-calibre = { path = "../bs-calibre" }
+bs-text = { path = "../bs-text" }
 uuid = { version = "1", features = ["v7"] }
 sha2 = "0.11"
 unicode-normalization = "0.1"
@@ -22,6 +23,8 @@ quick-xml = "0.42"
 memchr = "2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 libc = "0.2"
+strsim = "0.11"
 
 [dev-dependencies]
 tempfile = "3"
+encoding_rs = "0.8"
