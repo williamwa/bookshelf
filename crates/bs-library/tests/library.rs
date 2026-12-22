@@ -246,7 +246,7 @@ fn trash_restore_undo_redo_tidy() {
     assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check());
 
     // trash / undo / restore / empty
-    lib.trash(&[id]).unwrap().unwrap();
+    let g_trash = lib.trash(&[id]).unwrap().unwrap();
     assert_eq!(lib.book_count().unwrap(), 0);
     assert!(!dir0.exists());
     assert_eq!(lib.list_trash().unwrap().len(), 1);
@@ -255,7 +255,8 @@ fn trash_restore_undo_redo_tidy() {
     lib.undo().unwrap().unwrap();
     assert!(dir0.exists());
     assert_eq!(lib.book_count().unwrap(), 1);
-    lib.trash(&[id]).unwrap();
+    let g_again = lib.trash(&[id]).unwrap().unwrap();
+    assert!(g_again > g_trash, "undone group ids are never reused ({g_again} vs {g_trash})");
     lib.restore(&[id]).unwrap().unwrap();
     assert!(dir0.exists());
     lib.trash(&[id]).unwrap();

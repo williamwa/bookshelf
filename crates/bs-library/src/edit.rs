@@ -193,9 +193,12 @@ pub(crate) fn set_field(tx: &Transaction, id: i64, field: &str, v: &Value, devic
 // ------------------------------------------------------------------ log
 
 fn next_grp(tx: &Transaction) -> Result<i64> {
+    // Group ids must never be reused: the UI binds "Undo" toasts to a grp, so
+    // take the max *before* dropping the redo stack (undone groups hold the top ids).
+    let grp: i64 = tx.query_row("SELECT coalesce(max(grp), 0) + 1 FROM edit_log", [], |r| r.get(0))?;
     // a new action invalidates the redo stack
     tx.execute("DELETE FROM edit_log WHERE undone=1", [])?;
-    Ok(tx.query_row("SELECT coalesce(max(grp), 0) + 1 FROM edit_log", [], |r| r.get(0))?)
+    Ok(grp)
 }
 
 fn log(tx: &Transaction, grp: i64, op: &str, book: i64, field: Option<&str>, before: &Value, after: &Value, state: &str) -> Result<()> {
