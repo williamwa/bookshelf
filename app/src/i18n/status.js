@@ -18,76 +18,76 @@ export default {
  "ja": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "ko": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "de": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "fr": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "es": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "pt-BR": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "it": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "nl": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "pl": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "ru": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "uk": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "tr": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "vi": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "id": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  },
  "ar": {
   "status": "draft-machine",
   "reviewed": false,
-  "coverage": 0.981
+  "coverage": 0.979
  }
 }
