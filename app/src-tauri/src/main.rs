@@ -30,6 +30,7 @@
 //!   BS_ANN        annotation store file          (default <tmp>/bookshelf-m0-ann.json)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod hardening;
 mod reading;
 mod userdata;
 
@@ -344,6 +345,7 @@ fn book_file(state: &AppState, path: &str) -> Result<(&'static str, Vec<u8>), St
     let r = l.lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
     let files = l.lib.format_files(r).map_err(|e| e.to_string())?;
     let (_, p, _) = files.into_iter().find(|f| f.0 == fmt).ok_or_else(|| format!("book {id} has no {fmt}"))?;
+    let p = hardening::library_file(&l.lib, &p)?;
     let ctype = match fmt.as_str() {
         "EPUB" | "KEPUB" => "application/epub+zip",
         "PDF" => "application/pdf",
@@ -513,14 +515,16 @@ fn cover_source(state: &AppState, f: &Fast, id: i64) -> Result<(String, PathBuf,
             if !r.has_cover {
                 return Err("no cover".into());
             }
-            return Ok((r.uuid.clone(), att.root.join(&r.path).join("cover.jpg"), None));
+            return Ok((r.uuid.clone(), hardening::calibre_file(&att.root, &att.root.join(&r.path).join("cover.jpg"))?, None));
         }
     }
     let l = state.wait_lib()?;
     let lib = &l.lib;
     let row = lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
     let pdf = lib.folder.as_ref().filter(|fd| fd.primary[row] == "PDF").and_then(|fd| fd.files[row].iter().find(|x| x.0 == "PDF").map(|x| x.1.clone()));
-    Ok((lib.uuid.get(row).to_string(), lib.cover_path(row).ok_or("no cover")?, pdf))
+    let src = lib.cover_path(row).ok_or("no cover")?;
+    let src = if lib.folder.is_some() { src } else { hardening::calibre_file(&lib.root, &src)? };
+    Ok((lib.uuid.get(row).to_string(), src, pdf))
 }
 
 /// PDF cover renders are slow and PDFium is single-threaded; one at a time.
@@ -912,6 +916,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(hardening::nav_guard())
         .manage(state)
         .setup(move |app| {
             // A bare (unbundled) binary started from a terminal/harness is not
@@ -941,6 +946,9 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("book", move |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let name = pct_decode(req.uri().path());
+            if !hardening::bench_only() {
+                return responder.respond(respond(StatusCode::FORBIDDEN, "text/plain", b"bench only".to_vec(), false));
+            }
             pool2.spawn(move || {
                 let st = app.state::<Arc<AppState>>();
                 let r = safe_corpus_path(&st.corpus, &name).ok_or("bad path".to_string()).and_then(|p| std::fs::read(&p).map_err(|e| e.to_string()));
