@@ -31,6 +31,8 @@ export function refreshHistory() {
 }
 onLibraryChanged(() => refreshHistory())
 export const peekHistory = () => hist
+/** Subscribe to history changes (native menu's "Undo <what>" label). Returns unsubscribe. */
+export const onHistory = f => (subs.add(f), () => subs.delete(f))
 export function useHistory() { return useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => hist) }
 
 /** Human description of an undo group ({op, books, fields}). */

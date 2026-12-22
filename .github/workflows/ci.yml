@@ -119,6 +119,10 @@ jobs:
         working-directory: app
         run: node scripts/i18n-test.mjs && node scripts/i18n.mjs --check
 
+      - name: Native menu model (shortcut ownership, undo routing)
+        working-directory: app
+        run: node scripts/menu-test.mjs
+
       - name: Bench smoke (core, strict)
         env:
           BENCH_STRICT: "1"
