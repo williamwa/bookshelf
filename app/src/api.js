@@ -396,3 +396,34 @@ export async function pickNewLibFolder() {
   const { open } = await import('@tauri-apps/plugin-dialog')
   return open({ directory: true, multiple: false, title: t('选择一个空文件夹作为新书库') })
 }
+
+// ---------------------------------------------------------------- inbox / cleanup / merge / online (M2 slice 5)
+// Suggestion: {id, book_id|null, title, authors, kind: metadata|duplicate|broken|weak, rule, field, old, new,
+//   other_book, other_title, confidence, note, created_at}. Accepting edits is undoable (shelfUndo).
+export async function inboxList() { return isTauri ? invoke('shelf_inbox_list') : [] }
+export async function inboxCount() { return isTauri ? invoke('shelf_inbox_count') : 0 }
+export async function inboxScan(ids = null) { return isTauri ? invoke('shelf_inbox_scan', { ids }) : 0 }
+/** → {grp, applied, locked, stale, not_applicable} */
+export async function inboxAccept(ids) { return isTauri ? invoke('shelf_inbox_accept', { ids }) : null }
+export async function inboxAcceptRule(rule) { return isTauri ? invoke('shelf_inbox_accept_rule', { rule }) : null }
+/** Reject (remembered: the same suggestion is not offered again). */
+export async function inboxReject({ ids = null, rule = null }) { return isTauri ? invoke('shelf_inbox_reject', { ids, rule }) : 0 }
+export function onInboxChanged(cb) {
+  if (!isTauri) return () => {}
+  const p = listen('inbox-changed', e => cb(e.payload))
+  return () => { p.then(un => un()) }
+}
+/** {auto_rules: bool|null (null: no Bookshelf library open), auto_fetch, google_key} */
+export async function inboxSettingsGet() { return isTauri ? invoke('shelf_inbox_settings_get') : { auto_rules: true, auto_fetch: false, google_key: '' } }
+export async function inboxSettingsSet(patch) { if (isTauri) return invoke('shelf_inbox_settings_set', { autoRules: patch.auto_rules ?? null, autoFetch: patch.auto_fetch ?? null, googleKey: patch.google_key ?? null }) }
+/** Locked fields of a book: online fetch and cleanup rules never change them. */
+export async function locksGet(id) { return isTauri ? invoke('shelf_locks_get', { id }) : [] }
+export async function locksSet(id, field, on) { return isTauri ? invoke('shelf_locks_set', { id, field, on }) : [] }
+/** Merge `others` into `keep`; winners: {field: bookId | 'union'}. Undoable. → {grp, keep, trashed, files_added, fields} */
+export async function shelfMerge(keep, others, winners) { return isTauri ? invoke('shelf_merge', { keep, others, winners }) : null }
+/** → {query, current, locks, candidates:[{source, title, authors, …, cover_url, matched_by, score, fields}], errors:[[provider, msg]]} */
+export async function onlineLookup(id, query = null) { return isTauri ? invoke('shelf_online_lookup', { id, query }) : { query: {}, current: {}, locks: [], candidates: [], errors: [] } }
+/** Candidate cover as a data: URL (the webview cannot load remote images). */
+export async function onlineCover(url) { return isTauri ? invoke('shelf_online_cover', { url }) : null }
+/** Apply picked fields (+ optional cover url) as one undoable edit. → {grp, skipped:[locked fields]} */
+export async function onlineApply(id, fields, coverUrl = null) { return isTauri ? invoke('shelf_online_apply', { id, fields, coverUrl }) : null }

@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
-type St<'a> = tauri::State<'a, Arc<AppState>>;
+pub(crate) type St<'a> = tauri::State<'a, Arc<AppState>>;
 
 /// The open Bookshelf library (at most one: the active one, or the one an
 /// import is still running in after a switch — that import keeps its `Arc`).
@@ -37,7 +37,7 @@ pub fn lib_id(p: &Path) -> Option<String> {
     bs_library::peek_uuid(p).map(|u| format!("bs-{u}"))
 }
 
-fn e(x: anyhow::Error) -> String {
+pub(crate) fn e(x: anyhow::Error) -> String {
     format!("{x:#}")
 }
 
@@ -102,7 +102,7 @@ pub fn load(gen: u64, root: &Path) -> Result<(Fast, Arc<Loaded>), String> {
 }
 
 /// Republish the index of `shelf` if it is still the active library.
-fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
+pub(crate) fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
     let epoch = {
         let a = st.active.lock().unwrap();
         if !a.entry.as_ref().is_some_and(|x| x.kind == "bookshelf" && x.path == shelf.root()) {
@@ -128,7 +128,7 @@ fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
 
 /// The active library if it is a Bookshelf library. Calibre libraries and
 /// folders are read-only: the error tells the UI to offer creating one.
-fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
+pub(crate) fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
     let entry = st.active.lock().unwrap().entry.clone().ok_or("没有打开的书库")?;
     if entry.kind != "bookshelf" {
         return Err(format!("NOT_BOOKSHELF:{}", entry.kind));
@@ -136,7 +136,7 @@ fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
     open(&entry.path)
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|x| x.to_string())?
 }
 
@@ -236,6 +236,7 @@ fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {
                 }
             });
             reload(&st, &app, &shelf);
+            crate::inbox::after_import(&app, &shelf, job); // F-205/F-204: rules + opt-in auto-fetch
             match r {
                 Ok(p) => {
                     let _ = app.emit("import-progress", &p);
@@ -296,7 +297,7 @@ pub async fn shelf_job_items(state: St<'_>, job: i64) -> Result<Vec<bs_library::
 // ---------------------------------------------------------------- edits, trash, undo
 
 /// Run a mutation, then republish the index.
-async fn mutate<T: Send + 'static>(app: tauri::AppHandle, st: Arc<AppState>, f: impl FnOnce(&Shelf) -> anyhow::Result<T> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn mutate<T: Send + 'static>(app: tauri::AppHandle, st: Arc<AppState>, f: impl FnOnce(&Shelf) -> anyhow::Result<T> + Send + 'static) -> Result<T, String> {
     blocking(move || {
         let shelf = active(&st)?;
         let r = f(&shelf).map_err(e)?;

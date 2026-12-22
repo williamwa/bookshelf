@@ -13,6 +13,7 @@ import { TrashView } from './TrashView.jsx'
 import { trashBooks, startEdit, canEdit } from './edit.js'
 import { setRating } from './BatchEdit.jsx'
 import './library.css'
+import { Inbox } from '../inbox/Inbox.jsx'
 
 const PAGE = 240
 const PAD = 20
@@ -32,6 +33,7 @@ export function LibraryView({ params }) {
   const filter = params?.filter || 'all'
   if (filter === 'authors' || filter === 'series' || filter === 'tags') return <Browse kind={filter} />
   if (filter === 'trash') return <TrashView />
+  if (filter === 'inbox' && isTauri) return <Inbox />
   return <Library filter={filter} />
 }
 

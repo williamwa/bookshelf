@@ -1,0 +1,20 @@
+[package]
+name = "bs-online"
+description = "Online book metadata (Open Library, Google Books) for Bookshelf (M2, F-204)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+strsim = "0.11"
+# HTTP from Rust, not the webview (CSP). rustls + ring: no OpenSSL, no aws-lc build.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+
+[dev-dependencies]
+tempfile = "3"

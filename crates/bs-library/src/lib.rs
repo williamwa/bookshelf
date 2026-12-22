@@ -24,10 +24,13 @@
 //! directory `<short id> <title head>`, files `<Title> - <Author>.<ext>`,
 //! edits never rename; [`Library::tidy`] renames on demand and is undoable.
 
+pub mod cleanup;
 pub mod edit;
 pub mod extract;
 pub mod fsx;
 pub mod import;
+pub mod inbox;
+pub mod merge;
 pub mod opf;
 pub mod sanitize;
 pub mod schema;
