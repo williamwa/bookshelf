@@ -19,14 +19,31 @@ import { t } from '../../i18n.js'
 let loading
 // Path built at runtime: Vite dev refuses string-literal imports of files under /public.
 const FOLIATE = '/foliate-js/'
+const SHIM = '/reader-shim/'   // polyfills the vendored pdf.js needs on the system WebView (app/public/reader-shim)
 function loadFoliate() {
   loading ||= (async () => {
+    await import(/* @vite-ignore */ SHIM + 'polyfills.mjs')
     await import(/* @vite-ignore */ FOLIATE + 'view.js')
     const [{ Overlayer }, CFI] = await Promise.all([import(/* @vite-ignore */ FOLIATE + 'overlayer.js'), import(/* @vite-ignore */ FOLIATE + 'epubcfi.js')])
     return { Overlayer, CFI }
   })().catch(e => { loading = null; throw e })
   return loading
 }
+let pdfReady
+// pdf.js shares one worker port across documents; a new getDocument() throws while the previous
+// document's destroy() is still pending, so the next PDF open waits for it.
+let pdfClosing = Promise.resolve()
+/** PDF: load foliate's pdf.js glue now and hand pdf.js a worker that applies the polyfills first. */
+function preparePdf() {
+  pdfReady ||= (async () => {
+    await import(/* @vite-ignore */ FOLIATE + 'pdf.js')
+    const opts = globalThis.pdfjsLib?.GlobalWorkerOptions
+    if (opts && !opts.workerPort) opts.workerPort = new Worker(SHIM + 'worker.mjs', { type: 'module' })
+  })().catch(e => { pdfReady = null; throw e })
+  return pdfReady
+}
+const isPdf = async file => { try { return new TextDecoder().decode(await file.slice(0, 5).arrayBuffer()) === '%PDF-' } catch { return false } }
+
 /** Preload the engine (e.g. when the reader route is about to open). */
 export const preloadEngine = () => loadFoliate().catch(() => {})
 
@@ -49,7 +66,8 @@ const rolesOf = el => new Set(el?.getAttribute?.('role')?.split(/\s+/))
 const isSuper = el => {
   if (!el || el.nodeType !== 1) return false
   if (el.matches('sup')) return true
-  const va = el.ownerDocument.defaultView.getComputedStyle(el).verticalAlign
+  const win = el.ownerDocument?.defaultView; if (!win) return false
+  const va = win.getComputedStyle(el).verticalAlign
   return va === 'super' || va === 'top' || va === 'text-top' || /^\d/.test(va)
 }
 /** 'yes' (marked as a note reference), 'maybe' (looks like one: superscript link), or null. */
@@ -113,6 +131,13 @@ export class FoliateEngine {
   async open(typo) {
     const t0 = performance.now()
     const { Overlayer, CFI } = await loadFoliate()
+    if (await isPdf(this.opts.file)) {
+      await preparePdf()
+      // previous PDF's destroy should settle in a few ms; if it is stuck, swap in a fresh worker
+      const settled = await Promise.race([pdfClosing.then(() => true), new Promise(r => setTimeout(() => r(false), 1000))])
+      const opts = globalThis.pdfjsLib?.GlobalWorkerOptions
+      if (!settled && opts) { opts.workerPort?.terminate?.(); opts.workerPort = new Worker(SHIM + 'worker.mjs', { type: 'module' }); pdfClosing = Promise.resolve() }
+    }
     this.CFI = CFI; this.Overlayer = Overlayer
     const tEngine = performance.now()
     // Highlight; annotated ones (note) also get a thin dotted underline, like the demo engine's .has-note.
@@ -167,9 +192,19 @@ export class FoliateEngine {
     const located = new Promise(r => view.addEventListener('relocate', r, { once: true }))
     await view.init({ lastLocation: this.opts.lastLocation || undefined, showTextStart: true })
     // first page shown = first section document loaded and a location reported
-    await Promise.race([Promise.all([firstLoad, located]), new Promise(r => setTimeout(r, 15000))])
-    const tShown = performance.now()
-    this.timing = { engine_ms: +(tEngine - t0).toFixed(1), parse_ms: +(tParsed - tEngine).toFixed(1), first_page_ms: +(tShown - tParsed).toFixed(1), total_ms: +(tShown - t0).toFixed(1) }
+    const waited = await Promise.race([Promise.all([firstLoad, located]).then(() => 'ok'), new Promise(r => setTimeout(() => r('timeout'), 15000))])
+    let tShown = performance.now()
+    const tLocated = tShown
+    // Fixed layout: the page raster (pdf.js canvas / comic image) lands after 'load'; wait for it so the
+    // timing is "first page actually painted", not "frame created".
+    if (this.fixed) {
+      const painted = () => this.contents().some(({ doc }) => doc.querySelector('#canvas canvas') || [...doc.images].some(i => i.complete && i.naturalWidth))
+      const end = tShown + 15000
+      while (!painted() && performance.now() < end) await new Promise(r => setTimeout(r, 4))
+      tShown = performance.now()
+      if (!painted()) this.paintTimeout = true
+    }
+    this.timing = { engine_ms: +(tEngine - t0).toFixed(1), parse_ms: +(tParsed - tEngine).toFixed(1), first_page_ms: +(tShown - tParsed).toFixed(1), total_ms: +(tShown - t0).toFixed(1), located_ms: +(tLocated - tParsed).toFixed(1), ...(waited === 'ok' ? {} : { located: waited }), ...(this.paintTimeout ? { painted: false } : {}) }
     return {
       title: langStr(book.metadata?.title), author: contributor(book.metadata?.author), toc: this.toc, highlights: null,
       fixed: this.fixed, sections: book.sections.length, caps: this.caps, timing: this.timing,
@@ -179,7 +214,10 @@ export class FoliateEngine {
   destroy() {
     clearTimeout(this.flashT); this.searchGen++
     try { this.view?.close() } catch {}
-    try { this.view?.book?.destroy?.() } catch {}
+    try {
+      const done = this.view?.book?.destroy?.()
+      if (done?.then) pdfClosing = done.catch(() => {})
+    } catch {}
     this.view?.remove(); this.host.replaceChildren()
   }
 
@@ -230,7 +268,7 @@ export class FoliateEngine {
     const tocIdx = d.tocItem?.href ? this.toc.findIndex(x => x.target === d.tocItem.href) : -1
     const loc = d.location
     const n = this.view.book.sections.length
-    const page = this.fixed ? (this.view.renderer.getContents?.()[0]?.index ?? null) : null
+    const page = this.fixed ? (d.section?.current ?? null) : null
     this.cb.relocate({
       fraction: d.fraction ?? 0, chapterLabel: label, tocIdx,
       left: this.fixed && page != null ? t('第 {n} / {total} 页', { n: page + 1, total: n })
@@ -370,6 +408,23 @@ export class FoliateEngine {
     if (!c) return { index, range: null, text: null }
     const range = anchor(c.doc)
     return { index, range, text: range?.toString?.() ?? null }
+  }
+  /** Section index a CFI points into (no navigation); null if it doesn't resolve. */
+  async sectionOf(cfi) { try { const r = await this.view.resolveCFI(cfi); return Number.isInteger(r?.index) ? r.index : null } catch { return null } }
+  /** Note references (footnote/endnote links) found in the first sections: [{index, href}] (href resolved, as in 'link'). */
+  async noteRefs(max = 10, maxSections = 80) {
+    const out = [], secs = this.view?.book?.sections || []
+    for (let i = 0; i < secs.length && i < maxSections && out.length < max; i++) {
+      const s = secs[i]; if (!s.createDocument) continue
+      let doc; try { doc = await s.createDocument() } catch { continue }
+      for (const a of doc.querySelectorAll('a[href]')) {
+        if (noteRefKind(a) !== 'yes') continue
+        const raw = a.getAttribute('href')
+        out.push({ index: i, href: s.resolveHref?.(raw) ?? raw, label: a.textContent.trim() })
+        if (out.length >= max) break
+      }
+    }
+    return out
   }
   /** Plain text of a section (loads it without rendering). */
   async textOf(index) {
