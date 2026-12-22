@@ -74,9 +74,9 @@ function CalibreNote({ c, query, onReset }) {
     <div>{from}{query.trim() !== c.converted && <> · <button className="link" onClick={onReset}>{t('恢复转换结果')}</button></>}</div>
     <code title={t('Calibre 原始查询')}>{c.query}</code>
     {c.unsupported.length > 0 && <div className="warn">{t('以下部分不支持，已忽略（书架可能比 Calibre 多出一些书）：')}
-      <ul>{c.unsupported.map(x => <li key={x}>{x}</li>)}</ul></div>}
+      <ul>{c.unsupported.map(x => <li key={x}>{errMsg(x)}</li>)}</ul></div>}
     {c.approx.length > 0 && <div>{t('以下部分为近似转换：')}
-      <ul>{c.approx.map(x => <li key={x}>{x}</li>)}</ul></div>}
+      <ul>{c.approx.map(x => <li key={x}>{errMsg(x)}</li>)}</ul></div>}
   </div>
 }
 

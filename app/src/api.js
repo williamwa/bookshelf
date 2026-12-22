@@ -493,3 +493,15 @@ export async function convertInfo() { return isTauri ? invoke('convert_info') : 
 export async function convertStart(ids, target) { return isTauri ? invoke('convert_start', { ids, target }) : null }
 /** Render notes (keys [{lib, book, id}]) as 'md' | 'json' (schema bookshelf.notes/1). options: {notes, chapters, colors, dates, title, intro} */
 export async function notesExport(format, keys, options) { return invoke('notes_export', { format, keys, options }) }
+
+// ---------------------------------------------------------------- bookshelf:// links (src-tauri/src/deeplink.rs)
+/** Queued links, oldest first: [{book, loc|null} | {error: 'E:…'}]. Drains the queue. */
+export async function deeplinkTake() { return isTauri ? invoke('deeplink_take') : [] }
+/** Book key (uuid) → {id, title} in the open library. Rejects with E:DEEPLINK_NOT_FOUND|{title}. */
+export async function deeplinkResolve(book) { return invoke('deeplink_resolve', { book }) }
+/** New links were queued (call deeplinkTake). Returns unsubscribe fn. */
+export function onDeeplink(cb) {
+  if (!isTauri) return () => {}
+  const p = listen('deeplink', () => cb())
+  return () => { p.then(un => un()) }
+}

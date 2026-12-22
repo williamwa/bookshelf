@@ -181,13 +181,41 @@ function Progress({ p, onCancel }) {
   </>
 }
 
+/** The full text report in the UI language (same content as the English one Rust saves in .bookshelf/reports). */
+function fullReport(r) {
+  const c = r.coverage, L = []
+  const cols = r.custom_columns || [], a = r.annotations
+  L.push(t('Calibre → Bookshelf 迁移报告'))
+  L.push(t('来源：{path}（{access}）', { path: r.source, access: r.access }))
+  L.push(t('目标：{path}', { path: r.target }))
+  L.push(t('状态：{state}', { state: r.state }))
+  L.push(t('书：来源 {total} 本；新增 {new}，更新 {updated}，未变 {unchanged}，冲突未覆盖 {conflicts}，失败 {failed}；Calibre 中已删除 {deleted}（未删除）',
+    { total: r.books_in_source, new: r.new, updated: r.updated, unchanged: r.unchanged, conflicts: r.conflicts, failed: r.failed, deleted: r.deleted_in_source.length }))
+  L.push(t('文件：{files} 个，{size}；封面 {covers}', { files: r.files, size: mb(r.bytes), covers: r.covers }))
+  L.push(t('字段覆盖率：{p}（{m}/{c} 项一致，{books} 本已迁移）', { p: pct(c.percent), m: c.matched, c: c.checked, books: c.books_migrated }))
+  for (const [f, v] of Object.entries(c.fields || {}))
+    L.push(`  ${f.padEnd(24)} ${t('来源 {a} · 目标 {b} · 一致 {m}/{c}', { a: v.in_source, b: v.in_target, m: v.matched, c: v.checked })}  ${pct(v.checked ? v.matched * 100 / v.checked : 100)}`)
+  if (c.missing_source_files > 0) L.push(t('来源中缺失的文件：{count}', { count: c.missing_source_files }))
+  L.push(t('自定义列：{m}/{c} 已迁移', { m: cols.filter(x => x.status === 'migrated').length, c: cols.length }))
+  for (const x of cols.filter(x => x.status !== 'migrated')) L.push('  ' + t('跳过 #{label}（{name}，{type}）：{reason}', { label: x.label, name: x.name, type: x.datatype, reason: x.reason || '' }))
+  L.push(t('智能书架：{count} 个（保存的搜索 / 虚拟书库）', { count: r.shelves.length }))
+  L.push(t('阅读数据：高亮 {h}，书签 {b}，阅读位置 {p}，无法映射 {s}', { h: a.highlights, b: a.bookmarks, p: a.positions, s: a.skipped }))
+  if (r.skipped.length) { L.push(t('跳过的项目（{count}）：', { count: r.skipped.length })); for (const k of r.skipped.slice(0, 50)) L.push(`  ${k.what}: ${errMsg(k.reason)}`) }
+  if (r.warnings.length) { L.push(t('警告（{count}）：', { count: r.warnings.length })); for (const w of r.warnings.slice(0, 50)) L.push('  ' + errMsg(w)) }
+  if (c.mismatches.length) {
+    L.push(t('不一致样例（共 {count}）：', { count: c.mismatch_count }))
+    for (const m of c.mismatches.slice(0, 20)) L.push(`  #${m.calibre_id} ${m.title}: ${m.field} ${t('来源={a} 目标={b}', { a: m.source, b: m.target })}`)
+  }
+  return L.join('\n')
+}
+
 function Report({ d }) {
   const [raw, setRaw] = useState(false)
   if (!d.ok) return <>
     <div className="lib-imp-body pad err">{t('迁移失败：{error}', { error: errMsg(d.error) })}</div>
     <footer><span className="sp" /><button className="btn primary" onClick={closeOverlay}>{t('关闭')}</button></footer>
   </>
-  const { report: r, summary, merged } = d.report
+  const { report: r, merged } = d.report
   const c = r.coverage
   return <>
     <div className="lib-imp-sum">
@@ -197,7 +225,7 @@ function Report({ d }) {
       <button className="btn sm" onClick={() => setRaw(x => !x)}>{raw ? t('概览') : t('完整报告')}</button>
     </div>
     <div className="lib-imp-body pad">
-      {raw ? <pre className="mig-raw">{summary}</pre> : <>
+      {raw ? <pre className="mig-raw">{fullReport(r)}</pre> : <>
         <div className="mig-stats">
           <Stat label={t('新增')} n={r.new} />
           <Stat label={t('更新')} n={r.updated} />
@@ -212,8 +240,8 @@ function Report({ d }) {
           <li>{t('高亮 {h}、书签 {b}、阅读位置 {p}', { h: r.annotations.highlights, b: r.annotations.bookmarks, p: r.annotations.positions })}
             {merged && (merged.annotations + merged.positions + merged.carried) ? t('（本次写入阅读数据 {n} 条）', { n: merged.annotations + merged.positions + merged.carried }) : ''}</li>
         </ul>
-        {r.skipped.length > 0 && <><h4>{t('跳过的项目')}</h4><ul className="mig-notes">{r.skipped.slice(0, 50).map((s, k) => <li key={k}><b>{s.what}</b> <span className="muted">{s.reason}</span></li>)}</ul></>}
-        {r.warnings.length > 0 && <><h4>{t('警告')}</h4><ul className="mig-notes warn">{r.warnings.slice(0, 50).map((w, k) => <li key={k}>{w}</li>)}</ul></>}
+        {r.skipped.length > 0 && <><h4>{t('跳过的项目')}</h4><ul className="mig-notes">{r.skipped.slice(0, 50).map((s, k) => <li key={k}><b>{s.what}</b> <span className="muted">{errMsg(s.reason)}</span></li>)}</ul></>}
+        {r.warnings.length > 0 && <><h4>{t('警告')}</h4><ul className="mig-notes warn">{r.warnings.slice(0, 50).map((w, k) => <li key={k}>{errMsg(w)}</li>)}</ul></>}
         {c.mismatches.length > 0 && <><h4>{t('不一致的字段')}</h4><ul className="mig-notes">{c.mismatches.slice(0, 30).map((m, k) => <li key={k}>《{m.title}》 {m.field}: <span className="muted">{m.source} → {m.target}</span></li>)}</ul></>}
       </>}
     </div>

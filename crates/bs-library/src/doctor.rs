@@ -57,7 +57,7 @@ pub struct Issue {
     pub detail: String,
     /// Fix action (see the module table), or None.
     pub fix: Option<String>,
-    /// Human-readable summary (Chinese; the UI builds its own from kind/path).
+    /// Human-readable summary (English, for the CLI; the UI builds its own from kind/path/detail).
     pub message: String,
 }
 
@@ -185,8 +185,9 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
     let c = match opened {
         Ok(c) => c,
         Err(e) => {
-            let what = if db.exists() { format!("{e:#}") } else { "library.db 不存在".into() };
-            cx.push("db_unreadable", "library.db", "error", None, DB_NAME, what.clone(), Some("restore"), format!("书库数据库无法读取（{what}），可以从各书的 metadata.opf 重建"));
+            // detail: the error, or a UI code (translated by the frontend) when the file is missing
+            let (what, detail) = if db.exists() { (format!("{e:#}"), format!("{e:#}")) } else { ("library.db missing".to_string(), "E:DB_MISSING".to_string()) };
+            cx.push("db_unreadable", "library.db", "error", None, DB_NAME, detail, Some("restore"), format!("library database unreadable ({what}); it can be rebuilt from the books' metadata.opf"));
             rep.issues = cx.out;
             rep.ms = t0.elapsed().as_secs_f64() * 1000.0;
             return Ok(rep);
@@ -195,15 +196,15 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
     rep.schema_version = schema::version(&c)?;
     if rep.schema_version > rep.schema_latest {
         let d = format!("v{} > v{}", rep.schema_version, rep.schema_latest);
-        cx.push("schema_newer", "version", "error", None, DB_NAME, d.clone(), None, format!("数据库来自更新版本的 Bookshelf（{d}），请更新应用"));
+        cx.push("schema_newer", "version", "error", None, DB_NAME, d.clone(), None, format!("database is from a newer Bookshelf ({d}); update the app"));
     } else if rep.schema_version < rep.schema_latest {
         let d = format!("v{} < v{}", rep.schema_version, rep.schema_latest);
-        cx.push("schema_older", "version", "info", None, DB_NAME, d.clone(), None, format!("数据库尚未升级（{d}），打开书库时会自动升级"));
+        cx.push("schema_older", "version", "info", None, DB_NAME, d.clone(), None, format!("database not upgraded yet ({d}); it is upgraded when the library opens"));
     } else {
         let have: HashSet<String> = c.prepare("SELECT name FROM sqlite_master")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         for (ty, name, _) in expected_schema()? {
             if !have.contains(&name) {
-                cx.push("missing_table", &name, "error", None, &name, ty.clone(), Some("create"), format!("数据库缺少{}「{name}」", if ty == "table" { "表" } else { "索引" }));
+                cx.push("missing_table", &name, "error", None, &name, ty.clone(), Some("create"), format!("database lacks {} '{name}'", if ty == "table" { "table" } else { "index" }));
             }
         }
     }
@@ -217,7 +218,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
         let mut per: Vec<_> = per.into_iter().collect();
         per.sort();
         for (t, n) in per {
-            cx.push("dangling_rows", &t, "warning", None, &t, n.to_string(), Some("drop_rows"), format!("表 {t} 有 {n} 行指向不存在的记录"));
+            cx.push("dangling_rows", &t, "warning", None, &t, n.to_string(), Some("drop_rows"), format!("table {t}: {n} rows point to missing records"));
         }
     }
     let has = |t: &str| -> bool { c.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [t], |_| Ok(())).optional().ok().flatten().is_some() };
@@ -252,7 +253,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                 continue;
             }
             if top == TRASH && purged.contains(rel.as_str()) {
-                cx.push("purged_leftover", &rel, "info", None, &rel, String::new(), Some("delete"), format!("{rel}：已清空废纸篓的书，文件夹还在"));
+                cx.push("purged_leftover", &rel, "info", None, &rel, String::new(), Some("delete"), format!("{rel}: book purged from the trash, its folder is still there"));
                 continue;
             }
             // a live book whose folder sits in books/ under the trash name, etc. is handled from the book side
@@ -275,9 +276,9 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                     match found {
                         Some(f) => {
                             used.insert(f.clone());
-                            cx.push("missing_dir", &b.id.to_string(), "error", bk, &b.path, f.clone(), Some("relink"), format!("《{}》的文件夹不见了，在 {f} 找到", b.title));
+                            cx.push("missing_dir", &b.id.to_string(), "error", bk, &b.path, f.clone(), Some("relink"), format!("folder of \"{}\" is gone; found at {f}", b.title));
                         }
-                        None => cx.push("missing_dir", &b.id.to_string(), "error", bk, &b.path, String::new(), Some("forget"), format!("《{}》的文件夹不见了：{}", b.title, b.path)),
+                        None => cx.push("missing_dir", &b.id.to_string(), "error", bk, &b.path, String::new(), Some("forget"), format!("folder of \"{}\" is gone: {}", b.title, b.path)),
                     }
                     continue;
                 }
@@ -292,13 +293,13 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                         Ok(m) if m.is_file() => {
                             alive += 1;
                             if m.len() as i64 != *size {
-                                cx.push("size_mismatch", &format!("{}:{name}", b.id), "warning", bk, &rel, format!("{} ≠ {size}", m.len()), Some("accept"), format!("{rel}：大小 {} 字节，记录为 {size}", m.len()));
+                                cx.push("size_mismatch", &format!("{}:{name}", b.id), "warning", bk, &rel, format!("{} ≠ {size}", m.len()), Some("accept"), format!("{rel}: {} bytes, recorded as {size}", m.len()));
                             } else if deep {
                                 rep.bytes_hashed += m.len();
                                 match fsx::sha256_file(&p) {
                                     Ok(h) if h == *sha => {}
-                                    Ok(_) => cx.push("hash_mismatch", &format!("{}:{name}", b.id), "warning", bk, &rel, String::new(), Some("accept"), format!("{rel}：内容与导入时不同（sha256 不符）")),
-                                    Err(e) => cx.push("hash_mismatch", &format!("{}:{name}", b.id), "warning", bk, &rel, e.to_string(), None, format!("{rel}：无法读取（{e}）")),
+                                    Ok(_) => cx.push("hash_mismatch", &format!("{}:{name}", b.id), "warning", bk, &rel, String::new(), Some("accept"), format!("{rel}: content differs from import (sha256 mismatch)")),
+                                    Err(e) => cx.push("hash_mismatch", &format!("{}:{name}", b.id), "warning", bk, &rel, e.to_string(), None, format!("{rel}: unreadable ({e})")),
                                 }
                             }
                         }
@@ -308,7 +309,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                 for rel in missing {
                     let name = rel.rsplit('/').next().unwrap_or("").to_string();
                     let fix = if alive > 0 { "drop_file" } else { "forget" };
-                    cx.push("missing_file", &format!("{}:{name}", b.id), "error", bk, &rel, String::new(), Some(fix), format!("{rel}：文件不见了"));
+                    cx.push("missing_file", &format!("{}:{name}", b.id), "error", bk, &rel, String::new(), Some(fix), format!("{rel}: file is gone"));
                 }
                 // unknown things inside the folder
                 let known: HashSet<&str> = fl.iter().map(|f| f.0.as_str()).collect();
@@ -318,13 +319,13 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                         continue;
                     }
                     if n == IMPORT_MARKER {
-                        cx.push("stray_marker", &b.id.to_string(), "info", bk, &rel, String::new(), Some("delete"), format!("{rel}：导入标记未清除"));
+                        cx.push("stray_marker", &b.id.to_string(), "info", bk, &rel, String::new(), Some("delete"), format!("{rel}: import marker left behind"));
                     } else if n.ends_with(".part") {
-                        cx.push("partial_file", &format!("{}:{n}", b.id), "info", bk, &rel, String::new(), Some("delete"), format!("{rel}：未完成的临时文件"));
+                        cx.push("partial_file", &format!("{}:{n}", b.id), "info", bk, &rel, String::new(), Some("delete"), format!("{rel}: unfinished temporary file"));
                     } else if n.starts_with('.') && !is_dir {
                         continue; // .DS_Store and friends
                     } else {
-                        cx.push("orphan_file", &format!("{}:{n}", b.id), "warning", bk, &rel, String::new(), Some("quarantine"), format!("{rel}：书库不认识的{}", if is_dir { "文件夹" } else { "文件" }));
+                        cx.push("orphan_file", &format!("{}:{n}", b.id), "warning", bk, &rel, String::new(), Some("quarantine"), format!("{rel}: {} unknown to the library", if is_dir { "folder" } else { "file" }));
                     }
                 }
                 if covers.contains(&b.id) {
@@ -332,7 +333,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                     let ok = image::ImageReader::open(&p).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.into_dimensions().ok()).is_some_and(|(w, h)| w > 0 && h > 0);
                     if !ok {
                         let d = if p.exists() { "unreadable" } else { "missing" };
-                        cx.push("broken_cover", &b.id.to_string(), "warning", bk, &format!("{}/cover.jpg", b.path), d.into(), Some("drop_cover"), format!("《{}》的封面{}", b.title, if p.exists() { "无法读取" } else { "文件不见了" }));
+                        cx.push("broken_cover", &b.id.to_string(), "warning", bk, &format!("{}/cover.jpg", b.path), d.into(), Some("drop_cover"), format!("cover of \"{}\" {}", b.title, if p.exists() { "unreadable" } else { "is gone" }));
                     }
                 }
             }
@@ -343,9 +344,9 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                     match found {
                         Some(f) => {
                             used.insert(f.clone());
-                            cx.push("trash_missing", &b.id.to_string(), "warning", bk, t, f.clone(), Some("relink"), format!("废纸篓里的《{}》不在 {t}，在 {f} 找到", b.title));
+                            cx.push("trash_missing", &b.id.to_string(), "warning", bk, t, f.clone(), Some("relink"), format!("\"{}\" in the trash is not at {t}; found at {f}", b.title));
                         }
-                        None => cx.push("trash_missing", &b.id.to_string(), "warning", bk, t, String::new(), Some("forget"), format!("废纸篓里的《{}》文件夹不见了", b.title)),
+                        None => cx.push("trash_missing", &b.id.to_string(), "warning", bk, t, String::new(), Some("forget"), format!("folder of \"{}\" in the trash is gone", b.title)),
                     }
                 }
             }
@@ -361,16 +362,16 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
         let kind = if in_trash { "trash_orphan" } else { "orphan_dir" };
         // half-imported (crash before commit): recovery deletes these on open
         if root.join(rel).join(IMPORT_MARKER).exists() {
-            cx.push(kind, rel, "info", None, rel, "import".into(), Some("delete"), format!("{rel}：中断的导入留下的文件夹"));
+            cx.push(kind, rel, "info", None, rel, "import".into(), Some("delete"), format!("{rel}: folder left by an interrupted import"));
             continue;
         }
         let adoptable = uuid.as_deref().is_some_and(|u| !known_uuid.contains_key(u)) && crate::restore::read_dir_book(root, rel).is_some();
         let (fix, msg) = if adoptable {
-            ("adopt", format!("{rel}：不在书库记录里，但有 metadata.opf，可以收回{}", if in_trash { "废纸篓" } else { "书库" }))
+            ("adopt", format!("{rel}: not in the library records but has a metadata.opf; can be adopted into the {}", if in_trash { "trash" } else { "library" }))
         } else if let Some(b) = uuid.as_deref().and_then(|u| known_uuid.get(u)) {
-            ("quarantine", format!("{rel}：《{}》的多余副本", b.title))
+            ("quarantine", format!("{rel}: extra copy of \"{}\"", b.title))
         } else {
-            ("quarantine", format!("{rel}：书库不认识的文件夹"))
+            ("quarantine", format!("{rel}: folder unknown to the library"))
         };
         cx.push(kind, rel, "warning", None, rel, uuid.clone().unwrap_or_default(), Some(fix), msg);
     }
@@ -379,7 +380,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
         for (n, is_dir) in list {
             if !is_dir && !n.starts_with('.') {
                 let rel = format!("{top}/{n}");
-                cx.push("orphan_file", &rel, "warning", None, &rel, String::new(), Some("quarantine"), format!("{rel}：书库不认识的文件"));
+                cx.push("orphan_file", &rel, "warning", None, &rel, String::new(), Some("quarantine"), format!("{rel}: file unknown to the library"));
             }
         }
     }
@@ -393,7 +394,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
                 continue;
             }
             let rel = format!("{META_DIR}/{sub}/{n}");
-            cx.push("leftover_staging", &rel, "info", None, &rel, String::new(), Some("delete"), format!("{rel}：中断的导入或整理留下的临时文件"));
+            cx.push("leftover_staging", &rel, "info", None, &rel, String::new(), Some("delete"), format!("{rel}: temporary file left by an interrupted import or tidy-up"));
         }
     }
     rep.issues = cx.out;

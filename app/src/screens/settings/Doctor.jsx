@@ -83,7 +83,7 @@ export function DoctorRows() {
         <span className="dot" />
         <span className="b">
           <b>{kinds[i.kind] || i.kind}{i.title ? ` 《${i.title}》` : ''}</b>
-          <small className="mono">{i.path}{i.detail && i.fix !== 'relink' ? ` · ${i.detail}` : ''}</small>
+          <small className="mono">{i.path}{i.detail && i.fix !== 'relink' ? ` · ${errMsg(i.detail)}` : ''}</small>
         </span>
         {i.fix && <span className="fx">{fixes[i.fix] || i.fix}{i.fix === 'relink' && i.detail ? ` → ${i.detail}` : ''}</span>}
       </label>)}

@@ -60,21 +60,22 @@ pub struct ConvertCtx<'a> {
     pub custom: Option<&'a [(String, String)]>,
 }
 
-pub const R_FIELD: &str = "不支持的字段";
-pub const R_REGEX: &str = "正则表达式过于复杂";
-pub const R_DATE: &str = "无法识别的日期";
-pub const R_REL_DATE: &str = "不支持的相对日期";
-pub const R_CUSTOM: &str = "未迁移的自定义列";
-pub const R_SEARCH: &str = "找不到引用的保存搜索或虚拟书库";
-pub const R_CYCLE: &str = "保存搜索循环引用";
-pub const R_IDENT: &str = "只支持 ISBN 标识符";
-pub const R_VALUE: &str = "不支持的取值";
-pub const A_TAG_TREE: &str = "层级标签按前缀近似匹配";
-pub const A_REGEX: &str = "正则表达式按文字近似匹配";
-pub const A_YESTERDAY: &str = "“昨天”按最近 2 天近似";
-pub const A_PARENS: &str = "括号不匹配，已自动修正";
-pub const A_IDENT: &str = "“有任何标识符”按“有 ISBN”近似";
-pub const A_TODAY_EQ: &str = "按天比较的相对日期按时间段近似";
+/// Issue reasons: UI codes (`E:CQ_…`), translated by the frontend (app/src/errors.js).
+pub const R_FIELD: &str = "E:CQ_R_FIELD";
+pub const R_REGEX: &str = "E:CQ_R_REGEX";
+pub const R_DATE: &str = "E:CQ_R_DATE";
+pub const R_REL_DATE: &str = "E:CQ_R_REL_DATE";
+pub const R_CUSTOM: &str = "E:CQ_R_CUSTOM";
+pub const R_SEARCH: &str = "E:CQ_R_SEARCH";
+pub const R_CYCLE: &str = "E:CQ_R_CYCLE";
+pub const R_IDENT: &str = "E:CQ_R_IDENT";
+pub const R_VALUE: &str = "E:CQ_R_VALUE";
+pub const A_TAG_TREE: &str = "E:CQ_A_TAG_TREE";
+pub const A_REGEX: &str = "E:CQ_A_REGEX";
+pub const A_YESTERDAY: &str = "E:CQ_A_YESTERDAY";
+pub const A_PARENS: &str = "E:CQ_A_PARENS";
+pub const A_IDENT: &str = "E:CQ_A_IDENT";
+pub const A_TODAY_EQ: &str = "E:CQ_A_TODAY_EQ";
 
 // ---------------------------------------------------------------- lexer
 
