@@ -146,7 +146,7 @@ pub async fn kindle_test(smtp: Smtp, password: Option<String>) -> Result<(), Str
     .await
 }
 
-/// Export metadata of row `r` for `bs_epubout::prepare`.
+/// Export metadata of row `r` for `bs_epubout::prepare` (send to Kindle, devices, KEPUB conversion).
 pub(crate) fn out_meta(lib: &bs_calibre::Library, r: usize) -> bs_epubout::OutMeta {
     let names = |links: &bs_calibre::Links, d: &bs_calibre::Dict| -> Vec<String> { links.of(r).iter().map(|&i| d.name.get(i as usize).to_string()).collect() };
     let series = dict_opt(&lib.dict_series, lib.series[r]);
@@ -161,6 +161,8 @@ pub(crate) fn out_meta(lib: &bs_calibre::Library, r: usize) -> bs_epubout::OutMe
         tags: names(&lib.tags, &lib.dict_tags),
         isbn: isbn(lib, r),
         uuid: Some(lib.uuid.get(r).to_string()).filter(|s| !s.is_empty()),
+        // what the library says wins: tags/series removed in Bookshelf don't linger in the sent file
+        replace: true,
     }
 }
 

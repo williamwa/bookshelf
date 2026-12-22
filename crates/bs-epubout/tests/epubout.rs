@@ -155,6 +155,7 @@ fn full_meta() -> OutMeta {
         tags: vec!["Fiction".into(), "Sci-Fi".into()],
         isbn: Some("978-3-16-148410-0".into()),
         uuid: Some("0192f0c4-aaaa-7bbb-8ccc-123456789abc".into()),
+        ..Default::default()
     }
 }
 
@@ -394,6 +395,31 @@ fn make_custom(path: &Path, opf: &str) {
     w.start_file("OEBPS/text/ch2.xhtml", defl).unwrap();
     w.write_all(CH2.as_bytes()).unwrap();
     w.finish().unwrap();
+}
+
+#[test]
+fn replace_clears_removed_fields() {
+    for v3 in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (src, mid, keep, cleared) = (d.path().join("in.epub"), d.path().join("mid.epub"), d.path().join("keep.epub"), d.path().join("clear.epub"));
+        make_epub(&src, v3);
+        prepare(&src, &mid, &full_meta(), None, &Options::default()).unwrap();
+        // the user then removed tags, series, publisher and description in the library
+        let base = OutMeta { title: "T".into(), authors: vec!["A".into()], ..Default::default() };
+        prepare(&mid, &keep, &base, None, &Options::default()).unwrap();
+        prepare(&mid, &cleared, &OutMeta { replace: true, ..base.clone() }, None, &Options::default()).unwrap();
+        let k = get(&entries(&keep), "OEBPS/content.opf").unwrap();
+        assert!(k.contains("Sci-Fi") && k.contains("The Saga") && k.contains("Pub House"), "default keeps the file's values\n{k}");
+        let c = get(&entries(&cleared), "OEBPS/content.opf").unwrap();
+        xml_well_formed(&c).unwrap_or_else(|e| panic!("{e}\n{c}"));
+        for gone in ["Sci-Fi", "Fiction", "The Saga", "calibre:series", "belongs-to-collection", "group-position", "Pub House", "bold"] {
+            assert!(!c.contains(gone), "v3={v3}: {gone} should be gone\n{c}");
+        }
+        let m = bs_library::extract::epub(&cleared).unwrap();
+        assert_eq!(m.title.as_deref(), Some("T"));
+        assert_eq!(m.authors, vec!["A".to_string()]);
+        assert!(c.contains("language>fr<"), "language is never removed\n{c}");
+    }
 }
 
 #[test]

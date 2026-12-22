@@ -29,6 +29,11 @@ pub struct OutMeta {
     pub isbn: Option<String>,
     /// Bookshelf book id, written as an extra identifier so a book on a device can be matched back.
     pub uuid: Option<String>,
+    /// The library is the source of truth: an empty `tags` / `series` / `publisher` / `description`
+    /// removes what the file has (otherwise empty means "leave the file's value"). Title, authors and
+    /// language are never removed (the package needs them).
+    #[serde(default)]
+    pub replace: bool,
 }
 
 #[derive(Debug, Clone, Default)]
