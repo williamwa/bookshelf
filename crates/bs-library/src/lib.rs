@@ -31,6 +31,7 @@ pub mod import;
 pub mod opf;
 pub mod sanitize;
 pub mod schema;
+pub mod shelves;
 
 use std::collections::HashMap;
 use std::fs::File;
