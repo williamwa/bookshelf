@@ -27,7 +27,8 @@
 //!   Calibre; stored ratings are 0–10)
 //! * an unknown `xx:` prefix is plain text (`re:zero` searches for "re:zero");
 //!   a field with an empty value (`author:` while typing) is ignored
-//! * not supported yet: `or`, parentheses, custom columns `#x:`, dates
+//! * `OR`, parentheses, dates, languages, reading status: see [`crate::query`]
+//!   (a superset evaluated on top of this module); custom columns `#x:` not yet
 //!
 //! ## Pinyin
 //!
@@ -514,7 +515,7 @@ fn word_start(b: &[u8], p: usize) -> bool {
 // ---------------------------------------------------------------- evaluation
 
 /// A clause prepared against one library.
-struct Prepared<'a> {
+pub(crate) struct Prepared<'a> {
     c: &'a Clause,
     finder: Option<Finder<'a>>,
     /// rows matched by ISBN (tier by prefix/substring), for `isbn:` and
@@ -527,7 +528,7 @@ struct Prepared<'a> {
 }
 
 impl Library {
-    fn prepare<'a>(&self, c: &'a Clause) -> Prepared<'a> {
+    pub(crate) fn prepare<'a>(&self, c: &'a Clause) -> Prepared<'a> {
         let mut p = Prepared { c, finder: None, isbn: None, py_authors: vec![], py_series: vec![], py_title: false, fmt_mask: 0 };
         match c.field {
             Field::Any | Field::Title | Field::Author | Field::Tag | Field::Series | Field::Publisher => {
@@ -669,7 +670,7 @@ impl Library {
     /// First positive clause over all rows. Text clauses scan the whole
     /// haystack arena once with SIMD memmem and only look at rows that
     /// contain the term; pinyin adds the (few) rows with Han text.
-    fn scan_all(&self, p: &Prepared) -> Vec<u8> {
+    pub(crate) fn scan_all(&self, p: &Prepared) -> Vec<u8> {
         let n = self.len();
         let mut tiers = vec![NO; n];
         match (&p.finder, p.c.field) {

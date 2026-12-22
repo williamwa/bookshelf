@@ -649,6 +649,7 @@ pub mod attach;
 pub mod fold;
 pub mod builder;
 pub mod folder;
+pub mod query;
 pub mod search;
 pub mod sort;
 
