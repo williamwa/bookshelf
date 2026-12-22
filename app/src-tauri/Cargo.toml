@@ -21,6 +21,9 @@ bs-library = { path = "../../crates/bs-library" }
 bs-online = { path = "../../crates/bs-online" }
 bs-search = { path = "../../crates/bs-search" }
 bs-text = { path = "../../crates/bs-text" }
+bs-device = { path = "../../crates/bs-device" }
+bs-epubout = { path = "../../crates/bs-epubout" }
+tempfile = "3"
 tauri = { version = "2", features = [] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff"] }
 tauri-plugin-dialog = "2"

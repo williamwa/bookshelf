@@ -406,6 +406,8 @@ dependencies = [
  "anyhow",
  "block2",
  "bs-calibre",
+ "bs-device",
+ "bs-epubout",
  "bs-library",
  "bs-online",
  "bs-pdf",
@@ -425,6 +427,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "tauri-plugin-updater",
+ "tempfile",
 ]
 
 [[package]]

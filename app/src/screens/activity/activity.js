@@ -26,7 +26,7 @@ const recount = () => { running = jobs.filter(j => j.state === 'running').length
 /** Jobs started/retried from the activity centre (their screens don't toast them). */
 const mine = new Set()
 // kinds whose own screens already toast the end (import / migration panels, content search)
-const toastedElsewhere = j => j.kind === 'import' || j.kind === 'migrate' || (j.kind === 'fts' && get().route?.params?.filter === 'content') || j.kind === 'online-lookup'
+const toastedElsewhere = j => j.kind === 'import' || j.kind === 'migrate' || (j.kind === 'fts' && get().route?.params?.filter === 'content') || j.kind === 'online-lookup' || j.kind.startsWith('device-') // device jobs: screens/devices/devices.js
 
 let started = false
 export function initActivity() {
@@ -57,9 +57,10 @@ function finished(j) {
 export const kindLabel = k => ({
   import: t('导入'), migrate: t('从 Calibre 迁移'), fts: t('全文索引'), 'inbox-scan': t('待整理检查'),
   'online-lookup': t('联网查询元数据'), autofetch: t('联网补全元数据'),
+  'device-send': t('发送到设备'), 'device-notes': t('导入设备笔记'),
 }[k] || t('后台任务'))
 
-export const kindIcon = k => ({ import: 'import', migrate: 'lib', fts: 'search', 'inbox-scan': 'inbox', 'online-lookup': 'sparkle', autofetch: 'sync' }[k] || 'pulse')
+export const kindIcon = k => ({ import: 'import', migrate: 'lib', fts: 'search', 'inbox-scan': 'inbox', 'online-lookup': 'sparkle', autofetch: 'sync', 'device-send': 'dev', 'device-notes': 'note' }[k] || 'pulse')
 
 export const stateLabel = s => ({ running: t('进行中'), done: t('已完成'), failed: t('失败'), cancelled: t('已取消'), interrupted: t('已中断') }[s] || s)
 

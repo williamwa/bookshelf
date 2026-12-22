@@ -15,6 +15,7 @@ import { TrashView } from './TrashView.jsx'
 import { trashBooks, startEdit, canEdit } from './edit.js'
 import { setRating } from './BatchEdit.jsx'
 import './library.css'
+import { sendAt } from '../devices/devices.js'
 import { Inbox } from '../inbox/Inbox.jsx'
 
 const PAGE = 240
@@ -224,7 +225,7 @@ function Library({ filter }) {
       e.stopPropagation()
       const r = lib.rowAt(i); if (!r) return
       if (act === 'read') openBook(i, true)
-      else if (act === 'send') wip(t('发送到设备'))
+      else if (act === 'send') sendAt(e.target.closest('[data-act]'), selSet.has(r.id) ? selection : [r.id])
       else if (act === 'more') { if (!selSet.has(r.id)) pick(i); const b = e.target.closest('[data-act]').getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: bookMenu(r, selSet.has(r.id) ? selection.length : 1) }) }
       return
     }

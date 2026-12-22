@@ -1,8 +1,13 @@
-// Device page (UI.md §4.8). All demo: mock.devices + mock.books; actions → wip / simulated progress.
+// Device page (UI.md §4.8). In the app: real USB readers (UsbDevices.jsx, F-301/F-303/F-307).
+// The browser preview keeps the demo below (mock.devices + mock.books; actions → wip / simulated progress);
+// EmailDevice (Send to Kindle) stays a demo until F-305.
 import { useEffect, useRef, useState } from 'react'
 import { nav } from '../../store.js'
 import { Icon, toast, wip } from '../../ui/kit.jsx'
-import { devices, books, shelves, rnd } from '../../mock.js'
+import { isTauri } from '../../api.js'
+import { books, shelves, rnd } from '../../mock.js'
+import { useDevices } from './devices.js'
+import { UsbDevice as RealDevice, NoDevices } from './UsbDevices.jsx'
 import { Cover, Pill, Row, Seg, Select, Toggle, useLocal } from '../settings/controls.jsx'
 import { t, tn } from '../../i18n.js'
 import './devices.css'
@@ -10,7 +15,9 @@ import './devices.css'
 const gb = s => parseFloat(String(s || '0')) || 0
 
 export function Devices({ params = {} }) {
-  const d = devices.find(x => x.id === params.id) || devices[0]
+  const devices = useDevices()
+  const d = devices.find(x => x.id === params.id) || devices.find(x => x.connected) || devices[0]
+  if (isTauri) return <div className="dv">{d ? <RealDevice key={d.id} d={d} /> : <NoDevices />}</div>
   if (!d) return <div className="placeholder">{t('没有设备')}</div>
   return <div className="dv">
     {d.kind === 'email' ? <EmailDevice d={d} /> : d.connected ? <UsbDevice d={d} /> : <OfflineDevice d={d} />}

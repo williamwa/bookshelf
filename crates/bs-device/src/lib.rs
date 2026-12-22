@@ -546,6 +546,49 @@ pub fn target_rel(kind: Kind, title: &str, authors: &[String], ext: &str, uuid: 
     format!("{dir}/{base} ({short}).{ext}")
 }
 
+/// How a library book goes to a device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SendPlan {
+    /// Copy this library format as is.
+    Copy(String),
+    /// EPUB → `bs_epubout::prepare(kepub)` → `.kepub.epub` (Kobo).
+    Kepub,
+    /// EPUB → `bs_epubout::prepare` → `ebook-convert` → AZW3 (Kindle).
+    ConvertAzw3,
+    /// Kindle, only EPUB in the library, no `ebook-convert` found.
+    NeedsConverter,
+    /// No format the device can read.
+    Unsupported,
+}
+
+/// Pick the library format to send. `fmts`: the book's formats (upper case).
+pub fn plan_send(kind: Kind, fmts: &[String], has_converter: bool) -> SendPlan {
+    let has = |f: &str| fmts.iter().any(|x| x == f);
+    let first = |order: &[&str]| order.iter().find(|f| has(f)).map(|f| SendPlan::Copy(f.to_string()));
+    match kind {
+        Kind::Kobo => {
+            if has("KEPUB") {
+                SendPlan::Copy("KEPUB".into())
+            } else if has("EPUB") {
+                SendPlan::Kepub
+            } else {
+                first(&["PDF", "CBZ", "CBR", "MOBI", "TXT", "RTF", "HTML"]).unwrap_or(SendPlan::Unsupported)
+            }
+        }
+        Kind::Kindle => {
+            if let Some(p) = first(&["AZW3", "AZW", "MOBI"]) {
+                return p;
+            }
+            let epub = has("EPUB") || has("KEPUB");
+            if epub && has_converter {
+                return SendPlan::ConvertAzw3;
+            }
+            first(&["PDF", "TXT"]).unwrap_or(if epub { SendPlan::NeedsConverter } else { SendPlan::Unsupported })
+        }
+        Kind::Mtp => SendPlan::Unsupported,
+    }
+}
+
 /// Resolve a device-relative path, refusing anything that could leave the
 /// device root or touch the device's own folders.
 pub fn device_path(d: &Device, rel: &str) -> Result<PathBuf> {
@@ -616,6 +659,25 @@ pub fn delete_book(d: &Device, rel: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+
+    #[test]
+    fn plans() {
+        let f = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(plan_send(Kind::Kobo, &f(&["PDF", "EPUB"]), false), SendPlan::Kepub);
+        assert_eq!(plan_send(Kind::Kobo, &f(&["PDF", "MOBI"]), false), SendPlan::Copy("PDF".into()));
+        assert_eq!(plan_send(Kind::Kobo, &f(&["AZW3"]), true), SendPlan::Unsupported);
+        assert_eq!(plan_send(Kind::Kindle, &f(&["EPUB", "MOBI", "AZW3"]), true), SendPlan::Copy("AZW3".into()));
+        assert_eq!(plan_send(Kind::Kindle, &f(&["EPUB", "PDF"]), true), SendPlan::ConvertAzw3);
+        assert_eq!(plan_send(Kind::Kindle, &f(&["EPUB", "PDF"]), false), SendPlan::Copy("PDF".into()));
+        assert_eq!(plan_send(Kind::Kindle, &f(&["EPUB"]), false), SendPlan::NeedsConverter);
+        assert_eq!(plan_send(Kind::Kindle, &f(&["CBZ"]), false), SendPlan::Unsupported);
+        assert_eq!(plan_send(Kind::Mtp, &f(&["PDF"]), true), SendPlan::Unsupported);
+    }
 }
 
 #[cfg(test)]

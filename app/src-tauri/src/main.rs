@@ -48,6 +48,7 @@ mod crash;
 mod updates;
 mod txt;
 mod doctor;
+mod devices;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -1071,7 +1072,8 @@ fn main() {
             fts::fts_status, fts::fts_build, fts::fts_cancel, fts::fts_delete, fts::fts_search,
             migrate::shelf_migrate_preview, migrate::shelf_migrate_start, migrate::shelf_migrate_report,
             prefs::prefs_get, prefs::prefs_set, jobs::jobs_list, jobs::job_cancel, jobs::job_retry, jobs::job_errors, jobs::jobs_clear, reading::reading_stats,
-            crash::crash_report_js, crash::crash_list, crash::crash_get, crash::crash_delete, crash::crash_open_folder, updates::update_status, updates::update_check, updates::update_install])
+            crash::crash_report_js, crash::crash_list, crash::crash_get, crash::crash_delete, crash::crash_open_folder, updates::update_status, updates::update_check, updates::update_install,
+            devices::devices_list, devices::device_books, devices::device_send, devices::device_delete, devices::device_import, devices::device_eject, devices::device_forget, devices::device_converter])
         .run(ctx)
         .expect("error while running tauri application");
 }

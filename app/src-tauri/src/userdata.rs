@@ -368,6 +368,52 @@ impl Store {
         Ok(a)
     }
 
+    /// Import an annotation from a device (Kobo / Kindle) without touching
+    /// what the user already has: a new id is inserted; an existing one only
+    /// gets its note filled when the stored note is empty (a note added on the
+    /// device after the highlight was imported). Returns 0 skipped, 1 added,
+    /// 2 note filled — importing the same data again changes nothing.
+    pub fn import_ann(&self, b: &BookRef, a: &Ann) -> R<u8> {
+        if a.id.is_empty() || !matches!(a.kind.as_str(), "hl" | "bookmark") {
+            return Err(format!("无效的标注：{}", a.id));
+        }
+        let now = now_ms();
+        let c = self.db.lock().unwrap();
+        let note: Option<String> =
+            c.query_row("SELECT note FROM anns WHERE lib=?1 AND book=?2 AND id=?3", params![b.lib, b.book, a.id], |r| r.get(0)).optional().map_err(e)?;
+        match note {
+            Some(n) if n.is_empty() && !a.note.is_empty() => {
+                c.execute("UPDATE anns SET note=?4, updated=?5 WHERE lib=?1 AND book=?2 AND id=?3", params![b.lib, b.book, a.id, a.note, now]).map_err(e)?;
+                Ok(2)
+            }
+            Some(_) => Ok(0),
+            None => {
+                Self::touch_book(&c, b)?;
+                c.execute(
+                    &format!("INSERT INTO anns(lib, book, {ANN_COLS}) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)"),
+                    params![
+                        b.lib,
+                        b.book,
+                        a.id,
+                        a.kind,
+                        a.cfi,
+                        a.color,
+                        a.text,
+                        a.note,
+                        a.chapter,
+                        a.pos,
+                        a.fraction,
+                        a.extra.as_ref().map(|x| x.to_string()),
+                        if a.created > 0 { a.created } else { now },
+                        now
+                    ],
+                )
+                .map_err(e)?;
+                Ok(1)
+            }
+        }
+    }
+
     /// Carry a book's reading data to another key (Calibre → Bookshelf
     /// migration). Data already at the target wins: progress/status fill
     /// only empty fields, annotations with the same id are kept. Returns
@@ -467,6 +513,31 @@ mod tests {
             created: 0,
             updated: 0,
         }
+    }
+
+    #[test]
+    fn import_is_idempotent() {
+        let s = Store::memory();
+        let b = bk("L1", "u1");
+        let mut a = ann("kindle-1", 1.0);
+        a.cfi = String::new();
+        a.created = 1_700_000_000_000;
+        assert_eq!(s.import_ann(&b, &a).unwrap(), 1);
+        assert_eq!(s.import_ann(&b, &a).unwrap(), 0);
+        // a note that appeared on the device later fills the empty note once
+        a.note = "傲慢才是".into();
+        assert_eq!(s.import_ann(&b, &a).unwrap(), 2);
+        assert_eq!(s.import_ann(&b, &a).unwrap(), 0);
+        // the user's own edit is never overwritten
+        let mut mine = s.anns("L1", "u1").unwrap().remove(0);
+        assert_eq!((mine.note.as_str(), mine.created), ("傲慢才是", 1_700_000_000_000));
+        mine.note = "我的改写".into();
+        s.put(&b, mine).unwrap();
+        a.note = "device".into();
+        assert_eq!(s.import_ann(&b, &a).unwrap(), 0);
+        assert_eq!(s.anns("L1", "u1").unwrap()[0].note, "我的改写");
+        a.kind = "x".into();
+        assert!(s.import_ann(&b, &a).is_err());
     }
 
     #[test]

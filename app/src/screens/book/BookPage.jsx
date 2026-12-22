@@ -5,6 +5,7 @@ import { bookDetail, coverUrl, readingMeta, readingGet, setReadingStatus, annDel
 import { books as mockBooks, HL_COLORS } from '../../mock.js'
 import { Icon, GenCover, toast, wip } from '../../ui/kit.jsx'
 import { t, tn, fmtDate as fmtLocaleDate } from '../../i18n.js'
+import { sendAt } from '../devices/devices.js'
 import './book.css'
 
 const langName = l => ({ zho: t('中文'), chi: t('中文'), zh: t('中文'), eng: 'English', en: 'English', jpn: '日本語', ja: '日本語', fra: 'Français', deu: 'Deutsch', spa: 'Español', rus: 'Русский', kor: '한국어' })[l]
@@ -141,7 +142,7 @@ export function BookPage({ params = {} }) {
           <button className="btn primary big" onClick={read}>
             <Icon name="book" />{!started ? t('开始阅读') : progress >= 100 ? t('重新阅读') : t('继续阅读 · {p}%', { p: progress })}
           </button>
-          <button className="btn big" onClick={() => wip(t('发送到设备'))}><Icon name="dev" />{t('发送到设备')} ▾</button>
+          <button className="btn big" onClick={e => sendAt(e.currentTarget, [id])}><Icon name="dev" />{t('发送到设备')}</button>
           <button className="btn big" onClick={() => wip(t('格式转换'))}><Icon name="sync" />{t('转换')}</button>
           <button className="btn big" onClick={() => wip(t('编辑元数据'))}><Icon name="edit" />{t('编辑')}</button>
         </div>
