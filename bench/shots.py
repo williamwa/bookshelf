@@ -34,6 +34,7 @@ CONFIGS = [
 I18N_SCENES = ["wall", "list", "book", "home", "notes", "settings", "devices", "palette", "menu", "onboarding", "reader"]
 # --m2: M2 screens on a Bookshelf library (edit, batch, inbox, trash, shelves, full-text, migrate, activity, doctor)
 M2_SCENES = ["wall", "home", "edit", "batch", "inbox", "trash", "content", "shelf", "migrate", "activity", "maint", "menu"]
+M3_SCENES = ["devices", "devkobo", "devkindle", "devsettings", "kindle", "convert", "notes"]
 CONFIGS_M2 = [{"name": l, "lang": l, "theme": "light", "scenes": M2_SCENES} for l in ["zh", "en"]]
 CONFIGS_I18N = [{"name": l, "lang": l, "theme": "light", "scenes": I18N_SCENES, "pq": "a"} for l in ["ja", "de", "ar"]]
 
@@ -56,6 +57,7 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "docs/images"))
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--i18n", action="store_true", help="UI-language layout check (ja/de/ar…) instead of README shots")
+    ap.add_argument("--m3", action="store_true", help="M3 screens (set BS_DEVICE_DIRS for fake devices)")
     ap.add_argument("--m2", action="store_true", help="M2 screens (use a Bookshelf library) in zh/en, or --langs")
     ap.add_argument("--langs", nargs="*", help="with --i18n: languages to shoot (default ja de ar)")
     a = ap.parse_args()
@@ -66,7 +68,9 @@ def main():
     subprocess.run(["swiftc", "-O", "-o", swift_bin, str(tmp / "w.swift")], check=True)
     data = tmp / "data"  # shared by configs, so highlights made in `en` show up later
     configs = CONFIGS
-    if a.m2:
+    if a.m3:
+        configs = [{"name": "m3-" + l, "lang": l, "theme": "light", "scenes": M3_SCENES} for l in (a.langs or ["zh", "en"])]
+    elif a.m2:
         configs = [{**CONFIGS_M2[0], "name": "m2-" + l, "lang": l} for l in (a.langs or ["zh", "en"])]
     elif a.i18n:
         configs = [{**CONFIGS_I18N[0], "name": l, "lang": l} for l in a.langs] if a.langs else CONFIGS_I18N

@@ -463,7 +463,8 @@ pub fn list_books(d: &Device, cache: &mut MetaCache) -> Result<Vec<DeviceBook>> 
         let k = by_path.get(&rel).copied();
         let fm = cache.get(&p, &fmt, md.len(), mtime(&md));
         let (title, authors) = match k {
-            Some(k) if !k.title.is_empty() => (k.title.clone(), kobo::split_authors(&k.attribution)),
+            // the Kobo DB wins, but an empty Attribution (sideloaded oddities) falls back to the file's authors
+            Some(k) if !k.title.is_empty() => (k.title.clone(), Some(kobo::split_authors(&k.attribution)).filter(|a| !a.is_empty()).unwrap_or(fm.authors)),
             _ => (fm.title, fm.authors),
         };
         seen.insert(rel.clone());

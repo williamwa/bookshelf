@@ -1,7 +1,7 @@
 // "转换格式…" (overlay 'convert', props {ids, target?}): convert with the user's own Calibre
 // ebook-convert (KEPUB is built in). Runs as a background job; the result is added as another
 // format of the same book (undoable). Calibre / folder libraries are read-only → disabled with the reason.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { closeOverlay, get } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { bookDetail, convertInfo, convertStart, openExternal, isNotShelf } from '../../api.js'
@@ -31,6 +31,15 @@ export function ConvertDialog({ ids = [], target: initial = 'EPUB' }) {
     const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); closeOverlay() } }
     addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey)
   }, [])
+
+  // default to the first target at least one selected book can actually be converted to (not one they all already have)
+  const picked = useRef(false)
+  useEffect(() => {
+    if (picked.current || !info || !books) return
+    picked.current = true
+    const can = f => books.some(b => { const fm = (b?.formats || []).map(x => x.fmt); return b && !fm.includes(f) && sourceFor(fm, f) })
+    if (!can(target)) { const f = info.targets.find(can); if (f) setTarget(f) }
+  }, [info, books]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const readOnly = get().lib?.kind !== 'bookshelf'
   const builtin = info?.builtin?.includes(target)
