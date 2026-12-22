@@ -43,7 +43,11 @@ export async function refreshDevices() {
 const ERR = [
   [/^这台设备正在进行另一项操作，请稍后再试$/, () => t('这台设备正在进行另一项操作，请稍后再试')],
   [/^设备未连接$/, () => t('设备未连接')],
-  [/^弹出失败：(.*)$/s, m => t('弹出失败：{error}', { error: m[1] })],
+  [/^弹出失败：(.*)$/s, m => t('弹出失败：{error}', { error: devErr(m[1]) })],
+  [/^设备上有文件正在使用，请关闭使用这些文件的程序后再试$/, () => t('设备上有文件正在使用，请关闭使用这些文件的程序后再试')],
+  [/^没有找到 udisksctl 或 gio，请在系统中弹出设备$/, () => t('没有找到 udisksctl 或 gio，请在系统中弹出设备')],
+  [/^设备仍处于连接状态，请稍后再试$/, () => t('设备仍处于连接状态，请稍后再试')],
+  [/^不是驱动器：(.*)$/s, m => t('不是驱动器：{path}', { path: m[1] })],
   [/^没有打开的书库$/, () => t('没有打开的书库')],
   [/^ebook-convert 转换失败：(.*)$/s, m => t('ebook-convert 转换失败：{error}', { error: m[1] })],
   [/^没有 (\S+) 文件$/, m => t('没有 {fmt} 文件', { fmt: m[1] })],
@@ -183,8 +187,8 @@ export async function ejectDevice(d) {
     toast(t('已弹出 {device}，可以拔下了', { device: d.name }), { icon: 'done' })
     refreshDevices()
   } catch (e) {
-    const s = String(e)
-    toast(s === 'EJECT_MANUAL' ? t('请在系统中安全弹出 {device} 后再拔下', { device: d.name }) : devErr(s), { icon: 'dev', ms: 6000 })
+    toast(devErr(e), { icon: 'x', ms: 8000 })
+    refreshDevices()
   }
 }
 

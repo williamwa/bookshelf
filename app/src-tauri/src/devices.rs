@@ -233,22 +233,14 @@ pub fn device_forget(id: String) {
     });
 }
 
-/// Eject: macOS unmounts with `diskutil eject`; elsewhere the UI shows a hint.
+/// Eject (macOS diskutil / Linux udisksctl or gio / Windows volume eject): see `bs_device::eject`.
 #[tauri::command]
 pub async fn device_eject(id: String) -> Result<(), String> {
     crate::bookshelf::blocking(move || {
         let d = connected(&id)?;
-        if reg(|r| r.busy.contains(&id)) {
-            return Err("这台设备正在进行另一项操作，请稍后再试".into());
-        }
-        if cfg!(target_os = "macos") {
-            let o = std::process::Command::new("/usr/sbin/diskutil").arg("eject").arg(&d.root).output().map_err(|e| e.to_string())?;
-            if o.status.success() {
-                return Ok(());
-            }
-            return Err(format!("弹出失败：{}", String::from_utf8_lossy(&o.stderr).trim()));
-        }
-        Err("EJECT_MANUAL".into())
+        // no send / delete may start while the volume is being locked and ejected (Windows retries ~5 s)
+        let _busy = Busy::take(&id)?;
+        bs_device::eject(&d.root).map_err(|e| format!("弹出失败：{e}"))
     })
     .await
 }

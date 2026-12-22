@@ -9,6 +9,7 @@
 //!   Sending copies to a hidden temp name next to the target and renames; no sidecars.
 //! * [`kobo`] — reading progress and highlights from the Kobo database.
 //! * [`kindle`] — `documents/My Clippings.txt` parser (many locales, lenient).
+//! * [`eject()`] — unmount / eject a reader so it can be unplugged (macOS, Linux, Windows).
 //! * [`Matcher`] — maps a device book back to a library book (uuid → ISBN → title + author).
 //!
 //! Kindle over MTP (2024+ models, F-304) is not supported: those devices are not
@@ -16,10 +17,12 @@
 //! reports as `Kind::Mtp` (unsupported) so the UI can say so; macOS/Windows
 //! need an MTP stack and are not detected.
 
+mod eject;
 pub mod kindle;
 pub mod kobo;
 mod matcher;
 
+pub use eject::{eject, EjectError};
 pub use matcher::{LibBook, Matcher};
 
 use anyhow::{bail, Context, Result};
