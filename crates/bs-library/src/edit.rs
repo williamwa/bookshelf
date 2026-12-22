@@ -13,6 +13,7 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use sha2::Digest;
 use serde_json::{json, Map, Value};
 
 use crate::import::title_sort;
@@ -218,6 +219,68 @@ pub struct UndoInfo {
     pub fields: Vec<String>,
 }
 
+/// Batch edit of many books ([`Library::batch_edit`]).
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+pub struct Batch {
+    /// Fields set to the same value on every book (same shapes as `update_book`).
+    #[serde(default)]
+    pub set: Map<String, Value>,
+    #[serde(default)]
+    pub add_tags: Vec<String>,
+    #[serde(default)]
+    pub remove_tags: Vec<String>,
+    /// Put every book in this series; the k-th book (in `ids` order) gets
+    /// index `start + k * step`. An empty name removes the series.
+    #[serde(default)]
+    pub series: Option<SeriesRun>,
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct SeriesRun {
+    pub name: String,
+    #[serde(default = "one")]
+    pub start: f64,
+    #[serde(default = "one")]
+    pub step: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct TrashEntry {
+    pub id: i64,
+    pub title: String,
+    pub authors: Vec<String>,
+    pub deleted_at: i64,
+    pub formats: Vec<String>,
+    pub size: i64,
+}
+
+struct CoverChange {
+    before: Value,
+    after: Value,
+    /// the book's `cover.jpg`
+    dst: std::path::PathBuf,
+}
+
+/// Point the `cover` row at a logged state (`{"row": {w, h, source} | null}`).
+fn set_cover_row(tx: &Transaction, id: i64, state: &Value, now: i64) -> Result<()> {
+    match state["row"].as_object() {
+        Some(r) => {
+            tx.execute(
+                "INSERT OR REPLACE INTO cover(book_id, name, sha256, w, h, source, updated_at) VALUES (?1, 'cover.jpg', ?2, ?3, ?4, ?5, ?6)",
+                params![id, state["blob"].as_str(), r.get("w").and_then(Value::as_i64), r.get("h").and_then(Value::as_i64), r.get("source").and_then(Value::as_str), now],
+            )?;
+        }
+        None => {
+            tx.execute("DELETE FROM cover WHERE book_id=?", [id])?;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, serde::Serialize, Default)]
 pub struct History {
     pub can_undo: bool,
@@ -241,17 +304,121 @@ impl Library {
     /// recorded as one undoable action. Returns the group id, or `None` if
     /// nothing changed. Title/author edits never rename files (D4).
     pub fn update_book(&self, id: i64, fields: &Map<String, Value>) -> Result<Option<i64>> {
+        self.update_book_cover(id, fields, None)
+    }
+
+    /// Replace a book's cover with an image (JPEG/PNG/GIF/WebP; stored as
+    /// `cover.jpg`). One undoable action.
+    pub fn set_cover(&self, id: i64, image: &[u8]) -> Result<Option<i64>> {
+        self.update_book_cover(id, &Map::new(), Some(image))
+    }
+
+    /// [`Self::update_book`] plus an optional new cover image, all in one
+    /// undo group. Either everything is applied or nothing (a bad field
+    /// value or an unreadable image changes nothing).
+    pub fn update_book_cover(&self, id: i64, fields: &Map<String, Value>, cover: Option<&[u8]>) -> Result<Option<i64>> {
+        let now = now_ms();
+        // the cover is prepared outside the transaction: blobs are content-addressed, so a
+        // blob written for an edit that then fails is harmless (collected on the next open)
+        let cover = match cover {
+            Some(bytes) => Some(self.prepare_cover(id, bytes)?),
+            None => None,
+        };
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let grp = next_grp(&tx)?;
+        let mut changed = self.apply_fields(&tx, grp, id, fields, now)?;
+        if let Some(cv) = &cover {
+            if cv.before["blob"] != cv.after["blob"] || cv.before["row"].is_null() {
+                set_cover_row(&tx, id, &cv.after, now)?;
+                log(&tx, grp, "cover", id, Some("cover"), &cv.before, &cv.after, "done")?;
+                touch(&tx, id, now)?;
+                changed += 1;
+            }
+        }
+        if changed == 0 {
+            return Ok(None); // rollback: also restores the redo stack
+        }
+        // the file goes in place before the commit; a failed commit puts the old one back
+        let wrote = match &cover {
+            Some(cv) if cv.before["blob"] != cv.after["blob"] || cv.before["row"].is_null() => {
+                self.put_cover_file(&cv.dst, &cv.after)?;
+                true
+            }
+            _ => false,
+        };
+        if let Err(x) = tx.commit() {
+            if let (true, Some(cv)) = (wrote, &cover) {
+                let _ = self.put_cover_file(&cv.dst, &cv.before);
+            }
+            return Err(x.into());
+        }
+        drop(c);
+        self.write_opf(&[id]);
+        Ok(Some(grp))
+    }
+
+    /// Edit many books as one undoable action (F-203 batch edit): the same
+    /// field values on every book, tags added/removed, and/or a series with
+    /// auto-incrementing index in `ids` order. All-or-nothing: an unknown or
+    /// trashed book, or an invalid value, aborts the whole batch.
+    pub fn batch_edit(&self, ids: &[i64], b: &Batch) -> Result<Option<i64>> {
+        anyhow::ensure!(!(b.series.is_some() && b.set.contains_key("series")), "series given twice");
+        for k in b.set.keys() {
+            anyhow::ensure!(FIELDS.contains(&k.as_str()), "unknown field {k}");
+        }
         let now = now_ms();
         let mut c = self.conn();
         let tx = c.transaction()?;
-        let deleted: i64 = tx.query_row("SELECT deleted FROM book WHERE id=?", [id], |r| r.get(0)).context("no such book")?;
-        anyhow::ensure!(deleted == 0, "book is in the trash");
+        let grp = next_grp(&tx)?;
+        let mut changed = 0;
+        let mut touched = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for (k, &id) in ids.iter().enumerate() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let mut f = b.set.clone();
+            if !b.add_tags.is_empty() || !b.remove_tags.is_empty() {
+                let mut tags = str_list(&get_field(&tx, id, "tags").with_context(|| format!("no such book {id}"))?)?;
+                tags.retain(|t| !b.remove_tags.iter().any(|r| r.trim() == t));
+                for a in &b.add_tags {
+                    let a = a.trim();
+                    if !a.is_empty() && !tags.iter().any(|t| t == a) {
+                        tags.push(a.to_string());
+                    }
+                }
+                f.insert("tags".into(), json!(tags));
+            }
+            if let Some(s) = &b.series {
+                let name = s.name.trim();
+                f.insert("series".into(), if name.is_empty() { Value::Null } else { json!([{"name": name, "index": s.start + s.step * k as f64}]) });
+            }
+            let n = self.apply_fields(&tx, grp, id, &f, now)?;
+            if n > 0 {
+                touched.push(id);
+                changed += n;
+            }
+        }
+        if changed == 0 {
+            return Ok(None);
+        }
+        tx.commit()?;
+        drop(c);
+        self.write_opf(&touched);
+        Ok(Some(grp))
+    }
+
+    /// Apply `fields` to one book inside `tx`, logging each change in group
+    /// `grp`. Returns the number of fields that actually changed.
+    fn apply_fields(&self, tx: &Transaction, grp: i64, id: i64, fields: &Map<String, Value>, now: i64) -> Result<usize> {
+        let deleted: i64 = tx.query_row("SELECT deleted FROM book WHERE id=?", [id], |r| r.get(0)).optional()?.with_context(|| format!("no such book {id}"))?;
+        anyhow::ensure!(deleted == 0, "book {id} is in the trash");
         for k in fields.keys() {
             anyhow::ensure!(FIELDS.contains(&k.as_str()), "unknown field {k}");
         }
-        let grp = next_grp(&tx)?;
         let mut changed = 0;
-        let mut apply = |tx: &Transaction, k: &str, v: &Value| -> Result<()> {
+        let mut apply = |k: &str, v: &Value| -> Result<()> {
             let before = get_field(tx, id, k)?;
             set_field(tx, id, k, v, self.device(), now)?;
             let after = get_field(tx, id, k)?;
@@ -262,25 +429,119 @@ impl Library {
             Ok(())
         };
         for (k, v) in fields {
-            apply(&tx, k, v)?;
+            apply(k, v)?;
         }
         // derived sort keys follow unless given explicitly
         if fields.contains_key("title") && !fields.contains_key("title_sort") {
             let t: String = tx.query_row("SELECT title FROM book WHERE id=?", [id], |r| r.get(0))?;
-            apply(&tx, "title_sort", &json!(title_sort(&t)))?;
+            apply("title_sort", &json!(title_sort(&t)))?;
         }
         if fields.contains_key("authors") && !fields.contains_key("author_sort") {
-            let b = read_book(&tx, id)?;
-            apply(&tx, "author_sort", &json!(b.authors.iter().map(|a| a.1.clone()).collect::<Vec<_>>().join(" & ")))?;
+            let b = read_book(tx, id)?;
+            apply("author_sort", &json!(b.authors.iter().map(|a| a.1.clone()).collect::<Vec<_>>().join(" & ")))?;
         }
-        if changed == 0 {
-            return Ok(None); // rollback: also restores the redo stack
+        if changed > 0 {
+            touch(tx, id, now)?;
         }
-        touch(&tx, id, now)?;
-        tx.commit()?;
-        drop(c);
-        self.write_opf(&[id]);
-        Ok(Some(grp))
+        Ok(changed)
+    }
+
+    fn covers_dir(&self) -> std::path::PathBuf {
+        self.root().join(crate::META_DIR).join("covers")
+    }
+
+    /// Normalise `bytes` to JPEG, store it (and the current cover) as
+    /// content-addressed blobs, and describe before/after for the log.
+    fn prepare_cover(&self, id: i64, bytes: &[u8]) -> Result<CoverChange> {
+        let (jpg, w, h) = crate::import::cover_jpeg(bytes).context("not a supported image (JPEG, PNG, GIF or WebP)")?;
+        let dir = self.book_dir(id)?;
+        std::fs::create_dir_all(self.covers_dir())?;
+        let row: Option<(Option<i64>, Option<i64>, Option<String>)> =
+            self.conn().query_row("SELECT w, h, source FROM cover WHERE book_id=?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+        let old = std::fs::read(dir.join("cover.jpg")).ok();
+        let before = json!({
+            "blob": old.as_deref().map(|b| self.put_blob(b)).transpose()?,
+            "row": row.map(|(w, h, s)| json!({"w": w, "h": h, "source": s})),
+        });
+        let after = json!({"blob": self.put_blob(&jpg)?, "row": {"w": w, "h": h, "source": "user"}});
+        Ok(CoverChange { before, after, dst: dir.join("cover.jpg") })
+    }
+
+    fn put_blob(&self, bytes: &[u8]) -> Result<String> {
+        let sha = fsx::hex(&sha2::Sha256::digest(bytes));
+        let p = self.covers_dir().join(format!("{sha}.jpg"));
+        if !p.exists() {
+            fsx::write_atomic(&p, bytes)?;
+        }
+        Ok(sha)
+    }
+
+    /// Make the book's `cover.jpg` match a logged cover state (`{"blob": sha|null}`).
+    fn put_cover_file(&self, dst: &Path, state: &Value) -> Result<()> {
+        match state["blob"].as_str() {
+            Some(sha) => {
+                let bytes = std::fs::read(self.covers_dir().join(format!("{sha}.jpg"))).with_context(|| format!("cover blob {sha} missing"))?;
+                fsx::write_atomic(dst, &bytes)?;
+            }
+            None => {
+                let _ = std::fs::remove_file(dst);
+            }
+        }
+        Ok(())
+    }
+
+    /// Delete cover blobs no undo entry refers to any more.
+    pub(crate) fn gc_cover_blobs(&self) -> Result<()> {
+        let dir = self.covers_dir();
+        if !dir.exists() {
+            return Ok(());
+        }
+        let mut keep = std::collections::HashSet::new();
+        {
+            let c = self.conn();
+            let mut s = c.prepare("SELECT before, after FROM edit_log WHERE op='cover'")?;
+            let rows: Vec<(String, String)> = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            for (b, a) in rows {
+                for v in [b, a] {
+                    if let Some(sha) = serde_json::from_str::<Value>(&v).ok().and_then(|v| v["blob"].as_str().map(str::to_string)) {
+                        keep.insert(format!("{sha}.jpg"));
+                    }
+                }
+            }
+        }
+        for e in std::fs::read_dir(&dir)?.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if !keep.contains(&n) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+        Ok(())
+    }
+
+    /// Books in the trash with what a trash view shows.
+    pub fn trash_entries(&self) -> Result<Vec<TrashEntry>> {
+        let c = self.conn();
+        let mut s = c.prepare(
+            "SELECT b.id, b.title, coalesce(b.deleted_at, 0),
+                    (SELECT group_concat(name, ' & ') FROM (SELECT a.name FROM book_author ba JOIN author a ON a.id=ba.author_id
+                        WHERE ba.book_id=b.id AND ba.role='aut' ORDER BY ba.position)),
+                    (SELECT group_concat(format, ',') FROM (SELECT DISTINCT format FROM file WHERE book_id=b.id AND deleted=0)),
+                    (SELECT coalesce(sum(size), 0) FROM file WHERE book_id=b.id AND deleted=0)
+             FROM book b WHERE b.deleted=1 ORDER BY b.deleted_at DESC, b.id DESC",
+        )?;
+        let v = s
+            .query_map([], |r| {
+                Ok(TrashEntry {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    deleted_at: r.get(2)?,
+                    authors: r.get::<_, Option<String>>(3)?.map(|a| a.split(" & ").map(str::to_string).collect()).unwrap_or_default(),
+                    formats: r.get::<_, Option<String>>(4)?.map(|a| a.split(',').map(str::to_string).collect()).unwrap_or_default(),
+                    size: r.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(v)
     }
 
     /// Move books to `trash/` (one undoable action).
@@ -388,6 +649,7 @@ impl Library {
                 std::fs::remove_dir_all(&p).with_context(|| format!("delete {}", p.display()))?;
             }
         }
+        let _ = self.gc_cover_blobs();
         Ok(dirs.len())
     }
 
@@ -427,6 +689,7 @@ impl Library {
         let now = now_ms();
         let mut moves: Vec<(String, String)> = Vec::new();
         let mut renames: Vec<i64> = Vec::new();
+        let mut covers: Vec<(i64, Value)> = Vec::new();
         {
             let mut c = self.conn();
             let tx = c.transaction()?;
@@ -456,6 +719,11 @@ impl Library {
                         }
                         moves.push((src.to_string(), dst.to_string()));
                     }
+                    "cover" => {
+                        set_cover_row(&tx, book, target, now)?;
+                        touch(&tx, book, now)?;
+                        covers.push((book, target.clone()));
+                    }
                     "rename" => {
                         apply_rename_db(&tx, book, target)?;
                         tx.execute("UPDATE edit_log SET state='pending' WHERE id=?", [log_id])?;
@@ -475,6 +743,10 @@ impl Library {
         }
         for id in renames {
             finish_rename(self, id)?;
+        }
+        for (book, state) in &covers {
+            let dst = self.book_dir(*book)?.join("cover.jpg");
+            self.put_cover_file(&dst, state)?;
         }
         self.write_opf(&info.books);
         Ok(Some(info))
@@ -598,6 +870,3 @@ pub(crate) fn recover_renames(lib: &Library) -> Result<()> {
     }
     Ok(())
 }
-
-#[allow(dead_code)]
-fn _unused(_: &Path) {}
