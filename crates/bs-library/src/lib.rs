@@ -28,6 +28,7 @@ pub mod edit;
 pub mod extract;
 pub mod fsx;
 pub mod import;
+pub mod migrate;
 pub mod opf;
 pub mod sanitize;
 pub mod schema;

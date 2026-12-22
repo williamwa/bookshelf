@@ -162,6 +162,44 @@ CREATE TABLE edit_log(
   state TEXT NOT NULL DEFAULT 'done' CHECK(state IN ('pending','done')));
 CREATE INDEX edit_log_grp ON edit_log(grp);
 "#,
+    // ---------------------------------------------------------------------
+    // v2 — Calibre migration (M2 slice 3, F-202). Additive only: three new
+    // tables, nothing existing is altered. (Coordinator: renumber freely if
+    // another slice lands its own v2 first; this block has no dependencies
+    // beyond v1.)
+    r#"
+-- which Calibre book a migrated book came from; drives incremental re-runs
+CREATE TABLE calibre_source(
+  book_id INTEGER PRIMARY KEY REFERENCES book(id) ON DELETE CASCADE,
+  library_uuid TEXT NOT NULL,          -- Calibre library_id.uuid
+  calibre_id INTEGER NOT NULL,         -- books.id (informational; uuid is the key)
+  calibre_uuid TEXT NOT NULL,          -- books.uuid
+  last_modified TEXT NOT NULL,         -- books.last_modified as stored by Calibre
+  migrated_at INTEGER NOT NULL,        -- unix ms of the last create/update
+  UNIQUE(library_uuid, calibre_uuid));
+
+-- Calibre saved searches / virtual libraries that became smart shelves.
+-- shelf.query keeps the Calibre search expression verbatim (syntax='calibre').
+CREATE TABLE calibre_shelf(
+  shelf_id INTEGER PRIMARY KEY REFERENCES shelf(id) ON DELETE CASCADE,
+  library_uuid TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('saved_search','virtual_library')),
+  name TEXT NOT NULL,
+  query TEXT NOT NULL,
+  UNIQUE(library_uuid, kind, name));
+
+-- Calibre highlights / bookmarks / last-read positions mapped to the app's
+-- reading-data shape (JSON), waiting to be merged into userdata.db (which
+-- lives outside the library). imported_at is set once merged.
+CREATE TABLE calibre_annotation(
+  book_id INTEGER NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+  ann_id TEXT NOT NULL,                -- highlight cfi / bookmark id / 'progress'
+  kind TEXT NOT NULL CHECK(kind IN ('hl','bookmark','progress')),
+  data TEXT NOT NULL,
+  imported_at INTEGER,
+  PRIMARY KEY(book_id, ann_id));
+CREATE INDEX calibre_annotation_pending ON calibre_annotation(imported_at);
+"#,
 ];
 
 pub fn version(c: &Connection) -> Result<i64> {
