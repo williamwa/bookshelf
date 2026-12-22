@@ -158,6 +158,6 @@ export function bookMenu(row, n = 1) {
     { sep: true },
     { label: isMac ? t('在 Finder 中显示') : t('在文件夹中显示'), icon: 'folder', run: () => wip(isMac ? t('在 Finder 中显示') : t('在文件夹中显示')) },
     { sep: true },
-    { label: multi ? tn('删除 {n} 本', n) : t('删除'), icon: 'trash', kbd: '⌫', danger: true, disabled: !own, run: () => trashBooks(ids()) },
+    { label: multi ? tn('移到废纸篓（{n} 本）', n) : t('移到废纸篓'), icon: 'trash', kbd: '⌫', danger: true, disabled: !own, run: () => trashBooks(ids()) },
   ]
 }

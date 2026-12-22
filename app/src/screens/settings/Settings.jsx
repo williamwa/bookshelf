@@ -18,7 +18,7 @@ const TABS = () => [
 const INDEX = () => [
   ['general', t('主题'), t('外观 深色 浅色 跟随系统')], ['general', t('强调色')], ['general', t('封面大小')], ['general', t('默认视图'), t('封面墙 列表')], ['general', t('显示侧栏')], ['general', t('显示检查器')],
   ['general', t('启动时打开'), t('首页')], ['general', t('语言')], ['general', t('减少动态效果')], ['general', t('删除前确认')],
-  ['library', t('所有书库'), t('Calibre 书库 只读 附加 切换')], ['library', t('位置'), t('书库位置 移动')], ['library', t('文件组织'), t('命名模板')], ['library', t('监视文件夹'), t('自动导入')], ['library', t('回收站'), t('保留')], ['library', t('维护'), t('体检')],
+  ['library', t('所有书库'), t('Calibre 书库 只读 附加 切换')], ['library', t('位置'), t('书库位置 移动')], ['library', t('文件组织'), t('命名模板')], ['library', t('监视文件夹'), t('自动导入')], ['library', t('废纸篓'), t('保留')], ['library', t('维护'), t('体检')],
   ['reading', t('阅读主题'), t('纸 深 纯黑')], ['reading', t('阅读器跟随界面主题')], ['reading', t('字体'), t('字号 行高')], ['reading', t('翻页方式'), t('滚动 分页')], ['reading', t('打开方式'), t('新窗口')], ['reading', t('显示本章剩余时间')],
   ['notes', t('默认高亮颜色')], ['notes', t('默认格式'), t('导出 模板 Markdown')], ['notes', t('插入 Kindle 时回收笔记')], ['notes', t('同步到 Readwise')], ['notes', t('每日回顾')],
   ['devices', t('已知设备'), 'Kindle Kobo'], ['devices', t('添加 Send to Kindle 邮箱…'), t('邮件')], ['devices', t('发送前自动转换为设备偏好格式')],
@@ -153,7 +153,7 @@ function Library() {
             <label className="st-inline"><Toggle on={p.inPlace} onChange={s('inPlace')} />{t('原地（不复制文件）')}</label>
             <button className="btn" onClick={() => wip(t('添加监视文件夹'))}><Icon name="plus" />{t('添加')}</button></div>
         </Row>
-        <Row label={t('回收站')}><Select value={p.trash} onChange={s('trash')} options={[['7', t('保留 7 天')], ['30', t('保留 30 天')], ['90', t('保留 90 天')], ['forever', t('永久保留')]]} /></Row>
+        <Row label={t('废纸篓')}><Select value={p.trash} onChange={s('trash')} options={[['7', t('保留 7 天')], ['30', t('保留 30 天')], ['90', t('保留 90 天')], ['forever', t('永久保留')]]} /></Row>
         <Row label={t('维护')} hint={t('上次体检：今天 09:12 · 无问题')}><button className="btn" onClick={() => wip(t('书库体检'))}>{t('立即体检')}</button></Row>
       </div>
     </Group>
