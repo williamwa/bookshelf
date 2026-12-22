@@ -647,6 +647,7 @@ pub use fold::fold;
 
 pub mod attach;
 pub mod fold;
+pub mod builder;
 pub mod folder;
 pub mod search;
 pub mod sort;

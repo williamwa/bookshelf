@@ -21,6 +21,11 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
   runUdProbe(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
+} else if (cfg.mode === 'library') {
+  const { runLibProbe } = await import('./libProbe.js')
+  runLibProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
 } else if (cfg.mode === 'ui-reader') {
   // the real UI, driven by a probe (bench/run.py --only app-reader-ui)
   const { initI18n } = await import('./i18n.js')

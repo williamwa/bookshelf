@@ -232,3 +232,21 @@
 .lib-insp .pbar i{display:block;height:100%;background:var(--accent)}
 .lib-insp .note.click{cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .lib-insp .note.click:hover{background:var(--hover,rgba(0,0,0,.03))}
+
+/* import: read-only refusal, resume banner, progress (M2 slice 1) */
+.lib-imp .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.lib-imp .sm{font-size:12px}
+.lib-imp .pad{padding:18px}
+.lib-imp .err{color:#B3261E;font-size:12.5px}
+.lib-imp header .muted.ell{max-width:40%}
+.lib-imp .md .au{font-size:12px}
+.lib-imp-ro{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px 24px}
+.lib-imp-ro b{font:600 15px var(--serif)}
+.lib-imp-ro p{margin:0;max-width:62ch;line-height:1.55}
+.lib-imp-ro .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.lib-imp-resume{display:flex;align-items:center;gap:10px;margin:10px 18px 0;padding:8px 12px;border-radius:8px;background:var(--accent-soft);font-size:12.5px}
+.lib-imp-resume .sp{flex:1}
+.lib-imp-prog{display:flex;flex-direction:column;gap:8px;padding:18px 18px 8px}
+.lib-imp-prog .row{display:flex;align-items:center;gap:8px}
+.lib-imp-prog .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.lib-imp-prog .bar i{display:block;height:100%;background:var(--accent);transition:width .2s}

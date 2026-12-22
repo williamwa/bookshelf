@@ -1,0 +1,27 @@
+[package]
+name = "bs-library"
+description = "Bookshelf's own library: schema, import, trash, undo (M2)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+clap.workspace = true
+bs-calibre = { path = "../bs-calibre" }
+uuid = { version = "1", features = ["v7"] }
+sha2 = "0.11"
+unicode-normalization = "0.1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+quick-xml = "0.42"
+memchr = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

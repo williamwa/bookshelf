@@ -33,6 +33,7 @@
 
 mod reader;
 mod chrome;
+mod bookshelf;
 mod reading;
 mod search;
 mod userdata;
@@ -125,7 +126,7 @@ struct LibEntry {
     id: String,
     name: String,
     path: PathBuf,
-    /// "calibre" | "folder"
+    /// "calibre" | "folder" (read-only) | "bookshelf" (our own library, [`bookshelf`])
     kind: String,
 }
 
@@ -231,9 +232,10 @@ fn detect(path: &Path) -> Result<LibEntry, String> {
     if data.canonicalize().is_ok_and(|d| d.starts_with(&canon)) {
         return Err("不能把 Bookshelf 的数据目录所在的文件夹当作书库".into());
     }
-    let kind = if canon.join("metadata.db").is_file() { "calibre" } else { "folder" };
+    let kind = if bookshelf::is_shelf(&canon) { "bookshelf" } else if canon.join("metadata.db").is_file() { "calibre" } else { "folder" };
     let name = canon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| canon.display().to_string());
-    Ok(LibEntry { id: format!("{:016x}", folder::hash64(&canon.to_string_lossy())), name, path: canon, kind: kind.into() })
+    let id = bookshelf::lib_id(&canon).unwrap_or_else(|| format!("{:016x}", folder::hash64(&canon.to_string_lossy())));
+    Ok(LibEntry { id, name, path: canon, kind: kind.into() })
 }
 
 fn authors_of(lib: &Library, r: usize) -> String {
@@ -649,15 +651,21 @@ fn open_library(st: &AppState, app: Option<&tauri::AppHandle>, entry: &LibEntry,
             let _ = app.emit("library-changed", n);
         }
     };
-    if entry.kind == "folder" {
-        let fp = folder::fingerprint(&entry.path);
-        match load_folder(st.next_gen(), &entry.path) {
+    if entry.kind != "bookshelf" {
+        bookshelf::close();
+    }
+    if entry.kind == "folder" || entry.kind == "bookshelf" {
+        let shelf = entry.kind == "bookshelf";
+        let fp = if shelf { 0 } else { folder::fingerprint(&entry.path) };
+        let r = if shelf { bookshelf::load(st.next_gen(), &entry.path) } else { load_folder(st.next_gen(), &entry.path) };
+        match r {
             Ok((f, l)) => {
                 let mut a = st.active.lock().unwrap();
                 if a.epoch != epoch {
                     return;
                 }
-                a.src = Src::Folder { root: entry.path.clone(), fp };
+                // a Bookshelf library publishes its own changes (no polling)
+                a.src = if shelf { Src::None } else { Src::Folder { root: entry.path.clone(), fp } };
                 let n = l.lib.len();
                 st.fast.set(Ok(Arc::new(f)));
                 st.loaded.set(Ok(l));
@@ -968,7 +976,7 @@ fn main() {
                 });
             });
         })
-        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text, reader::reader_prefs_get, reader::reader_prefs_set, reader::reader_traffic_lights, chrome::window_buttons])
+        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text, reader::reader_prefs_get, reader::reader_prefs_set, reader::reader_traffic_lights, chrome::window_buttons, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

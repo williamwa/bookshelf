@@ -1,136 +1,211 @@
-// Import preview (W1, UI.md §4.7): parsed metadata, duplicates/conflicts, TXT chapter-split preview.
-// Import itself is not built yet → wip('导入'). The analysis below is a filename heuristic + duplicate check
-// against books the library view has loaded; TXT preview runs the real split rules on a sample text.
-import { useMemo, useRef, useState } from 'react'
-import { closeOverlay } from '../../store.js'
-import { shelves, hash } from '../../mock.js'
-import { Icon, wip, toast } from '../../ui/kit.jsx'
-import { rowById } from './parts.jsx'
-import { t } from '../../i18n.js'
+// Import (F-201, UI.md §4.7): real preview → import job → progress, into the active Bookshelf library.
+// Calibre libraries and plain folders are read-only: the panel says so and offers to create a Bookshelf library.
+// Paths come from drag-drop (full paths in the app), the native file/folder picker, or `files` props.
+// The TXT chapter-split preview below is still a demo on sample text.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { closeOverlay, openOverlay, get, set, useStore } from '../../store.js'
+import { Icon, toast } from '../../ui/kit.jsx'
+import { isTauri, isNotShelf, shelfImportPreview, shelfImportStart, shelfImportCancel, shelfImportResume, shelfStatus, onImportProgress, pickImport } from '../../api.js'
+import { createLib, switchLib, KIND } from '../../shell/libraries.js'
+import { t, tErr } from '../../i18n.js'
 import './library.css'
 
-const SUPPORTED = new Set(['EPUB', 'PDF', 'MOBI', 'AZW3', 'AZW', 'TXT', 'CBZ', 'CBR', 'FB2', 'DOCX', 'ZIP', 'KEPUB', 'DJVU', 'RTF', 'HTML', 'HTM'])
-const DEMO_FILES = [
-  '斗破苍穹.txt', 'Dune.azw', '未命名(3).epub', '散文集.pdf', '三体.mobi', '三体.mobi',
-  '刘慈欣 - 球状闪电.epub', 'Ted Chiang - Exhalation.epub', '置身事内.epub', '万历十五年 - 黄仁宇.azw3',
-  'The Pragmatic Programmer.pdf', '乡土中国.epub', 'notes.docx',
-]
-const GROUPS = () => [
-  ['issue', t('需要处理'), 'smart'], ['merge', t('合并到已有'), 'copy'], ['dup', t('重复·跳过'), 'x'], ['new', t('新书'), 'plus'],
-]
-const norm = s => String(s || '').toLowerCase().replace(/[\s\p{P}]/gu, '')
+const GROUPS = () => [['issue', t('需要处理'), 'smart'], ['dup', t('重复·跳过'), 'x'], ['new', t('新书'), 'plus']]
+const ST = { new: 'new', duplicate: 'dup', error: 'issue' }
+const baseName = p => String(p).split(/[\\/]/).pop()
+const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB'
+const REASON = () => ({
+  'unsupported format': t('不支持的格式'), 'not found': t('找不到文件'), 'inside this library': t('已在本书库中'),
+  'no e-books in archive': t('压缩包里没有电子书'), 'cannot read folder': t('无法读取文件夹'),
+})
+const reason = r => REASON()[r] || r
 
-function analyze(names) {
-  const known = new Map()
-  for (const r of rowById.values()) known.set(norm(r.title), r)
-  const seen = new Set()
-  return names.map((name, k) => {
-    const m = /^(.*?)(?:\.([^.]+))?$/.exec(String(name)); const base = m[1] || String(name); const ext = (m[2] || '').toUpperCase()
-    let title = base.replace(/\s*[([（【](z-lib\.org|zlibrary|epub|pdf|\d+)[)\]）】]\s*$/i, '').trim(), author = ''
-    const parts = title.split(/\s+-\s+/)
-    if (parts.length === 2) {
-      // "作者 - 书名" when the first part is short and looks like a name; else Calibre's default "书名 - 作者"
-      const looksName = s => /^[\p{Script=Han}·]{2,4}$/u.test(s) || /^[A-Z][a-z]+(\s[A-Z]\.?)?(\s[A-Z][a-z]+)+$/.test(s)
-      if (looksName(parts[0]) && !looksName(parts[1])) [author, title] = parts; else [title, author] = parts
-    }
-    const it = { key: k, name: String(name), ext, title, author, size: 200000 + hash(name) % 6000000 }
-    const n = norm(title)
-    if (!SUPPORTED.has(ext)) Object.assign(it, { st: 'issue', msg: ext ? t('不支持的格式 .{ext}', { ext: ext.toLowerCase() }) : t('无法识别的文件'), act: 'skip' })
-    else if (ext === 'TXT') Object.assign(it, { st: 'issue', msg: t('编码 GBK，识别到 {n} 章', { n: (800 + hash(name) % 1600).toLocaleString() }), act: 'txt' })
-    else if (ext === 'AZW' && hash(name) % 2 === 0) Object.assign(it, { st: 'issue', msg: t('受 DRM 保护，无法打开'), act: 'drm' })
-    else if (/^(未命名|untitled|unknown|新建)/i.test(title)) Object.assign(it, { st: 'issue', msg: t('无法识别书名'), act: 'suggest', sug: ['置身事内', '兰小欢'] })
-    else if (ext === 'PDF' && hash(name) % 3 === 0) Object.assign(it, { st: 'issue', msg: t('扫描版，无文本层（不能全文搜索）'), act: 'import' })
-    else if (seen.has(n + ext)) Object.assign(it, { st: 'dup', msg: t('与本次导入的另一个文件相同') })
-    else if (known.has(n)) Object.assign(it, { st: 'merge', msg: t('已有《{title}》，新增 {fmt} 格式', { title: known.get(n).title, fmt: ext }), target: known.get(n) })
-    else Object.assign(it, { st: 'new' })
-    seen.add(n + ext)
-    if (!it.author) it.author = it.target?.authors || (it.st === 'new' ? t('（导入后识别）') : '')
-    return it
+/** Report the end of an import even when the panel was closed (runs in the background). */
+function watchJob(job) {
+  const un = onImportProgress(p => {
+    if (p.job_id !== job) return
+    if (p.state === 'running') { set({ status: t('正在导入 {done}/{total}…', { done: p.done, total: p.total }) }); return }
+    un(); set({ status: '' })
+    if (p.state === 'cancelled') toast(t('已取消导入：已新增 {n} 本', { n: p.imported }))
+    else if (p.state === 'failed') toast(t('导入失败：{error}', { error: p.current }), { icon: 'x', ms: 8000 })
+    else toast(t('导入完成：新增 {n} 本，重复 {d}，失败 {f}', { n: p.imported, d: p.duplicates, f: p.failed }), { icon: 'done', ms: 6000 })
   })
 }
 
 export function ImportPanel({ files }) {
-  const [picked, setPicked] = useState(null)
-  const real = picked || (Array.isArray(files) && files.length ? files : null)
-  const names = real || DEMO_FILES
-  const items = useMemo(() => analyze(names), [names])
-  const [open, setOpen] = useState({ issue: true, merge: false, dup: false, new: true })
+  const lib = useStore(s => s.lib), libs = useStore(s => s.libs) || []
+  const [paths, setPaths] = useState(Array.isArray(files) && files.length ? files : null)
+  const [pv, setPv] = useState(null), [err, setErr] = useState(null), [busy, setBusy] = useState(false)
+  const [skip, setSkip] = useState(() => new Set())
+  const [open, setOpen] = useState({ issue: true, dup: false, new: true })
   const [txt, setTxt] = useState(null)
-  const [fetchMeta, setFetchMeta] = useState(true)
-  const [delSrc, setDelSrc] = useState(false)
-  const [shelf, setShelf] = useState('')
+  const [job, setJob] = useState(null), [prog, setProg] = useState(null)
+  const [resumable, setResumable] = useState([])
   const fileRef = useRef(null)
-  const groups = GROUPS()
-  const by = st => items.filter(i => i.st === st)
-  const importable = items.filter(i => i.st === 'new' || i.st === 'merge' || (i.st === 'issue' && i.act !== 'skip' && i.act !== 'drm')).length
+  const writable = lib?.kind === 'bookshelf'
+
+  useEffect(() => { if (writable && !paths) shelfStatus().then(s => setResumable(s.resumable || [])).catch(() => {}) }, [writable, paths])
+  useEffect(() => {
+    if (!paths || !writable) return
+    let dead = false
+    setBusy(true); setErr(null); setPv(null)
+    shelfImportPreview(paths).then(r => { if (!dead) { setPv(r); setSkip(new Set()) } })
+      .catch(e => { if (!dead) setErr(e) }).finally(() => { if (!dead) setBusy(false) })
+    return () => { dead = true }
+  }, [paths, writable])
+  useEffect(() => job == null ? undefined : onImportProgress(p => { if (p.job_id === job) setProg(p) }), [job])
+
+  const pick = async dir => {
+    if (!isTauri && !dir) { fileRef.current?.click(); return }
+    const r = await pickImport(dir)
+    if (r?.length) setPaths(r)
+  }
+  const start = async () => {
+    try {
+      const j = await shelfImportStart(paths, [...skip])
+      setJob(j); setProg({ job_id: j, total: pv.items.length, done: 0, imported: 0, duplicates: 0, failed: 0, current: '', state: 'running' })
+      watchJob(j)
+    } catch (e) { setErr(e) }
+  }
+  const resume = async j => { await shelfImportResume(j.id); setJob(j.id); setProg({ job_id: j.id, total: j.total, done: j.done, imported: 0, duplicates: 0, failed: 0, current: '', state: 'running' }); watchJob(j.id) }
+
+  let body
+  if (!writable) body = <ReadOnly lib={lib} libs={libs} paths={paths} />
+  else if (job != null) body = <ImportProgress p={prog} onCancel={() => shelfImportCancel(job)} />
+  else if (!paths) body = <>
+    <div className="lib-imp-pick">
+      <Icon name="import" style={{ width: 28, height: 28, color: 'var(--accent)' }} />
+      <div><b>{t('选择要导入的书')}</b><div className="muted">{t('或直接把文件、文件夹、ZIP 压缩包拖进窗口。原文件不会被改动。')}</div></div>
+      <span className="sp" />
+      <button className="btn" onClick={() => pick(true)}><Icon name="folder" />{t('选择文件夹…')}</button>
+      <button className="btn primary" onClick={() => pick(false)}>{t('选择文件…')}</button>
+      <input ref={fileRef} type="file" multiple hidden onChange={e => { const l = [...(e.target.files || [])].map(f => f.name); if (l.length) setPaths(l) }} />
+    </div>
+    {resumable.map(j => <div key={j.id} className="lib-imp-resume">
+      <Icon name="smart" /><span>{t('上次的导入没有完成（{done}/{total}）', { done: j.done, total: j.total })}</span><span className="sp" />
+      <button className="btn sm primary" onClick={() => resume(j)}>{t('继续导入')}</button>
+    </div>)}
+    <div className="lib-imp-body" />
+  </>
+  else body = <PreviewView {...{ pv, err, busy, skip, setSkip, open, setOpen, setTxt, start, paths }} />
 
   return <div className="overlay lib-imp-ov" onMouseDown={e => { if (e.target === e.currentTarget) closeOverlay() }}>
     <div className="dialog lib-imp" role="dialog" aria-label={t('导入')}>
       {txt ? <TxtPreview item={txt} onClose={() => setTxt(null)} /> : <>
         <header>
-          <b>{t('导入 {n} 个文件', { n: names.length.toLocaleString() })}</b>
-          {!real && <span className="demo-tag">{t('示例')}</span>}
+          <b>{paths ? t('导入 {n} 个项目', { n: paths.length.toLocaleString() }) : t('导入')}</b>
+          {writable && <span className="muted ell">→ {lib.name}</span>}
           <span className="sp" />
           <button className="icon-btn" title={t('关闭 (Esc)')} onClick={closeOverlay}><Icon name="x" /></button>
         </header>
-        {!real && <div className="lib-imp-pick">
-          <Icon name="import" style={{ width: 28, height: 28, color: 'var(--accent)' }} />
-          <div><b>{t('选择要导入的书')}</b><div className="muted">{t('或直接把文件、文件夹拖进窗口。下面是一个示例导入预览。')}</div></div>
-          <span className="sp" />
-          <button className="btn primary" onClick={() => fileRef.current?.click()}>{t('选择文件…')}</button>
-          <input ref={fileRef} type="file" multiple hidden onChange={e => { const l = [...(e.target.files || [])].map(f => f.name); if (l.length) setPicked(l) }} />
-        </div>}
-        <div className="lib-imp-sum">
-          <span className="muted">{t('识别为 {n} 本书', { n: items.filter(i => i.st !== 'dup').length })}</span>
-          {groups.map(([st, label]) => <button key={st} className={'sumchip ' + st} onClick={() => setOpen(o => ({ ...o, [st]: true }))}>{label} <b>{by(st).length}</b></button>)}
-        </div>
-        <div className="lib-imp-body">
-          {groups.map(([st, label, ic]) => {
-            const l = by(st); if (!l.length) return null
-            return <section key={st}>
-              <div className="gh" onClick={() => setOpen(o => ({ ...o, [st]: !o[st] }))}>
-                <span className="tw">{open[st] ? '▾' : '▸'}</span><Icon name={ic} size={13} /><b>{label}</b><span className="muted">({l.length})</span>
-                {!open[st] && st === 'merge' && <span className="muted ell">“{l[0].name}” → {l[0].msg}</span>}
-              </div>
-              {open[st] && <div className="tbl">
-                {l.map(it => <ImpRow key={it.key} it={it} onTxt={() => setTxt(it)} />)}
-              </div>}
-            </section>
-          })}
-        </div>
-        <footer>
-          <label><input type="checkbox" checked={fetchMeta} onChange={e => setFetchMeta(e.target.checked)} /> {t('导入后联网补全元数据')}</label>
-          <label><input type="checkbox" checked={delSrc} onChange={e => setDelSrc(e.target.checked)} /> {t('导入后删除原文件')}</label>
-          <label>{t('加入书单')} <select value={shelf} onChange={e => setShelf(e.target.value)}><option value="">{t('无')}</option>{shelves.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <span className="sp" />
-          <button className="btn" onClick={closeOverlay}>{t('取消')}</button>
-          <button className="btn primary" disabled={!importable} onClick={() => wip(t('导入'))}>{t('导入 {n} 本', { n: importable })}</button>
-        </footer>
+        {body}
       </>}
     </div>
   </div>
 }
 
-function ImpRow({ it, onTxt }) {
-  const [title, setTitle] = useState(it.title), [author, setAuthor] = useState(it.author)
-  const [skip, setSkip] = useState(it.st === 'dup')
-  const target = it.st === 'merge' ? t('合并到《{title}》', { title: it.target?.title }) : it.st === 'dup' ? t('跳过') : it.act === 'skip' ? t('跳过') : t('书库')
-  return <div className={'irow' + (skip ? ' off' : '')}>
-    <span className={'st ' + it.st}>{it.st === 'issue' ? '⚠' : it.st === 'merge' ? '⇢' : it.st === 'dup' ? '≡' : '+'}</span>
-    <div className="file"><div className="fn" title={it.name}>{it.name}</div>{it.msg && <div className="msg">{it.msg}</div>}</div>
-    <div className="md">
-      <input value={title} onChange={e => setTitle(e.target.value)} title={t('书名')} spellCheck={false} />
-      <input className="au" value={author} onChange={e => setAuthor(e.target.value)} title={t('作者')} spellCheck={false} placeholder={t('作者')} />
+function ReadOnly({ lib, libs, paths }) {
+  const shelves = libs.filter(l => l.kind === 'bookshelf')
+  const reopen = () => { if (paths && get().lib?.kind === 'bookshelf') openOverlay('import', { files: paths }) }
+  const create = async () => { const e = await createLib(); if (e) setTimeout(reopen, 50) }
+  const go = async id => { await switchLib(id); setTimeout(reopen, 50) }
+  return <div className="lib-imp-ro">
+    <Icon name="lib" style={{ width: 32, height: 32, color: 'var(--accent)' }} />
+    <b>{t('「{name}」是只读的{kind}', { name: lib?.name || '', kind: KIND[lib?.kind] || '' })}</b>
+    <p className="muted">{t('Bookshelf 不会在 Calibre 书库或普通文件夹里写入任何文件。要导入书，请新建一个 Bookshelf 书库（或切换到已有的）——之后可以把 Calibre 书库也迁移过来。')}</p>
+    <div className="acts">
+      <button className="btn primary" onClick={create}><Icon name="plus" />{t('新建 Bookshelf 书库…')}</button>
+      {shelves.map(l => <button key={l.id} className="btn" onClick={() => go(l.id)}>{t('切换到「{name}」', { name: l.name })}</button>)}
+      <button className="btn" onClick={closeOverlay}>{t('取消')}</button>
     </div>
-    <span className="fmt">{it.ext || '?'}</span>
-    <span className="tgt muted" title={target}>{target}</span>
+    {paths && <p className="muted sm">{t('待导入：{names}', { names: paths.slice(0, 4).map(baseName).join('、') + (paths.length > 4 ? '…' : '') })}</p>}
+  </div>
+}
+
+function PreviewView({ pv, err, busy, skip, setSkip, open, setOpen, setTxt, start, paths }) {
+  const groups = GROUPS()
+  const rows = useMemo(() => {
+    if (!pv) return []
+    const r = pv.items.map(it => ({ ...it, st: ST[it.status] || 'issue' }))
+    for (const [path, why] of pv.skipped) r.push({ idx: -1, key: 'skip:' + path, st: 'issue', title: baseName(path), authors: [], formats: [], size: 0, sources: [path], message: reason(why), skipped: true })
+    return r
+  }, [pv])
+  if (err) return <div className="lib-imp-body pad err">{isNotShelf(err) ? t('当前书库是只读的') : tErr(err)}</div>
+  if (busy || !pv) return <div className="lib-imp-body pad muted">{t('正在分析 {n} 个项目（读取元数据、计算校验和）…', { n: paths.length })}</div>
+  const by = st => rows.filter(i => i.st === st)
+  const n = pv.items.filter(i => i.status === 'new' && !skip.has(i.idx)).length
+  const toggle = idx => setSkip(s => { const x = new Set(s); if (x.has(idx)) x.delete(idx); else x.add(idx); return x })
+  const short = pv.free_bytes != null && pv.bytes_needed > pv.free_bytes
+  return <>
+    <div className="lib-imp-sum">
+      <span className="muted">{t('识别为 {n} 本书', { n: pv.items.length })}</span>
+      {groups.map(([st, label]) => <button key={st} className={'sumchip ' + st} onClick={() => setOpen(o => ({ ...o, [st]: true }))}>{label} <b>{by(st).length}</b></button>)}
+      <span className="sp" />
+      <span className="muted sm">{pv.clone_supported ? t('{size} · 同一磁盘上用写时复制，几乎不占额外空间', { size: mb(pv.bytes_new) }) : t('{size} 将复制到书库', { size: mb(pv.bytes_new) })}</span>
+    </div>
+    <div className="lib-imp-body">
+      {groups.map(([st, label, ic]) => {
+        const l = by(st); if (!l.length) return null
+        return <section key={st}>
+          <div className="gh" onClick={() => setOpen(o => ({ ...o, [st]: !o[st] }))}>
+            <span className="tw">{open[st] ? '▾' : '▸'}</span><Icon name={ic} size={13} /><b>{label}</b><span className="muted">({l.length})</span>
+          </div>
+          {open[st] && <div className="tbl">
+            {l.map(it => <ImpRow key={it.key || it.idx} it={it} off={it.st !== 'new' || skip.has(it.idx)} onToggle={it.st === 'new' ? () => toggle(it.idx) : null} onTxt={() => setTxt({ name: baseName(it.sources[0]) })} />)}
+          </div>}
+        </section>
+      })}
+    </div>
+    <footer>
+      {short && <span className="err">{t('磁盘空间不足：需要 {need}，可用 {free}', { need: mb(pv.bytes_needed), free: mb(pv.free_bytes) })}</span>}
+      <span className="muted sm">{t('原文件保持不动；重复的书（内容完全相同）会跳过。')}</span>
+      <span className="sp" />
+      <button className="btn" onClick={closeOverlay}>{t('取消')}</button>
+      <button className="btn primary" disabled={!n || short} onClick={start}>{t('导入 {n} 本', { n })}</button>
+    </footer>
+  </>
+}
+
+function ImpRow({ it, off, onToggle, onTxt }) {
+  const msg = it.message || (it.duplicate_of ? (it.duplicate_of.in_trash ? t('与废纸篓中的《{title}》相同', { title: it.duplicate_of.title }) : t('书库里已有《{title}》', { title: it.duplicate_of.title }))
+    : it.duplicate_in_selection != null ? t('与本次导入的另一个文件相同') : '')
+  const src = it.sources.map(baseName).join(' + ')
+  const target = it.skipped ? t('跳过') : it.st === 'dup' ? t('跳过') : it.st === 'issue' ? t('无法导入') : off ? t('跳过') : t('书库')
+  return <div className={'irow' + (off ? ' off' : '')}>
+    <span className={'st ' + it.st}>{it.st === 'issue' ? '⚠' : it.st === 'dup' ? '≡' : '+'}</span>
+    <div className="file"><div className="fn" title={it.sources.join('\n')}>{src}</div>{msg && <div className="msg" title={msg}>{msg}</div>}</div>
+    <div className="md"><span className="ell" title={it.title}>{it.title}</span><span className="au ell muted">{it.authors.join(' & ')}</span></div>
+    <span>{it.formats.map(f => <span key={f} className="fmt">{f}</span>)}</span>
+    <span className="tgt muted">{target}{it.size ? ' · ' + mb(it.size) : ''}</span>
     <div className="ra">
-      {it.act === 'txt' && <button className="btn sm" onClick={onTxt}>{t('预览分章')}</button>}
-      {it.act === 'drm' && <button className="btn sm" onClick={() => wip(t('仅保存记录'))}>{t('仅保存记录')}</button>}
-      {it.act === 'suggest' && <span className="sug">✦ 《{it.sug[0]}》{it.sug[1]} <button className="btn sm" onClick={() => { setTitle(it.sug[0]); setAuthor(it.sug[1]) }}>{t('采用')}</button></span>}
-      <label className="skip" title={t('跳过这个文件')}><input type="checkbox" checked={!skip} onChange={e => setSkip(!e.target.checked)} /></label>
+      {it.formats.includes('TXT') && <button className="btn sm" onClick={onTxt}>{t('预览分章')}</button>}
+      {onToggle && <label className="skip" title={t('跳过这个文件')}><input type="checkbox" checked={!off} onChange={onToggle} /></label>}
     </div>
   </div>
+}
+
+function ImportProgress({ p, onCancel }) {
+  if (!p) return null
+  const pct = p.total ? Math.round(p.done / p.total * 100) : 0
+  const running = p.state === 'running'
+  return <>
+    <div className="lib-imp-prog">
+      <div className="bar"><i style={{ width: pct + '%' }} /></div>
+      <div className="row">
+        <b>{running ? t('正在导入 {done}/{total}', { done: p.done, total: p.total }) : p.state === 'cancelled' ? t('已取消') : p.state === 'failed' ? t('导入失败') : t('导入完成')}</b>
+        <span className="sp" /><span className="muted">{t('新增 {n} · 重复 {d} · 失败 {f}', { n: p.imported, d: p.duplicates, f: p.failed })}</span>
+      </div>
+      {running && p.current && <div className="muted ell sm">{p.current}</div>}
+      {p.state === 'failed' && <div className="err">{p.current}</div>}
+    </div>
+    <div className="lib-imp-body" />
+    <footer>
+      <span className="muted sm">{running ? t('可以关闭这个窗口，导入会在后台继续；中断后下次可以继续。') : ''}</span>
+      <span className="sp" />
+      {running && <button className="btn" onClick={onCancel}>{t('取消导入')}</button>}
+      <button className="btn primary" onClick={closeOverlay}>{running ? t('后台继续') : t('完成')}</button>
+    </footer>
+  </>
 }
 
 // ---------------------------------------------------------------- TXT chapter split preview
