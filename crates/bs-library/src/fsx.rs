@@ -46,6 +46,10 @@ pub fn sha256_file(p: &Path) -> Result<String> {
 /// Linux FICLONE on btrfs/xfs). `dst` must not exist. Returns false if
 /// cloning is unsupported (different volume, other fs) — caller copies.
 pub fn try_clone(src: &Path, dst: &Path) -> bool {
+    // measurement switch: force the plain-copy path
+    if std::env::var_os("BS_NO_CLONE").is_some() {
+        return false;
+    }
     #[cfg(target_os = "macos")]
     {
         use std::os::unix::ffi::OsStrExt;
