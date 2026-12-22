@@ -38,7 +38,7 @@ for (const f of readdirSync(I18N).filter(f => f.endsWith('.json')).sort()) {
       if (!ok) err(k, `${cat ? cat + ': ' : ''}placeholders ${fmt(got)} ≠ source ${fmt(want)}`)
     }
     if (v && typeof v === 'object' && !Array.isArray(v)) {
-      if (!plural.has(k)) { err(k, 'plural object for a key not used with tn()'); continue }
+      if (!plural.has(k) && keys.has(k)) { err(k, 'plural object for a key not used with tn()'); continue } // unused keys are only a warning (pruned by i18n.mjs)
       const have = Object.keys(v)
       const lack = cats.filter(c => !(c in v)), extra = have.filter(c => !cats.includes(c))
       if (lack.length) err(k, `plural forms missing: ${lack.join(', ')} (Intl.PluralRules ${code}: ${cats.join(', ')})`)

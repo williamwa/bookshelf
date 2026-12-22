@@ -11,6 +11,7 @@ import './settings.css'
 import { MetadataSettings } from '../inbox/MetadataSettings.jsx'
 import { NotifyRow, UpdatesGroup, CrashGroup } from './SystemSettings.jsx'
 import { DoctorRows } from './Doctor.jsx'
+import { KindleSettings } from '../send/KindleSettings.jsx'
 
 // Functions (not constants) so labels are translated at render time.
 const TABS = () => [
@@ -249,10 +250,11 @@ function DevicesTab() {
         {d.kind === 'email' ? <Pill kind="ok">{t('已配置')}</Pill> : d.connected ? <Pill kind="ok">{t('已连接')}</Pill> : <Pill kind="mute">{t('未连接')}</Pill>}
         <Icon name="fwd" className="chev" />
       </div>)}
-      <div className="st-dev add" onClick={() => wip(t('添加 Send to Kindle 邮箱'))}>
+      <div className="st-dev add" onClick={() => { const el = document.getElementById('kindle-addr'); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus() }}>
         <div className="ic"><Icon name="plus" /></div><div className="b"><b>{t('添加 Send to Kindle 邮箱…')}</b></div>
       </div>
     </div>
+    <KindleSettings Group={Group} />
     <Group title={<>{t('通用')} <Demo /></>}>
       <Row label={t('插入设备时回收笔记与进度')}><Toggle on={p.pull} onChange={s('pull')} /></Row>
       <Row label={t('发送前自动转换为设备偏好格式')} hint={t('转换在后台进行，原文件不受影响')}><Toggle on={p.convert} onChange={s('convert')} /></Row>
