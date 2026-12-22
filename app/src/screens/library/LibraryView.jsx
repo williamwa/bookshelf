@@ -7,18 +7,21 @@ import { libWindow, onLibraryChanged, readingMeta, isTauri, coverUrl } from '../
 import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu } from './parts.jsx'
+import { t } from '../../i18n.js'
 import './library.css'
 
 const PAGE = 240
 const PAD = 20
 const LIST_ROW = 32, THEAD = 30
-const TITLES = { all: '书库', inbox: '待整理', reading: '在读', want: '想读', done: '读完', authors: '作者', series: '丛书', tags: '标签' }
+const titles = () => ({ all: t('书库'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'), authors: t('作者|plural'), series: t('丛书'), tags: t('标签') })
 const REAL_SORTS = new Set(['added', 'title', 'author', 'pubdate'])
-const SORTS = [['added', '最近添加'], ['title', '书名'], ['author', '作者'], ['pubdate', '出版日期'], ['rating', '评分'], ['progress', '阅读进度']]
+const sorts = () => [['added', t('最近添加')], ['title', t('书名')], ['author', t('作者')], ['pubdate', t('出版日期')], ['rating', t('评分')], ['progress', t('阅读进度')]]
 const shelfOf = k => [...shelves, ...smartShelves].find(s => s.id === k)
 
 // scroll position survives library → book page → back (UI.md §8 #3)
 let lastScroll = { key: '', top: 0 }
+// last search status we put in the status bar (so unmount only clears our own message)
+let searchStatus = null
 
 export function LibraryView({ params }) {
   const filter = params?.filter || 'all'
@@ -31,8 +34,8 @@ function useDebounced(v, ms) {
   const [d, setD] = useState(v)
   useEffect(() => {
     if (!v) { setD(v); return }          // clearing the search is instant
-    const t = setTimeout(() => setD(v), ms)
-    return () => clearTimeout(t)
+    const tm = setTimeout(() => setD(v), ms)
+    return () => clearTimeout(tm)
   }, [v, ms])
   return d
 }
@@ -141,9 +144,9 @@ function Library({ filter }) {
   useEffect(() => {
     if (!lib.ready) return
     if (!lib.q) set({ libTotal: lib.total, status: '' })
-    else set({ status: `搜索「${lib.q}」· ${lib.total.toLocaleString()} 本 · ${lib.ms.toFixed(0)} ms` })
+    else set({ status: searchStatus = t('搜索「{q}」· {n} 本 · {ms} ms', { q: lib.q, n: lib.total.toLocaleString(), ms: lib.ms.toFixed(0) }) })
   }, [lib.ready, lib.swaps, lib.total, lib.q, lib.ms])
-  useEffect(() => () => { if (get().status.startsWith('搜索「')) set({ status: '' }) }, [])
+  useEffect(() => () => { if (searchStatus && get().status === searchStatus) set({ status: '' }) }, [])
 
   // ---- scroll: reset on new results, restore after coming back ----
   const scrollKey = filter + '|' + sort + '|' + dq + '|' + view
@@ -166,11 +169,11 @@ function Library({ filter }) {
   const [, detTick] = useReducer(x => x + 1, 0)
   useEffect(() => {
     if (isWall || last < 0) return
-    const t = setTimeout(() => {
+    const tm = setTimeout(() => {
       const ids = lib.loadedRows(first, last).map(r => r.id).filter(id => peekDetail(id) === undefined)
       if (ids.length) Promise.all(ids.map(getDetail)).then(detTick)
     }, 150)
-    return () => clearTimeout(t)
+    return () => clearTimeout(tm)
   }, [isWall, first, last, lib.swaps, lib.gen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- selection ----
@@ -198,7 +201,7 @@ function Library({ filter }) {
       e.stopPropagation()
       const r = lib.rowAt(i); if (!r) return
       if (act === 'read') openBook(i, true)
-      else if (act === 'send') wip('发送到设备')
+      else if (act === 'send') wip(t('发送到设备'))
       else if (act === 'more') { if (!selSet.has(r.id)) pick(i); const b = e.target.closest('[data-act]').getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: bookMenu(r, selSet.has(r.id) ? selection.length : 1) }) }
       return
     }
@@ -236,9 +239,9 @@ function Library({ filter }) {
     else if (e.key === ' ' && fi >= 0) { e.preventDefault(); openBook(fi, true) }
     else if (e.key === 'Escape' && !get().overlay && selection.length) { setSel([]) }
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(lib.allLoaded().map(r => r.id)) }
-    else if (/^[1-5]$/.test(e.key) && !mod && selection.length) wip('评分')
-    else if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) wip('移到回收站')
-    else if (e.key === 'F2' && selection.length) wip('编辑元数据')
+    else if (/^[1-5]$/.test(e.key) && !mod && selection.length) wip(t('评分'))
+    else if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) wip(t('移到回收站'))
+    else if (e.key === 'F2' && selection.length) wip(t('编辑元数据'))
     else if (e.key.length === 1 && !mod && !e.altKey && e.key !== ' ') {
       document.querySelector('.titlebar .search input')?.focus() // typing in the library = search (UI.md §8 #4)
     }
@@ -277,36 +280,38 @@ function Library({ filter }) {
 
   // ---- header ----
   const shelf = shelfOf(filter)
-  const title = TITLES[filter] || shelf?.name || '书库'
+  const TITLES = titles()
+  const title = TITLES[filter] || shelf?.name || t('书库')
   const notice = filterNotice(filter, shelf)
-  const setSort = val => { if (REAL_SORTS.has(val)) set({ sort: val }); else wip('按' + (SORTS.find(x => x[0] === val)?.[1] || val) + '排序') }
+  const SORTS = sorts()
+  const setSort = val => { if (REAL_SORTS.has(val)) set({ sort: val }); else wip(t('按{field}排序', { field: SORTS.find(x => x[0] === val)?.[1] || val })) }
   const q = lib.q
 
   let body
-  if (lib.err && !lib.ready) body = <Empty icon="lib" title="书库加载失败" sub={lib.err} />
+  if (lib.err && !lib.ready) body = <Empty icon="lib" title={t('书库加载失败')} sub={lib.err} />
   else if (lib.ready && total === 0 && q) body = <SearchEmpty q={q} />
   else if (lib.ready && total === 0) body = <LibraryEmpty />
 
   return <div className="lib">
     <div className="bar">
       <h1>{title}</h1>
-      {filter !== 'all' && <span className="chip">{shelf ? (shelf.rule ? '智能书架：' : '书单：') + shelf.name : '状态：' + title}
-        <button className="x" title="清除" onClick={() => nav('library', { filter: 'all' })}>×</button></span>}
-      {query && <span className="chip">包含 “{query}” <button className="x" title="清除搜索" onClick={() => set({ query: '' })}>×</button></span>}
-      <button className="chip add" onClick={() => wip('筛选条件')}>+ 筛选</button>
+      {filter !== 'all' && <span className="chip">{shelf ? (shelf.rule ? t('智能书架：{name}', { name: shelf.name }) : t('书单：{name}', { name: shelf.name })) : t('状态：{name}', { name: title })}
+        <button className="x" title={t('清除')} onClick={() => nav('library', { filter: 'all' })}>×</button></span>}
+      {query && <span className="chip">{t('包含 “{q}”', { q: query })} <button className="x" title={t('清除搜索')} onClick={() => set({ query: '' })}>×</button></span>}
+      <button className="chip add" onClick={() => wip(t('筛选条件'))}>+ {t('筛选')}</button>
       <span className="spacer" />
-      <span className="count">{lib.total == null ? '…' : total.toLocaleString() + ' 本'}</span>
-      <label className="size" title={`封面大小 ${MOD}− / ${MOD}=`} style={{ visibility: isWall ? 'visible' : 'hidden' }}>
+      <span className="count">{lib.total == null ? '…' : t('{n} 本', { n: total.toLocaleString() })}</span>
+      <label className="size" title={t('封面大小 {keys}', { keys: `${MOD}− / ${MOD}=` })} style={{ visibility: isWall ? 'visible' : 'hidden' }}>
         <svg className="i" viewBox="0 0 16 16" style={{ width: 11 }}><rect x="3" y="2" width="10" height="12" rx="1" /></svg>
         <input type="range" min="0" max="4" step="1" value={lvl} onChange={e => set({ coverSize: +e.target.value })} />
         <svg className="i" viewBox="0 0 16 16"><rect x="2" y="1" width="12" height="14" rx="1" /></svg>
       </label>
       <span className="seg">
-        <button className={isWall ? 'on' : ''} title={`封面墙 ${MOD}1`} onClick={() => set({ view: 'wall' })}><Icon name="grid" size={13} />封面</button>
-        <button className={!isWall ? 'on' : ''} title={`列表 ${MOD}2`} onClick={() => set({ view: 'list' })}><Icon name="list" size={13} />列表</button>
+        <button className={isWall ? 'on' : ''} title={t('封面墙 {key}', { key: `${MOD}1` })} onClick={() => set({ view: 'wall' })}><Icon name="grid" size={13} />{t('封面')}</button>
+        <button className={!isWall ? 'on' : ''} title={t('列表 {key}', { key: `${MOD}2` })} onClick={() => set({ view: 'list' })}><Icon name="list" size={13} />{t('列表')}</button>
       </span>
-      <span className="seg"><select value={sort} onChange={e => setSort(e.target.value)} title="排序">
-        {SORTS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+      <span className="seg"><select value={sort} onChange={e => setSort(e.target.value)} title={t('排序')}>
+        {SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
       </select></span>
     </div>
     {notice && <div className="lib-notice"><Icon name="smart" size={13} /><span>{notice}</span></div>}
@@ -339,10 +344,11 @@ function Library({ filter }) {
 
 function filterNotice(filter, shelf) {
   if (filter === 'all') return null
-  if (filter === 'inbox') return '「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍'
-  if (TITLES[filter]) return `筛选「${TITLES[filter]}」需要阅读数据（M2），当前显示全部书籍；封面角标为示例`
-  if (shelf?.rule) return `智能书架规则 ${shelf.rule} 需要筛选接口，当前显示全部书籍`
-  if (shelf) return `书单「${shelf.name}」需要书单数据（M2），当前显示全部书籍`
+  const TITLES = titles()
+  if (filter === 'inbox') return t('「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍')
+  if (TITLES[filter]) return t('筛选「{name}」需要阅读数据（M2），当前显示全部书籍；封面角标为示例', { name: TITLES[filter] })
+  if (shelf?.rule) return t('智能书架规则 {rule} 需要筛选接口，当前显示全部书籍', { rule: shelf.rule })
+  if (shelf) return t('书单「{name}」需要书单数据（M2），当前显示全部书籍', { name: shelf.name })
   return null
 }
 
@@ -357,9 +363,9 @@ const Card = memo(function Card({ row, i, x, y, w, sel, focus, q }) {
     <div className="cwrap">
       <Cover id={row.id} title={row.title} authors={row.authors} cover={row.cover} v={row.v} w={w} />
       {w >= 116 && <div className="hov">
-        <button data-act="read" title="阅读（空格）"><Icon name="book" size={13} /></button>
-        <button data-act="send" title="发送到设备"><Icon name="dev" size={13} /></button>
-        <button data-act="more" title="更多"><Icon name="more" size={13} /></button>
+        <button data-act="read" title={t('阅读（空格）')}><Icon name="book" size={13} /></button>
+        <button data-act="send" title={t('发送到设备')}><Icon name="dev" size={13} /></button>
+        <button data-act="more" title={t('更多')}><Icon name="more" size={13} /></button>
       </div>}
     </div>
     <div className="meta">
@@ -370,15 +376,15 @@ const Card = memo(function Card({ row, i, x, y, w, sel, focus, q }) {
 })
 
 // ---------------------------------------------------------------- list view
-const COLS = [
-  ['', null], ['书名', 'title'], ['作者', 'author'], ['丛书', 'series'], ['标签', 'tags'], ['评分', 'rating'],
-  ['进度', 'progress'], ['格式', 'formats'], ['添加', 'added'],
+const listCols = () => [
+  ['', null], [t('书名'), 'title'], [t('作者'), 'author'], [t('丛书'), 'series'], [t('标签'), 'tags'], [t('评分'), 'rating'],
+  [t('进度'), 'progress'], [t('格式'), 'formats'], [t('添加|date'), 'added'],
 ]
 function ListHead({ sort, setSort }) {
   return <div className="thead cols" onClick={e => e.stopPropagation()}>
-    {COLS.map(([t, k], n) => <div key={n} className={k ? 'sortable' + (sort === k ? ' on' : '') : ''}
-      onClick={k ? () => (REAL_SORTS.has(k) ? set({ sort: k }) : wip(`按${t}排序`)) : undefined}>
-      {t}{sort === k && <span className="arr">{k === 'added' || k === 'pubdate' ? '▼' : '▲'}</span>}</div>)}
+    {listCols().map(([label, k], n) => <div key={n} className={k ? 'sortable' + (sort === k ? ' on' : '') : ''}
+      onClick={k ? () => (REAL_SORTS.has(k) ? set({ sort: k }) : wip(t('按{field}排序', { field: label }))) : undefined}>
+      {label}{sort === k && <span className="arr">{k === 'added' || k === 'pubdate' ? '▼' : '▲'}</span>}</div>)}
   </div>
 }
 
@@ -390,9 +396,9 @@ const Row = memo(function Row({ row, i, y, sel, focus, q, d }) {
   </div>
   const m = readingMeta(row.id)
   const url = coverUrl(row)
-  const pr = m.status === 'done' ? <span className="muted">✓ 读完</span>
+  const pr = m.status === 'done' ? <span className="muted">✓ {t('读完')}</span>
     : m.progress ? <><span className="pbar"><i style={{ width: m.progress + '%' }} /></span>{m.progress}%</>
-      : m.status === 'want' ? <span className="muted">想读</span> : null
+      : m.status === 'want' ? <span className="muted">{t('想读')}</span> : null
   const wait = d === undefined ? <span className="ph-line" style={{ width: 36, display: 'inline-block' }} /> : null
   return <div className={'row cols' + (sel ? ' sel' : '') + (focus ? ' focus' : '')} data-i={i} style={style}>
     <div>{url ? <img className="mini" src={url} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -415,21 +421,21 @@ function Empty({ icon, title, sub, children }) {
     <b>{title}</b>{sub && <p className="muted">{sub}</p>}{children && <div className="acts">{children}</div>}</div>
 }
 function SearchEmpty({ q }) {
-  return <Empty icon="search" title={`没有找到「${q}」`} sub="试试更短的关键词、作者名，或在正文中搜索">
-    <button className="btn" onClick={() => wip('全文搜索')}><Icon name="toc" />在全文中搜索</button>
-    <button className="btn" onClick={() => set({ query: '' })}><Icon name="x" />清除搜索</button>
-    <button className="btn" onClick={() => wip('用 AI 理解')}><Icon name="sparkle" />用 AI 理解</button>
+  return <Empty icon="search" title={t('没有找到「{q}」', { q })} sub={t('试试更短的关键词、作者名，或在正文中搜索')}>
+    <button className="btn" onClick={() => wip(t('全文搜索'))}><Icon name="toc" />{t('在全文中搜索')}</button>
+    <button className="btn" onClick={() => set({ query: '' })}><Icon name="x" />{t('清除搜索')}</button>
+    <button className="btn" onClick={() => wip(t('用 AI 理解'))}><Icon name="sparkle" />{t('用 AI 理解')}</button>
   </Empty>
 }
 function LibraryEmpty() {
   return <div className="lib-empty big">
-    <b className="serif">把书拖到这里</b>
+    <b className="serif">{t('把书拖到这里')}</b>
     <div className="acts">
-      <button className="btn primary" onClick={() => openOverlay('import')}><Icon name="import" />选择文件</button>
-      <button className="btn" onClick={() => wip('选择文件夹')}><Icon name="folder" />选择文件夹</button>
-      <button className="btn" onClick={() => nav('onboarding')}><Icon name="sync" />从 Calibre 迁移</button>
+      <button className="btn primary" onClick={() => openOverlay('import')}><Icon name="import" />{t('选择文件')}</button>
+      <button className="btn" onClick={() => wip(t('选择文件夹'))}><Icon name="folder" />{t('选择文件夹')}</button>
+      <button className="btn" onClick={() => nav('onboarding')}><Icon name="sync" />{t('从 Calibre 迁移')}</button>
     </div>
-    <p className="muted">支持 EPUB、PDF、MOBI、AZW3、TXT、CBZ…</p>
+    <p className="muted">{t('支持 EPUB、PDF、MOBI、AZW3、TXT、CBZ…')}</p>
   </div>
 }
 
@@ -474,8 +480,8 @@ function DropZone() {
   }, [])
   return <div className={'dropzone' + (n >= 0 ? ' show' : '')}>
     <Icon name="import" style={{ width: 36, height: 36, color: 'var(--accent)' }} />
-    <b>松手导入{n > 0 ? ` ${n} 个文件` : ''}</b>
-    <span className="muted">支持 EPUB · PDF · MOBI · AZW3 · TXT · CBZ · ZIP 压缩包</span>
+    <b>{n > 0 ? t('松手导入 {n} 个文件', { n }) : t('松手导入')}</b>
+    <span className="muted">{t('支持 EPUB · PDF · MOBI · AZW3 · TXT · CBZ · ZIP 压缩包')}</span>
   </div>
 }
 
@@ -493,8 +499,9 @@ function groupMock(kind) {
 }
 function groupRows(rows) {
   const m = new Map()
-  for (const r of rows) for (const a of String(r.authors || '未知作者').split(/\s*&\s*/)) {
-    const k = a || '未知作者'
+  const unknown = t('未知作者')
+  for (const r of rows) for (const a of String(r.authors || unknown).split(/\s*&\s*/)) {
+    const k = a || unknown
     let g = m.get(k); if (!g) m.set(k, g = { name: k, n: 0, rows: [] })
     g.n++; if (g.rows.length < 3) g.rows.push(r)
   }
@@ -524,33 +531,35 @@ function Browse({ kind }) {
     l.sort(order === 'n' ? (a, b) => b.n - a.n || a.name.localeCompare(b.name, 'zh') : (a, b) => a.name.localeCompare(b.name, 'zh'))
     return l
   }, [groups, fq, order])
-  const unit = { authors: '位作者', series: '套丛书', tags: '个标签' }[kind]
+  const TITLES = titles()
+  const n = list.length.toLocaleString()
+  const countLabel = kind === 'authors' ? t('{n} 位作者', { n }) : kind === 'series' ? t('{n} 套丛书', { n }) : t('{n} 个标签', { n })
   const go = name => { set({ query: name }); nav('library', { filter: 'all' }) }
   return <div className="lib">
     <div className="bar">
       <h1>{TITLES[kind]}</h1>
-      <label className="lib-filter"><Icon name="search" size={13} /><input placeholder={`筛选${TITLES[kind]}…`} value={fq} onChange={e => { setFq(e.target.value); setLimit(150) }} /></label>
+      <label className="lib-filter"><Icon name="search" size={13} /><input placeholder={t('筛选{name}…', { name: TITLES[kind] })} value={fq} onChange={e => { setFq(e.target.value); setLimit(150) }} /></label>
       <span className="spacer" />
-      <span className="count">{groups ? `${list.length.toLocaleString()} ${unit}` : '…'}</span>
+      <span className="count">{groups ? countLabel : '…'}</span>
       <span className="seg">
-        <button className={order === 'n' ? 'on' : ''} onClick={() => setOrder('n')}>按数量</button>
-        <button className={order === 'name' ? 'on' : ''} onClick={() => setOrder('name')}>按名称</button>
+        <button className={order === 'n' ? 'on' : ''} onClick={() => setOrder('n')}>{t('按数量')}</button>
+        <button className={order === 'name' ? 'on' : ''} onClick={() => setOrder('name')}>{t('按名称')}</button>
       </span>
     </div>
     {kind !== 'authors' && <div className="lib-notice"><Icon name="smart" size={13} />
-      <span>{TITLES[kind]}浏览需要后端返回{TITLES[kind]}字段（lib_window 尚未提供），当前为示例数据</span></div>}
+      <span>{t('{name}浏览需要后端返回{name}字段（lib_window 尚未提供），当前为示例数据', { name: TITLES[kind] })}</span></div>}
     <div className="viewport">
-      {err ? <Empty icon="user" title="加载失败" sub={err} />
+      {err ? <Empty icon="user" title={t('加载失败')} sub={err} />
         : !groups ? <div className="lib-groups">{Array.from({ length: 12 }, (_, k) => <div key={k} className="grp ph"><div className="stk" /><div className="ph-line" style={{ width: '60%' }} /></div>)}</div>
-          : !list.length ? <Empty icon={kind === 'authors' ? 'user' : kind === 'series' ? 'series' : 'tag'} title={`没有匹配的${TITLES[kind]}`} />
+          : !list.length ? <Empty icon={kind === 'authors' ? 'user' : kind === 'series' ? 'series' : 'tag'} title={t('没有匹配的{name}', { name: TITLES[kind] })} />
             : <div className="lib-groups">
-              {list.slice(0, limit).map(g => <div key={g.name} className="grp" onClick={() => go(g.name)} title={`在书库中查看「${g.name}」`}>
+              {list.slice(0, limit).map(g => <div key={g.name} className="grp" onClick={() => go(g.name)} title={t('在书库中查看「{name}」', { name: g.name })}>
                 <div className="stk">{g.rows.slice(0, 3).map((r, k) => <div key={r.id} className="s" style={{ left: k * 26, zIndex: 3 - k, transform: `rotate(${(k - 1) * 4}deg)` }}>
                   <Cover id={r.id} title={r.title} authors={r.authors} cover={r.cover} v={r.v} w={56} badges={false} /></div>)}</div>
                 <div className="nm">{kind === 'tags' && <Icon name="tag" size={12} />}{g.name}</div>
-                <div className="muted">{g.n.toLocaleString()} 本</div>
+                <div className="muted">{t('{n} 本', { n: g.n.toLocaleString() })}</div>
               </div>)}
-              {list.length > limit && <div className="more"><button className="btn" onClick={() => setLimit(l => l + 300)}>显示更多（还有 {(list.length - limit).toLocaleString()}）</button></div>}
+              {list.length > limit && <div className="more"><button className="btn" onClick={() => setLimit(l => l + 300)}>{t('显示更多（还有 {n}）', { n: (list.length - limit).toLocaleString() })}</button></div>}
             </div>}
     </div>
   </div>

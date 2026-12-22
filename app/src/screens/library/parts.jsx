@@ -4,6 +4,7 @@ import { bookDetail, coverUrl, onLibraryChanged, readingMeta } from '../../api.j
 import { hash } from '../../mock.js'
 import { GenCover, Icon, wip, MOD, isMac } from '../../ui/kit.jsx'
 import { nav } from '../../store.js'
+import { t } from '../../i18n.js'
 
 // ---- rows seen by the library view (id → {id,title,authors,cover,v}); lets the inspector paint instantly ----
 export const rowById = new Map()
@@ -37,7 +38,7 @@ export function useDetails(ids, max = 60) {
   useEffect(() => {
     let alive = true
     const want = ids.slice(0, max).filter(id => peekDetail(id) === undefined)
-    if (want.length) Promise.all(want.map(getDetail)).then(() => alive && setTick(t => t + 1))
+    if (want.length) Promise.all(want.map(getDetail)).then(() => alive && setTick(x => x + 1))
     return () => { alive = false }
   }, [key, ep]) // eslint-disable-line react-hooks/exhaustive-deps
   const m = new Map()
@@ -47,7 +48,8 @@ export function useDetails(ids, max = 60) {
 
 // ---- formatting ----
 export const SIZES = [92, 116, 140, 172, 214]
-export const STATUS_T = { want: '想读', reading: '在读', done: '读完' }
+// Getters so labels re-translate on every read.
+export const STATUS_T = { get want() { return t('想读') }, get reading() { return t('在读') }, get done() { return t('读完') } }
 export const firstAuthor = a => (Array.isArray(a) ? a[0] : String(a || '').split(/\s*&\s*/)[0]) || ''
 export const authorsText = a => Array.isArray(a) ? a.join(' & ') : String(a || '')
 export function fmtSize(n) {
@@ -58,11 +60,11 @@ export function fmtSize(n) {
 }
 export function ago(iso) {
   if (!iso) return ''
-  const t = Date.parse(iso); if (isNaN(t)) return ''
-  const d = Math.floor((Date.now() - t) / 86400e3)
-  if (d < 1) return '今天'
-  if (d < 10) return d + ' 天前'
-  const dt = new Date(t)
+  const ms = Date.parse(iso); if (isNaN(ms)) return ''
+  const d = Math.floor((Date.now() - ms) / 86400e3)
+  if (d < 1) return t('今天')
+  if (d < 10) return t('{n} 天前', { n: d })
+  const dt = new Date(ms)
   return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0')
 }
 export const year = iso => { const y = String(iso || '').slice(0, 4); return /^\d{4}$/.test(y) && y !== '0101' && +y >= 1000 ? y : '' }
@@ -74,11 +76,11 @@ export function Stars({ rating = 0, size, onPick }) {
 }
 export function Hl({ text, q }) {
   const s = String(text ?? '')
-  const t = (q || '').trim().split(/\s+/)[0]
-  if (!t) return s
-  const i = s.toLowerCase().indexOf(t.toLowerCase())
+  const w = (q || '').trim().split(/\s+/)[0]
+  if (!w) return s
+  const i = s.toLowerCase().indexOf(w.toLowerCase())
   if (i < 0) return s
-  return <>{s.slice(0, i)}<mark>{s.slice(i, i + t.length)}</mark>{s.slice(i + t.length)}</>
+  return <>{s.slice(0, i)}<mark>{s.slice(i, i + w.length)}</mark>{s.slice(i + w.length)}</>
 }
 export const phColor = title => `hsl(${hash(String(title || '')) % 360} 22% 72%)`
 
@@ -109,18 +111,18 @@ export const Cover = memo(function Cover({ id, title, authors, cover, v, w, badg
     {url && bad !== url
       ? <img key={url} src={url} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false}
           onLoad={e => e.currentTarget.classList.add('ld')} onError={() => setBad(url)} />
-      : <GenCover title={title || '未命名'} author={firstAuthor(authors)} width={w} />}
+      : <GenCover title={title || t('未命名')} author={firstAuthor(authors)} width={w} />}
     {m && <Badge m={m} />}
     {m && m.status === 'reading' && <div className="prog"><i style={{ width: m.progress + '%' }} /></div>}
   </div>
 })
 
 function Badge({ m }) {
-  if (m.status === 'reading') return <span className="badge-st" title={`在读 ${m.progress}%（示例）`}>
+  if (m.status === 'reading') return <span className="badge-st" title={t('在读 {pct}%（示例）', { pct: m.progress })}>
     <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="2.4" />
       <circle cx="8" cy="8" r="6" fill="none" stroke="#fff" strokeWidth="2.4" strokeDasharray={`${(m.progress / 100 * 37.7).toFixed(1)} 40`} transform="rotate(-90 8 8)" /></svg></span>
-  if (m.status === 'done') return <span className="badge-st" title="读完（示例）"><Icon name="done" style={{ strokeWidth: 2.2 }} /></span>
-  if (m.onDevice) return <span className="badge-st" title="在设备上（示例）"><Icon name="dev" /></span>
+  if (m.status === 'done') return <span className="badge-st" title={t('读完（示例）')}><Icon name="done" style={{ strokeWidth: 2.2 }} /></span>
+  if (m.onDevice) return <span className="badge-st" title={t('在设备上（示例）')}><Icon name="dev" /></span>
   return null
 }
 
@@ -128,16 +130,16 @@ function Badge({ m }) {
 export function bookMenu(row, n = 1) {
   const multi = n > 1
   return [
-    { label: multi ? `打开（共选中 ${n} 本）` : '打开', icon: 'book', kbd: '↵', run: () => nav('book', { id: row.id, title: row.title }) },
-    { label: '阅读', icon: 'read', kbd: 'Space', run: () => nav('reader', { id: row.id, title: row.title }) },
+    { label: multi ? t('打开（共选中 {n} 本）', { n }) : t('打开'), icon: 'book', kbd: '↵', run: () => nav('book', { id: row.id, title: row.title }) },
+    { label: t('阅读'), icon: 'read', kbd: 'Space', run: () => nav('reader', { id: row.id, title: row.title }) },
     { sep: true },
-    { label: multi ? `发送 ${n} 本到设备` : '发送到设备', icon: 'dev', kbd: MOD + '⇧D', run: () => wip('发送到设备') },
-    { label: multi ? `批量编辑 ${n} 本` : '编辑元数据', icon: 'edit', kbd: 'F2', run: () => wip('编辑元数据') },
-    { label: '转换格式', icon: 'sync', run: () => wip('转换格式') },
-    { label: '加入书单…', icon: 'list', kbd: MOD + 'L', run: () => wip('加入书单') },
+    { label: multi ? t('发送 {n} 本到设备', { n }) : t('发送到设备'), icon: 'dev', kbd: MOD + '⇧D', run: () => wip(t('发送到设备')) },
+    { label: multi ? t('批量编辑 {n} 本', { n }) : t('编辑元数据'), icon: 'edit', kbd: 'F2', run: () => wip(t('编辑元数据')) },
+    { label: t('转换格式'), icon: 'sync', run: () => wip(t('转换格式')) },
+    { label: t('加入书单…'), icon: 'list', kbd: MOD + 'L', run: () => wip(t('加入书单')) },
     { sep: true },
-    { label: isMac ? '在 Finder 中显示' : '在文件夹中显示', icon: 'folder', run: () => wip(isMac ? '在 Finder 中显示' : '在文件夹中显示') },
+    { label: isMac ? t('在 Finder 中显示') : t('在文件夹中显示'), icon: 'folder', run: () => wip(isMac ? t('在 Finder 中显示') : t('在文件夹中显示')) },
     { sep: true },
-    { label: multi ? `删除 ${n} 本` : '删除', icon: 'trash', kbd: '⌫', run: () => wip('删除') },
+    { label: multi ? t('删除 {n} 本', { n }) : t('删除'), icon: 'trash', kbd: '⌫', run: () => wip(t('删除')) },
   ]
 }

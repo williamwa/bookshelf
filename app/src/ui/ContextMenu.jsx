@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { closeOverlay } from '../store.js'
 import { Icon } from './kit.jsx'
+import { t } from '../i18n.js'
 import './palette.css'
 
 const usable = it => it && !it.sep && !it.header && !it.disabled
@@ -90,7 +91,7 @@ export function ContextMenu({ x = 0, y = 0, items = [] }) {
           {it.kbd && <span className="kb">{it.kbd}</span>}
         </div>
       })}
-      {!list.length && <div className="mi dis"><span className="lbl">无可用操作</span></div>}
+      {!list.length && <div className="mi dis"><span className="lbl">{t('无可用操作')}</span></div>}
     </div>
   </>
 }

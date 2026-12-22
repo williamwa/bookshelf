@@ -2,6 +2,7 @@
 // Same interface as FoliateEngine so the React chrome doesn't care which one is running.
 import { DEMO } from './demoBook.js'
 import { FONTS, HL } from './consts.js'
+import { t } from '../../i18n.js'
 
 let seq = 0
 const rectOf = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height })
@@ -126,11 +127,11 @@ export class DemoEngine {
     if (this.scroll) {
       const next = this.hs[ch + 1], end = next ? next.offsetTop : this.root.scrollHeight
       minutes = Math.max(1, Math.round((end - this.root.scrollTop) / 900))
-      left = `第 ${ch + 1} / ${this.hs.length} 章`
+      left = t('第 {n} / {total} 章', { n: ch + 1, total: this.hs.length })
     } else {
       const next = this.hs[ch + 1], endP = next ? this.#pageOf(next) : this.pages
       minutes = Math.max(1, ((endP - this.page) * this.cols * 1.2) | 0)
-      left = `第 ${this.page + 1} / ${this.pages} 屏`
+      left = t('第 {n} / {total} 屏', { n: this.page + 1, total: this.pages })
     }
     this.cb.relocate({
       fraction: this.fraction(), chapterLabel: `第 ${c[0]} 章 ${c[1]}`, tocIdx: ch, left, minutes,

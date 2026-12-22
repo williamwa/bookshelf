@@ -2,6 +2,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { coverUrl } from '../../api.js'
 import { GenCover } from '../../ui/kit.jsx'
+import { t } from '../../i18n.js'
 import './controls.css'
 
 export function Toggle({ on, onChange, disabled, title }) {
@@ -45,7 +46,7 @@ export function Pill({ kind = 'ok', children }) { return <span className={'ctl-p
 export function Cover({ row, width = 110, progress, className = '' }) {
   const [bad, setBad] = useState(false)
   const url = !bad && row ? coverUrl(row) : null
-  const title = row?.title || '未命名', author = Array.isArray(row?.authors) ? row.authors.join(' & ') : (row?.authors || '')
+  const title = row?.title || t('未命名'), author = Array.isArray(row?.authors) ? row.authors.join(' & ') : (row?.authors || '')
   return <div className={'ctl-cover ' + className} style={{ width, height: Math.round(width * 1.5) }}>
     {url ? <img src={url} alt="" loading="lazy" draggable={false} onError={() => setBad(true)} />
       : <GenCover title={title} author={author} width={width} />}
@@ -63,8 +64,8 @@ export function useLocal(key, init) {
 }
 
 export function ago(iso) {
-  const t = Date.parse(iso); if (!t) return ''
-  const d = Math.floor((Date.now() - t) / 86400e3)
-  if (d <= 0) return '今天'; if (d === 1) return '昨天'; if (d < 7) return d + ' 天前'
-  const dt = new Date(t); return `${dt.getUTCMonth() + 1}-${String(dt.getUTCDate()).padStart(2, '0')}`
+  const ms = Date.parse(iso); if (!ms) return ''
+  const d = Math.floor((Date.now() - ms) / 86400e3)
+  if (d <= 0) return t('今天'); if (d === 1) return t('昨天'); if (d < 7) return t('{n} 天前', { n: d })
+  const dt = new Date(ms); return `${dt.getUTCMonth() + 1}-${String(dt.getUTCDate()).padStart(2, '0')}`
 }

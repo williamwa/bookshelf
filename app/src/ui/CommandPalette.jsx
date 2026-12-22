@@ -6,6 +6,7 @@ import { libWindow, coverUrl, readingMeta } from '../api.js'
 import { notes as mockNotes, HL_COLORS, genCover, hash } from '../mock.js'
 import { availableCommands } from '../commands.js'
 import { Icon, toast, wip, MOD } from './kit.jsx'
+import { t } from '../i18n.js'
 import './palette.css'
 
 const RECENT_KEY = 'bs-palette-recent'
@@ -49,8 +50,8 @@ const goLibraryQuery = q => { nav('library', { filter: 'all' }); set({ query: q 
 function bookSub(b) {
   let m = null
   try { m = readingMeta(b.id) } catch {}
-  const st = m?.status === 'reading' ? ` · ${m.progress}%` : m?.status === 'done' ? ' · 读完' : m?.status === 'want' ? ' · 想读' : ''
-  return (b.authors || '佚名') + st
+  const st = m?.status === 'reading' ? ` · ${m.progress}%` : m?.status === 'done' ? ' · ' + t('读完') : m?.status === 'want' ? ' · ' + t('想读') : ''
+  return (b.authors || t('佚名')) + st
 }
 
 export function CommandPalette({ prefix = '' }) {
@@ -72,7 +73,7 @@ export function CommandPalette({ prefix = '' }) {
     if (!searchKey) { setLoading(false); return }
     let dead = false
     setLoading(true)
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const r = await libWindow({ query: text, offset: 0, limit: mode === 'author' ? 200 : 8 })
         if (!dead) setRes({ key: searchKey, rows: Array.isArray(r?.rows) ? r.rows : [], total: r?.total ?? 0 })
@@ -81,7 +82,7 @@ export function CommandPalette({ prefix = '' }) {
         if (!dead) setRes({ key: searchKey, rows: [], total: 0 })
       } finally { if (!dead) setLoading(false) }
     }, text ? 110 : 0)
-    return () => { dead = true; clearTimeout(t) }
+    return () => { dead = true; clearTimeout(timer) }
   }, [searchKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = res.key === searchKey ? res.rows : []
@@ -95,7 +96,7 @@ export function CommandPalette({ prefix = '' }) {
       run: () => c.run(),
     })
     const bookItem = b => ({
-      key: 'b:' + b.id, visual: <Mini b={b} />, title: b.title, q: text, sub: bookSub(b), hint: '↵ 打开 · ⇥ 操作',
+      key: 'b:' + b.id, visual: <Mini b={b} />, title: b.title, q: text, sub: bookSub(b), hint: t('↵ 打开 · ⇥ 操作'),
       book: b,
       run: () => { pushRecent(b); nav('book', { id: b.id, title: b.title }) },
       alt: () => { pushRecent(b); nav('reader', { id: b.id, title: b.title }) },
@@ -106,17 +107,17 @@ export function CommandPalette({ prefix = '' }) {
     if (actBook) {
       const b = actBook, q = text.toLowerCase()
       const acts = [
-        { icon: 'book', title: '阅读', kbd: MOD + '↵', run: () => nav('reader', { id: b.id, title: b.title }) },
-        { icon: 'insp', title: '打开书籍页', kbd: '↵', run: () => nav('book', { id: b.id, title: b.title }) },
-        { icon: 'dev', title: '发送到 Kindle Paperwhite', run: () => toast(`已加入发送队列：《${b.title}》（演示）`, { icon: 'dev' }) },
-        { icon: 'edit', title: '编辑元数据', run: () => wip('编辑元数据') },
-        { icon: 'list', title: '加入书单…', run: () => wip('加入书单') },
-        { icon: 'sync', title: '转换格式…', run: () => wip('格式转换') },
-        { icon: 'folder', title: '在访达中显示', run: () => wip('在访达中显示') },
-        { icon: 'copy', title: '复制书名', run: () => { navigator.clipboard?.writeText(b.title).then(() => toast('已复制书名'), () => toast('复制失败')) } },
-        { icon: 'user', title: `查看作者：${splitAuthors(b.authors)[0] || '佚名'}`, run: () => goLibraryQuery(splitAuthors(b.authors)[0] || '') },
+        { icon: 'book', title: t('阅读'), kbd: MOD + '↵', run: () => nav('reader', { id: b.id, title: b.title }) },
+        { icon: 'insp', title: t('打开书籍页'), kbd: '↵', run: () => nav('book', { id: b.id, title: b.title }) },
+        { icon: 'dev', title: t('发送到 {device}', { device: 'Kindle Paperwhite' }), run: () => toast(t('已加入发送队列：《{title}》（演示）', { title: b.title }), { icon: 'dev' }) },
+        { icon: 'edit', title: t('编辑元数据'), run: () => wip(t('编辑元数据')) },
+        { icon: 'list', title: t('加入书单…'), run: () => wip(t('加入书单')) },
+        { icon: 'sync', title: t('转换格式…'), run: () => wip(t('格式转换')) },
+        { icon: 'folder', title: t('在访达中显示'), run: () => wip(t('在访达中显示')) },
+        { icon: 'copy', title: t('复制书名'), run: () => { navigator.clipboard?.writeText(b.title).then(() => toast(t('已复制书名')), () => toast(t('复制失败'))) } },
+        { icon: 'user', title: t('查看作者：{name}', { name: splitAuthors(b.authors)[0] || t('佚名') }), run: () => goLibraryQuery(splitAuthors(b.authors)[0] || '') },
       ]
-      acts.filter(a => !q || a.title.toLowerCase().includes(q)).forEach((a, i) => add('操作', { key: 'act' + i, q: text, ...a }))
+      acts.filter(a => !q || a.title.toLowerCase().includes(q)).forEach((a, i) => add(t('操作'), { key: 'act' + i, q: text, ...a }))
       return out
     }
 
@@ -129,8 +130,8 @@ export function CommandPalette({ prefix = '' }) {
 
     // ---- "#" tags (demo list) ----
     if (mode === 'tag') {
-      DEMO_TAGS.filter(([t]) => !text || t.toLowerCase().includes(text.toLowerCase())).forEach(([t, n]) =>
-        add('标签', { key: 't:' + t, visual: <span className="tg">#</span>, title: t, q: text, sub: `${n.toLocaleString()} 本`, run: () => goLibraryQuery(t) }))
+      DEMO_TAGS.filter(([tag]) => !text || tag.toLowerCase().includes(text.toLowerCase())).forEach(([tag, n]) =>
+        add(t('标签'), { key: 't:' + tag, visual: <span className="tg">#</span>, title: tag, q: text, sub: t('{n} 本', { n: n.toLocaleString() }), run: () => goLibraryQuery(tag) }))
       return out
     }
 
@@ -142,49 +143,49 @@ export function CommandPalette({ prefix = '' }) {
         m.set(a, (m.get(a) || 0) + 1)
       }
       ;[...m].sort((a, b) => b[1] - a[1]).slice(0, 30).forEach(([a, n]) =>
-        add(text ? '作者' : '作者 · 最近添加的书', {
+        add(text ? t('作者') : t('作者 · 最近添加的书'), {
           key: 'a:' + a, visual: <span className="av" style={{ background: avatarBg(a) }}>{a.slice(0, 1)}</span>,
-          title: a, q: text, sub: `${n}${rows.length >= 200 ? '+' : ''} 本`, run: () => goLibraryQuery(a),
+          title: a, q: text, sub: t('{n} 本', { n: n + (rows.length >= 200 ? '+' : '') }), run: () => goLibraryQuery(a),
         }))
       return out
     }
 
     // ---- empty: recent + suggested commands ----
     if (!text) {
-      loadRecent().forEach(b => add('最近', bookItem(b)))
+      loadRecent().forEach(b => add(t('最近'), bookItem(b)))
       const cs = availableCommands(st)
-      const bookCmds = cs.filter(c => c.group === '书籍')
+      const bookCmds = cs.filter(c => c.id.startsWith('book.'))
       const pick = selN ? bookCmds.slice(0, 6) : []
       const general = ['go.home', 'go.library', 'go.notes', 'lib.import', 'view.wall', 'view.list', 'help.shortcuts', 'go.settings']
         .map(id => cs.find(c => c.id === id)).filter(Boolean)
-      pick.forEach(c => add(selN > 1 ? `命令 · 作用于 ${selN} 本` : '命令 · 作用于所选', cmdItem(c)))
-      general.forEach(c => add('建议', cmdItem(c)))
+      pick.forEach(c => add(selN > 1 ? t('命令 · 作用于 {n} 本', { n: selN }) : t('命令 · 作用于所选'), cmdItem(c)))
+      general.forEach(c => add(t('建议'), cmdItem(c)))
       return out
     }
 
     // ---- plain text: books, authors, notes, full text, commands ----
     const tl = text.toLowerCase()
-    rows.slice(0, 6).forEach(b => add('书', bookItem(b)))
+    rows.slice(0, 6).forEach(b => add(t('书'), bookItem(b)))
     const authors = new Map()
     for (const r of rows) for (const a of splitAuthors(r.authors)) if (a.toLowerCase().includes(tl)) authors.set(a, (authors.get(a) || 0) + 1)
     ;[...authors].slice(0, 3).forEach(([a]) =>
-      add('作者 / 丛书', { key: 'a:' + a, visual: <span className="av" style={{ background: avatarBg(a) }}>{a.slice(0, 1)}</span>, title: a, q: text, sub: '作者', run: () => goLibraryQuery(a) }))
-    DEMO_TAGS.filter(([t]) => t.toLowerCase().includes(tl)).slice(0, 2).forEach(([t, n]) =>
-      add('作者 / 丛书', { key: 't:' + t, visual: <span className="tg">#</span>, title: t, q: text, sub: `标签 · ${n} 本`, run: () => goLibraryQuery(t) }))
+      add(t('作者 / 丛书'), { key: 'a:' + a, visual: <span className="av" style={{ background: avatarBg(a) }}>{a.slice(0, 1)}</span>, title: a, q: text, sub: t('作者'), run: () => goLibraryQuery(a) }))
+    DEMO_TAGS.filter(([tag]) => tag.toLowerCase().includes(tl)).slice(0, 2).forEach(([tag, n]) =>
+      add(t('作者 / 丛书'), { key: 't:' + tag, visual: <span className="tg">#</span>, title: tag, q: text, sub: t('标签 · {n} 本', { n }), run: () => goLibraryQuery(tag) }))
     const seen = new Set()
     const ns = (mockNotes || []).filter(n => {
       const hit = (n.text + ' ' + n.note + ' ' + n.bookTitle).toLowerCase().includes(tl)
       if (!hit || seen.has(n.text + n.bookTitle)) return false
       seen.add(n.text + n.bookTitle); return true
     })
-    ns.slice(0, 3).forEach(n => add('笔记', {
+    ns.slice(0, 3).forEach(n => add(t('笔记'), {
       key: 'n:' + n.id, cls: 'quote', visual: <span className="hl" style={{ background: HL_COLORS[n.color] || HL_COLORS.yellow }} />,
       title: `“${n.text}”`, q: text, sub: `${n.bookTitle} · ${n.chapter}`, run: () => nav('notes', { q: text }),
     }))
-    add('全文', { key: 'fts', icon: 'toc', title: `在所有书的正文中搜索 “${text}”`, sub: '↵ 展开', run: () => wip('全文搜索') })
-    if (text.length > 8) add('全文', { key: 'ai', cls: 'ai', icon: 'sparkle', title: '用 AI 理解这句话', run: () => wip('AI 理解查询') })
+    add(t('全文'), { key: 'fts', icon: 'toc', title: t('在所有书的正文中搜索 “{q}”', { q: text }), sub: t('↵ 展开'), run: () => wip(t('全文搜索')) })
+    if (text.length > 8) add(t('全文'), { key: 'ai', cls: 'ai', icon: 'sparkle', title: t('用 AI 理解这句话'), run: () => wip(t('AI 理解查询')) })
     availableCommands(st).filter(c => (c.title + ' ' + c.group).toLowerCase().includes(tl)).slice(0, 5)
-      .forEach(c => add(selN > 1 ? `命令 · 作用于 ${selN} 本` : '命令', cmdItem(c)))
+      .forEach(c => add(selN > 1 ? t('命令 · 作用于 {n} 本', { n: selN }) : t('命令'), cmdItem(c)))
     return out
   }, [mode, text, rows, actBook, selN])
 
@@ -220,14 +221,14 @@ export function CommandPalette({ prefix = '' }) {
     else if (k === 'Backspace' && !raw && actBook) { e.preventDefault(); setActBook(null) }
   }
 
-  const modeLabel = actBook ? null : { cmd: '命令', tag: '标签', author: '作者' }[mode]
-  const placeholder = actBook ? '筛选操作…' : mode === 'cmd' ? '输入命令…' : mode === 'tag' ? '搜索标签…' : mode === 'author' ? '搜索作者…'
-    : '搜索书、作者、笔记，或输入 > 执行命令'
+  const modeLabel = actBook ? null : { cmd: t('命令'), tag: t('标签'), author: t('作者') }[mode]
+  const placeholder = actBook ? t('筛选操作…') : mode === 'cmd' ? t('输入命令…') : mode === 'tag' ? t('搜索标签…') : mode === 'author' ? t('搜索作者…')
+    : t('搜索书、作者、笔记，或输入 > 执行命令')
   const showSkel = stale && loading && !items.some(i => i.book) && (mode === 'all' || mode === 'author')
 
   let lastGroup = null
   return <div className="overlay pal-ov" onMouseDown={e => { if (e.target === e.currentTarget) closeOverlay() }}>
-    <div className="palette" role="dialog" aria-label="命令面板">
+    <div className="palette" role="dialog" aria-label={t('命令面板')}>
       <div className="in">
         <Icon name={actBook ? 'book' : mode === 'cmd' ? 'fwd' : mode === 'tag' ? 'tag' : mode === 'author' ? 'user' : 'search'} />
         {modeLabel && <span className="mode">{modeLabel}</span>}
@@ -235,11 +236,11 @@ export function CommandPalette({ prefix = '' }) {
           onChange={e => setRaw(e.target.value)} onKeyDown={onKey}
           role="combobox" aria-expanded="true" aria-controls="pal-res" aria-activedescendant={items[idx] ? 'pal-' + idx : undefined} />
         {loading && <span className="spin" />}
-        {selN > 1 && !actBook && <span className="ctx">作用于 {selN} 本</span>}
+        {selN > 1 && !actBook && <span className="ctx">{t('作用于 {n} 本', { n: selN })}</span>}
       </div>
       <div className="res" ref={listRef} id="pal-res" role="listbox">
-        {actBook && <div className="back"><Icon name="back" size={14} /><span>操作</span><b>《{actBook.title}》</b></div>}
-        {showSkel && <><div className="grp">书</div><div className="skel" /><div className="skel" /><div className="skel" /></>}
+        {actBook && <div className="back"><Icon name="back" size={14} /><span>{t('操作')}</span><b>《{actBook.title}》</b></div>}
+        {showSkel && <><div className="grp">{t('书')}</div><div className="skel" /><div className="skel" /><div className="skel" /></>}
         {items.map((it, i) => {
           const head = it.group !== lastGroup && !actBook ? <div className="grp">{it.group}</div> : null
           lastGroup = it.group
@@ -259,18 +260,18 @@ export function CommandPalette({ prefix = '' }) {
           </Fragment>
         })}
         {!items.length && !showSkel && !loading && <div className="empty">
-          {text ? <><b>没有找到 “{text}”</b>试试作者名、拼音首字母，或输入 &gt; 搜索命令</> : mode === 'author' ? <b>书库里还没有作者</b> : <b>没有可用的项</b>}
+          {text ? <><b>{t('没有找到 “{q}”', { q: text })}</b>{t('试试作者名、拼音首字母，或输入 > 搜索命令')}</> : mode === 'author' ? <b>{t('书库里还没有作者')}</b> : <b>{t('没有可用的项')}</b>}
         </div>}
       </div>
       <div className="foot">
-        <span><kbd>↑</kbd><kbd>↓</kbd>选择</span>
-        <span><kbd>↵</kbd>打开</span>
-        {!actBook && (mode === 'all') && <span><kbd>{MOD}↵</kbd>阅读</span>}
-        {!actBook && mode === 'all' && <span><kbd>⇥</kbd>操作…</span>}
-        {actBook && <span><kbd>⌫</kbd>返回</span>}
+        <span><kbd>↑</kbd><kbd>↓</kbd>{t('选择')}</span>
+        <span><kbd>↵</kbd>{t('打开')}</span>
+        {!actBook && (mode === 'all') && <span><kbd>{MOD}↵</kbd>{t('阅读')}</span>}
+        {!actBook && mode === 'all' && <span><kbd>⇥</kbd>{t('操作…')}</span>}
+        {actBook && <span><kbd>⌫</kbd>{t('返回')}</span>}
         <span className="sp" />
-        {!actBook && mode === 'all' && !text && <span><kbd>&gt;</kbd>命令 <kbd>#</kbd>标签 <kbd>@</kbd>作者</span>}
-        <span><kbd>esc</kbd>关闭</span>
+        {!actBook && mode === 'all' && !text && <span><kbd>&gt;</kbd>{t('命令')} <kbd>#</kbd>{t('标签')} <kbd>@</kbd>{t('作者')}</span>}
+        <span><kbd>esc</kbd>{t('关闭')}</span>
       </div>
     </div>
   </div>

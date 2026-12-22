@@ -1,6 +1,7 @@
 // Real-book engine: wraps <foliate-view> (vendored at /foliate-js, loaded at runtime — patterns from src/reader.js).
 // Same interface as DemoEngine.
 import { FONTS, HL, THEMES } from './consts.js'
+import { t } from '../../i18n.js'
 
 let loading
 // Path built at runtime: Vite dev refuses string-literal imports of files under /public.
@@ -122,7 +123,7 @@ export class FoliateEngine {
     const loc = d.location
     this.cb.relocate({
       fraction: d.fraction ?? 0, chapterLabel: label, tocIdx,
-      left: loc ? `位置 ${(loc.current ?? 0) + 1} / ${loc.total ?? '?'}` : '',
+      left: loc ? t('位置 {n} / {total}', { n: (loc.current ?? 0) + 1, total: loc.total ?? '?' }) : '',
       minutes: d.time?.section != null ? Math.max(1, Math.round(d.time.section)) : null,
       ticks: (this.view.getSectionFractions?.() || []).slice(1, -1).map(f => ({ f, label: '' })),
       tocFracs: null, cfi: d.cfi,
@@ -153,7 +154,7 @@ export class FoliateEngine {
     this.view.addAnnotation(ann).catch(e => console.warn('addAnnotation', e))
     let offset = 0
     try { const pre = doc.createRange(); pre.setStart(doc.body, 0); pre.setEnd(range.startContainer, range.startOffset); offset = pre.toString().length } catch {}
-    const chapter = this.view.getProgressOf?.(index, range)?.tocItem?.label?.trim() || this.loc?.tocItem?.label?.trim() || `第 ${index + 1} 节`
+    const chapter = this.view.getProgressOf?.(index, range)?.tocItem?.label?.trim() || this.loc?.tocItem?.label?.trim() || t('第 {n} 节', { n: index + 1 })
     this.clearSelection()
     return { id: cfi, color, text, chapter, order: index * 1e8 + offset, index }
   }

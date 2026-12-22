@@ -3,6 +3,7 @@
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import * as mock from './mock.js'
+import { t } from './i18n.js'
 
 export const isTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__
 
@@ -74,9 +75,9 @@ export async function libraryRemove(id) {
 }
 /** Native folder picker → path or null. */
 export async function pickFolder() {
-  if (!isTauri) return prompt('书库文件夹路径（Calibre 书库或普通电子书文件夹）', '~/Documents/books')
+  if (!isTauri) return prompt(t('书库文件夹路径（Calibre 书库或普通电子书文件夹）'), '~/Documents/books')
   const { open } = await import('@tauri-apps/plugin-dialog')
-  return open({ directory: true, multiple: false, title: '选择 Calibre 书库或电子书文件夹' })
+  return open({ directory: true, multiple: false, title: t('选择 Calibre 书库或电子书文件夹') })
 }
 
 /** App-side reading data that Calibre doesn't have (status/progress/notes/device). Demo until M2. */

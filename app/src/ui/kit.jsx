@@ -1,6 +1,7 @@
 // Shared UI kit. Owned by foundation; workers may ADD icons to ICONS (append only).
 import { useEffect, useState } from 'react'
 import { genCover } from '../mock.js'
+import { t } from '../i18n.js'
 
 // 16×16 stroke icons, same style as design/*.html
 export const ICONS = {
@@ -50,16 +51,16 @@ export function Icon({ name, size = 16, style, className = '' }) {
 let push = null
 export function toast(msg, opts = {}) { push?.({ id: Math.random(), msg, ...opts }) }
 /** Feature not built yet: show "「xx」开发中". Use as onClick={() => wip('批量编辑')} */
-export function wip(feature) { toast(`「${feature}」开发中`, { icon: 'smart' }) }
+export function wip(feature) { toast(t('「{feature}」开发中', { feature }), { icon: 'smart' }) }
 export function Toaster() {
   const [list, setList] = useState([])
   useEffect(() => {
-    push = t => { setList(l => [...l.slice(-3), t]); setTimeout(() => setList(l => l.filter(x => x !== t)), t.ms || 3500) }
+    push = it => { setList(l => [...l.slice(-3), it]); setTimeout(() => setList(l => l.filter(x => x !== it)), it.ms || 3500) }
     return () => { push = null }
   }, [])
-  return <div className="toasts">{list.map(t =>
-    <div className="toast" key={t.id}>{t.icon && <Icon name={t.icon} />}<span>{t.msg}</span>
-      {t.undo && <button onClick={() => { t.undo(); setList(l => l.filter(x => x !== t)) }}>撤销</button>}</div>)}</div>
+  return <div className="toasts">{list.map(it =>
+    <div className="toast" key={it.id}>{it.icon && <Icon name={it.icon} />}<span>{it.msg}</span>
+      {it.undo && <button onClick={() => { it.undo(); setList(l => l.filter(x => x !== it)) }}>{t('撤销')}</button>}</div>)}</div>
 }
 
 /** Generated cover for books without one: colour block + serif title (UI.md §8). */

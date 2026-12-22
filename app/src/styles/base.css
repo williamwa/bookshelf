@@ -108,5 +108,5 @@ svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stro
 .lib-sw .ic{width:26px;height:26px;border-radius:6px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
 .lib-sw .tx{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.25}
 .lib-sw b{font-weight:600;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lib-sw small{font-size:11px;color:var(--text-3)}
+.lib-sw small{font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lib-sw .chev{color:var(--text-3);flex:none}

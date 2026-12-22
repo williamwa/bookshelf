@@ -8,6 +8,7 @@ import { shelves, smartShelves, devices } from '../mock.js'
 import { handleKey } from '../commands.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
 import { onLibraryChanged } from '../api.js'
+import { t } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
 import { ImportPanel } from '../screens/library/ImportPanel.jsx'
@@ -24,21 +25,21 @@ import { Shortcuts } from '../ui/Shortcuts.jsx'
 import { ContextMenu } from '../ui/ContextMenu.jsx'
 
 const SCREENS = {
-  home: { Main: Home, crumb: '首页' },
-  library: { Main: LibraryView, Insp: LibraryInspector, crumb: '书库' },
-  book: { Main: BookPage, crumb: '书籍' },
-  notes: { Main: Notes, crumb: '笔记' },
-  devices: { Main: Devices, crumb: '设备' },
-  settings: { Main: Settings, crumb: '设置' },
+  home: { Main: Home, crumb: () => t('首页') },
+  library: { Main: LibraryView, Insp: LibraryInspector, crumb: () => t('书库') },
+  book: { Main: BookPage, crumb: () => t('书籍|one') },
+  notes: { Main: Notes, crumb: () => t('笔记') },
+  devices: { Main: Devices, crumb: () => t('设备') },
+  settings: { Main: Settings, crumb: () => t('设置') },
   reader: { Main: Reader, full: true },
   onboarding: { Main: Onboarding, full: true },
 }
 const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, export: ExportDialog, contextmenu: ContextMenu }
 
-const LIB_FILTERS = {
-  all: '全部', inbox: '待整理', reading: '在读', want: '想读', done: '读完',
-  authors: '作者', series: '丛书', tags: '标签',
-}
+const libFilters = () => ({
+  all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),
+  authors: t('作者|plural'), series: t('丛书'), tags: t('标签'),
+})
 
 export function App() {
   const route = useStore(s => s.route)
@@ -77,7 +78,7 @@ export function App() {
   const cls = ['app', !sidebar && 'no-side', !(inspector && scr.Insp) && 'no-insp'].filter(Boolean).join(' ')
   return <>
     <div className={cls}>
-      <Toolbar crumb={scr.crumb} route={route} hasInsp={!!scr.Insp} />
+      <Toolbar crumb={scr.crumb?.()} route={route} hasInsp={!!scr.Insp} />
       <Sidebar route={route} />
       <main className="main"><scr.Main params={route.params} key={libEpoch + route.name + JSON.stringify(route.params)} /></main>
       <aside className="insp">{scr.Insp && inspector && <scr.Insp params={route.params} key={libEpoch} />}</aside>
@@ -91,25 +92,25 @@ export function App() {
 function Toolbar({ crumb, route, hasInsp }) {
   const back = useStore(s => s.back.length), fwd = useStore(s => s.fwd.length)
   const query = useStore(s => s.query), theme = useStore(s => s.theme), inspector = useStore(s => s.inspector)
-  const sub = route.name === 'library' ? LIB_FILTERS[route.params.filter] || shelfName(route.params.filter) : route.params.title
+  const sub = route.name === 'library' ? libFilters()[route.params.filter] || shelfName(route.params.filter) : route.params.title
   const dark = document.documentElement.dataset.theme === 'dark'
   return <header className="titlebar" data-tauri-drag-region>
     {isMac && <div style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
-    <button className="icon-btn" title={`切换侧栏 ${MOD}⌥S`} onClick={() => set(s => ({ sidebar: !s.sidebar }))}><Icon name="side" /></button>
-    <button className="icon-btn" title={`后退 ${MOD}[`} disabled={!back} style={{ opacity: back ? 1 : .35 }} onClick={goBack}><Icon name="back" /></button>
-    <button className="icon-btn" title={`前进 ${MOD}]`} disabled={!fwd} style={{ opacity: fwd ? 1 : .35 }} onClick={goFwd}><Icon name="fwd" /></button>
+    <button className="icon-btn" title={t('切换侧栏') + ` ${MOD}⌥S`} onClick={() => set(s => ({ sidebar: !s.sidebar }))}><Icon name="side" /></button>
+    <button className="icon-btn" title={t('后退') + ` ${MOD}[`} disabled={!back} style={{ opacity: back ? 1 : .35 }} onClick={goBack}><Icon name="back" /></button>
+    <button className="icon-btn" title={t('前进') + ` ${MOD}]`} disabled={!fwd} style={{ opacity: fwd ? 1 : .35 }} onClick={goFwd}><Icon name="fwd" /></button>
     <div className="crumb"><b>{crumb}</b>{sub && <><span className="sep">›</span><span>{sub}</span></>}</div>
-    <label className="search" title={`搜索书名、作者、标签（${MOD}K 打开命令面板）`}>
+    <label className="search" title={t('搜索书名、作者、标签（{key} 打开命令面板）', { key: MOD + 'K' })}>
       <Icon name="search" />
-      <input placeholder="搜索书名、作者、丛书、标签…" autoComplete="off" spellCheck={false} value={query}
+      <input placeholder={t('搜索书名、作者、丛书、标签…')} autoComplete="off" spellCheck={false} value={query}
         onChange={e => { set({ query: e.target.value }); if (get().route.name !== 'library') nav('library', { filter: 'all' }) }}
         onKeyDown={e => { if (e.key === 'Escape') { query ? set({ query: '' }) : e.target.blur() } }} />
       <kbd>{MOD}K</kbd>
     </label>
     <div className="tb-btns">
-      <button className="icon-btn" title={`导入 ${MOD}O`} onClick={() => openOverlay('import')}><Icon name="import" /></button>
-      <button className="icon-btn" title="切换深浅色" onClick={() => set({ theme: dark ? 'light' : 'dark' })}><Icon name={dark ? 'sun' : 'moon'} /></button>
-      {hasInsp && <button className={'icon-btn' + (inspector ? ' on' : '')} title={`切换检查器 ${MOD}⌥I`} onClick={() => set(s => ({ inspector: !s.inspector }))}><Icon name="insp" /></button>}
+      <button className="icon-btn" title={t('导入') + ` ${MOD}O`} onClick={() => openOverlay('import')}><Icon name="import" /></button>
+      <button className="icon-btn" title={t('切换深浅色')} onClick={() => set({ theme: dark ? 'light' : 'dark' })}><Icon name={dark ? 'sun' : 'moon'} /></button>
+      {hasInsp && <button className={'icon-btn' + (inspector ? ' on' : '')} title={t('切换检查器') + ` ${MOD}⌥I`} onClick={() => set(s => ({ inspector: !s.inspector }))}><Icon name="insp" /></button>}
     </div>
   </header>
 }
@@ -127,34 +128,34 @@ function Sidebar({ route }) {
     </div>
   return <nav className="side">
     <LibSwitcher />
-    <Item icon="home" label="首页" name="home" />
-    <Item icon="lib" label="书库" name="library" params={{ filter: 'all' }} n={total} />
-    <Item icon="inbox" label="待整理" name="library" params={{ filter: 'inbox' }} badge={12} />
-    <Item icon="note" label="笔记" name="notes" />
-    <h6>阅读</h6>
-    <Item icon="read" label="在读" name="library" params={{ filter: 'reading' }} />
-    <Item icon="want" label="想读" name="library" params={{ filter: 'want' }} />
-    <Item icon="done" label="读完" name="library" params={{ filter: 'done' }} />
-    <h6>浏览</h6>
-    <Item icon="user" label="作者" name="library" params={{ filter: 'authors' }} />
-    <Item icon="series" label="丛书" name="library" params={{ filter: 'series' }} />
-    <Item icon="tag" label="标签" name="library" params={{ filter: 'tags' }} />
-    <h6>书单</h6>
+    <Item icon="home" label={t('首页')} name="home" />
+    <Item icon="lib" label={t('书库')} name="library" params={{ filter: 'all' }} n={total} />
+    <Item icon="inbox" label={t('待整理')} name="library" params={{ filter: 'inbox' }} badge={12} />
+    <Item icon="note" label={t('笔记')} name="notes" />
+    <h6>{t('阅读|section')}</h6>
+    <Item icon="read" label={t('在读')} name="library" params={{ filter: 'reading' }} />
+    <Item icon="want" label={t('想读')} name="library" params={{ filter: 'want' }} />
+    <Item icon="done" label={t('读完')} name="library" params={{ filter: 'done' }} />
+    <h6>{t('浏览')}</h6>
+    <Item icon="user" label={t('作者|plural')} name="library" params={{ filter: 'authors' }} />
+    <Item icon="series" label={t('丛书')} name="library" params={{ filter: 'series' }} />
+    <Item icon="tag" label={t('标签')} name="library" params={{ filter: 'tags' }} />
+    <h6>{t('书单')}</h6>
     {shelves.map(s => <Item key={s.id} icon="list" label={s.name} name="library" params={{ filter: s.id }} n={s.n} />)}
-    <h6>智能书架</h6>
+    <h6>{t('智能书架')}</h6>
     {smartShelves.map(s => <Item key={s.id} icon="smart" label={s.name} name="library" params={{ filter: s.id }} />)}
-    <h6>设备</h6>
+    <h6>{t('设备')}</h6>
     {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind === 'usb'} />)}
     <div style={{ height: 12 }} />
-    <Item icon="gear" label="设置" name="settings" params={{ tab: 'general' }} match={{}} />
+    <Item icon="gear" label={t('设置')} name="settings" params={{ tab: 'general' }} match={{}} />
   </nav>
 }
 
 function LibSwitcher() {
   const lib = useStore(s => s.lib)
-  return <button className="lib-sw" title="切换书库" onClick={e => openLibMenu(e.currentTarget)}>
+  return <button className="lib-sw" title={t('切换书库')} onClick={e => openLibMenu(e.currentTarget)}>
     <span className="ic"><Icon name={lib?.kind === 'folder' ? 'folder' : 'lib'} /></span>
-    <span className="tx"><b>{lib?.name || '书库'}</b><small>{lib ? `${KIND[lib.kind]} · 只读` : '加载中…'}</small></span>
+    <span className="tx"><b>{lib?.name || t('书库')}</b><small>{lib ? t('{kind} · 只读', { kind: KIND[lib.kind] }) : t('加载中…')}</small></span>
     <svg className="chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m5 6.5 3 3 3-3" /></svg>
   </button>
 }
@@ -162,15 +163,15 @@ function LibSwitcher() {
 function StatusBar() {
   const total = useStore(s => s.libTotal), sel = useStore(s => s.selection.length), status = useStore(s => s.status)
   return <footer className="status">
-    <span>{total != null ? `${total.toLocaleString()} 本书` : '加载中…'}{sel > 1 ? ` · 已选 ${sel}` : ''}</span>
+    <span>{total != null ? t('{n} 本书', { n: total.toLocaleString() }) : t('加载中…')}{sel > 1 ? ' · ' + t('已选 {n}', { n: sel }) : ''}</span>
     <span>{status}</span>
     <span className="sp" />
     <LibLabel />
-    <span>· ▣ Kindle Paperwhite 已连接</span>
+    <span>· ▣ {t('{device} 已连接', { device: 'Kindle Paperwhite' })}</span>
   </footer>
 }
 
 function LibLabel() {
   const lib = useStore(s => s.lib)
-  return <span title={lib?.path}>{lib ? `${lib.name} · ${KIND[lib.kind]} · 只读` : 'Calibre 书库 · 只读'}</span>
+  return <span title={lib?.path}>{lib ? `${lib.name} · ` + t('{kind} · 只读', { kind: KIND[lib.kind] }) : t('{kind} · 只读', { kind: t('Calibre 书库') })}</span>
 }

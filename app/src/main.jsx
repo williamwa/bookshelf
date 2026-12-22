@@ -21,6 +21,11 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
   const { Wall } = await import('./Wall.jsx')
   root.render(<Wall cfg={cfg} />)
 } else {
+  const { initI18n } = await import('./i18n.js')
+  await initI18n()
   const { App } = await import('./shell/App.jsx')
-  root.render(<App />)
+  const { useStore } = await import('./store.js')
+  // keyed on language: switching remounts the shell so every t() re-evaluates
+  const Root = () => <App key={useStore(s => s.lang)} />
+  root.render(<Root />)
 }
