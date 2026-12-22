@@ -1,0 +1,45 @@
+/* Metadata editing (F-203): inspector edit form, batch form, trash view. Scoped under .lib-insp .ed* / .ed-trash. */
+.lib-insp .ed .hero{align-items:flex-start}
+.lib-insp .ed-cover{display:flex;flex-direction:column;gap:6px;min-width:0;padding-top:2px}
+.lib-insp .ed-grid{display:grid;grid-template-columns:64px minmax(0,1fr);gap:7px 8px;align-items:start;margin-top:12px}
+.lib-insp .ed-grid>label,.lib-insp .ed-lbl{color:var(--text-3);font-size:12px;padding-top:5px}
+.lib-insp .ed-lbl{display:block;margin:12px 0 4px;padding:0}
+.lib-insp .ed-in{width:100%;min-width:0;height:26px;padding:0 7px;border:1px solid var(--line-2);border-radius:5px;background:var(--surface);color:var(--text);font-size:12.5px;outline:0}
+.lib-insp .ed-in:focus,.lib-insp .ed-chips:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.lib-insp .ed-in.bad{border-color:#C0392B;box-shadow:0 0 0 3px #C0392B22}
+.lib-insp .ed-in:disabled{opacity:.5}
+.lib-insp .ed-in::placeholder{color:var(--text-3)}
+.lib-insp .ed-desc{height:auto;padding:6px 7px;line-height:1.5;resize:vertical;font-family:inherit}
+.lib-insp .ed-row{display:flex;align-items:center;gap:5px;min-width:0}
+.lib-insp .ed-num{width:52px;flex:none}
+.lib-insp .ed-scheme{width:72px;flex:none}
+.lib-insp .ed-del{height:24px;padding:0 6px;flex:none}
+.lib-insp .ed-ids{display:flex;flex-direction:column;gap:5px;padding-top:2px}
+.lib-insp .ed-msg{color:#C0392B;font-size:11.5px;margin-top:3px}
+.lib-insp .ed-err{color:#C0392B;font-size:12px;background:#C0392B14;border-radius:6px;padding:6px 8px;margin:10px 0 0;overflow-wrap:anywhere}
+.lib-insp .ed-rate{display:flex;align-items:center;gap:8px;min-height:26px}
+.lib-insp .ed-rate .lib-stars span{cursor:pointer}
+.lib-insp .ed-rate .lib-stars span:hover{opacity:.7}
+.lib-insp .ed-chips{display:flex;flex-wrap:wrap;align-items:center;gap:0;min-height:26px;padding:2px 4px 0;border:1px solid var(--line-2);border-radius:5px;background:var(--surface);cursor:text}
+.lib-insp .ed-chips .tag{height:20px;margin-block:0 2px;cursor:default}
+.lib-insp .ed-chips .tag .x{cursor:pointer}
+.lib-insp .ed-chips input{flex:1;min-width:60px;height:22px;border:0;outline:0;background:none;font-size:12.5px;margin-bottom:2px}
+.lib-insp .ed .actions .btn kbd{margin-inline-start:4px;font-size:10px;padding:0 4px;opacity:.85}
+.lib-insp .ed .actions .btn.primary kbd{background:transparent;color:inherit;border-color:currentColor}
+.lib-insp .ed-inline{display:flex;gap:6px;align-items:flex-start;margin-top:4px;width:100%}
+.lib-insp .ed-inline .ed-chips{flex:1}
+.lib-insp .ed-batch{margin-top:6px}
+.lib-insp .ed-ro{margin-top:10px;font-size:11.5px;color:var(--text-3);line-height:1.5}
+
+/* ---------- trash ---------- */
+.ed-trash{padding:18px 22px;overflow:auto}
+.ed-trash-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.ed-trash-head h1{font:600 20px/1.3 var(--serif);margin:0 6px 0 0}
+.ed-empty{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:80px;color:var(--text-3)}
+.ed-tt{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px}
+.ed-tt th{text-align:start;font-weight:500;color:var(--text-3);font-size:11.5px;padding:4px 8px;border-bottom:1px solid var(--line)}
+.ed-tt td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ed-tt tr.on td{background:var(--accent-soft)}
+.ed-tt tbody tr:hover td{background:var(--accent-soft)}
+.ed-tt .ttl{font-weight:500;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-tt .btn{height:24px}

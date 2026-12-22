@@ -1014,7 +1014,8 @@ fn main() {
             });
         })
         .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text, reader::reader_prefs_get, reader::reader_prefs_set, reader::reader_traffic_lights, chrome::window_buttons,
-            chrome::shot_capture, chrome::open_external, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy])
+            chrome::shot_capture, chrome::open_external, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy,
+            bookshelf::shelf_edit, bookshelf::shelf_batch])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

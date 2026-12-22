@@ -246,7 +246,7 @@ fn trash_restore_undo_redo_tidy() {
     assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check());
 
     // trash / undo / restore / empty
-    lib.trash(&[id]).unwrap().unwrap();
+    let g_trash = lib.trash(&[id]).unwrap().unwrap();
     assert_eq!(lib.book_count().unwrap(), 0);
     assert!(!dir0.exists());
     assert_eq!(lib.list_trash().unwrap().len(), 1);
@@ -255,7 +255,8 @@ fn trash_restore_undo_redo_tidy() {
     lib.undo().unwrap().unwrap();
     assert!(dir0.exists());
     assert_eq!(lib.book_count().unwrap(), 1);
-    lib.trash(&[id]).unwrap();
+    let g_again = lib.trash(&[id]).unwrap().unwrap();
+    assert!(g_again > g_trash, "undone group ids are never reused ({g_again} vs {g_trash})");
     lib.restore(&[id]).unwrap().unwrap();
     assert!(dir0.exists());
     lib.trash(&[id]).unwrap();
@@ -265,6 +266,149 @@ fn trash_restore_undo_redo_tidy() {
     // an emptied book can be imported again
     let p = lib.import(&[f.src.join("santi.epub")], 1, &|_| {}).unwrap();
     assert_eq!(p.imported, 1);
+}
+
+/// F-203: batch edit is one atomic, undoable action; covers and restore undo too.
+#[test]
+fn batch_edit_cover_restore_undo() {
+    use bs_library::edit::{Batch, SeriesRun};
+    let f = fixture();
+    let lib = Library::create(&f.root, Options::default()).unwrap();
+    lib.import(&[f.src.clone()], 2, &|_| {}).unwrap();
+    let mut ids = lib.index().unwrap().ids.clone();
+    ids.sort();
+    assert!(ids.len() >= 5, "{ids:?}");
+    let ids = &ids[..4];
+    let snap = |lib: &Library| ids.iter().map(|&i| serde_json::to_value(lib.book(i).unwrap()).unwrap()).collect::<Vec<_>>();
+    // modified_at moves on every change, trash_path is kept after a restore; compare metadata only
+    let meta = |v: Vec<serde_json::Value>| {
+        v.into_iter()
+            .map(|mut b| {
+                b.as_object_mut().unwrap().remove("modified_at");
+                b.as_object_mut().unwrap().remove("trash_path");
+                b
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = meta(snap(&lib));
+    // seed one tag on the first book so "remove" has something to do
+    let mut m = serde_json::Map::new();
+    m.insert("tags".into(), json!(["old", "keep"]));
+    lib.update_book(ids[0], &m).unwrap().unwrap();
+    let seeded = meta(snap(&lib));
+
+    let mut set = serde_json::Map::new();
+    set.insert("publisher".into(), json!("译林出版社"));
+    set.insert("rating".into(), json!(8));
+    set.insert("languages".into(), json!(["zh"]));
+    set.insert("authors".into(), json!(["佚名"]));
+    let b = Batch { set, add_tags: vec!["小说".into(), "keep".into()], remove_tags: vec!["old".into()], series: Some(SeriesRun { name: "合集".into(), start: 3.0, step: 1.0 }) };
+    let grp = lib.batch_edit(ids, &b).unwrap().expect("changed");
+    for (k, &id) in ids.iter().enumerate() {
+        let x = lib.book(id).unwrap();
+        assert_eq!(x.publisher.as_deref(), Some("译林出版社"));
+        assert_eq!(x.rating, 8);
+        assert_eq!(x.languages, vec!["zh".to_string()]);
+        assert_eq!(x.authors[0].0, "佚名");
+        assert_eq!(x.author_sort, "佚名", "author sort follows the authors");
+        assert_eq!(x.series, vec![("合集".to_string(), 3.0 + k as f64)], "auto-increment in selection order");
+        assert!(x.tags.contains(&"小说".to_string()) && !x.tags.contains(&"old".to_string()), "{:?}", x.tags);
+        let opf = std::fs::read_to_string(lib.book_dir(id).unwrap().join("metadata.opf")).unwrap();
+        assert!(opf.contains("译林出版社"));
+    }
+    assert_eq!(lib.book(ids[0]).unwrap().tags, vec!["keep".to_string(), "小说".to_string()]);
+    let h = lib.history().unwrap();
+    assert_eq!(h.undo.as_ref().unwrap().grp, grp);
+    assert_eq!(h.undo.as_ref().unwrap().books.len(), 4, "one group covers the batch");
+
+    // one undo reverts the whole batch, one redo re-applies it
+    lib.undo().unwrap().unwrap();
+    assert_eq!(meta(snap(&lib)), seeded);
+    lib.redo().unwrap().unwrap();
+    assert_eq!(lib.book(ids[3]).unwrap().series, vec![("合集".to_string(), 6.0)]);
+    lib.undo().unwrap().unwrap();
+    lib.undo().unwrap().unwrap();
+    assert_eq!(meta(snap(&lib)), before);
+    lib.redo().unwrap().unwrap(); // tags seed again
+
+    // atomic: a trashed book or a bad value anywhere changes nothing
+    let state = meta(snap(&lib));
+    let hist = lib.history().unwrap();
+    let mut set = serde_json::Map::new();
+    set.insert("publisher".into(), json!("X"));
+    lib.trash(&[ids[2]]).unwrap();
+    assert!(lib.batch_edit(ids, &Batch { set: set.clone(), ..Default::default() }).is_err());
+    lib.undo().unwrap(); // un-trash
+    set.insert("pubdate".into(), json!("not a date"));
+    assert!(lib.batch_edit(ids, &Batch { set, ..Default::default() }).is_err());
+    assert!(lib.batch_edit(&[ids[0], 999_999], &Batch { add_tags: vec!["z".into()], ..Default::default() }).is_err());
+    assert_eq!(meta(snap(&lib)), state, "failed batches leave no trace");
+    let h2 = lib.history().unwrap();
+    assert!(hist.can_undo && h2.can_redo, "the redo stack survives failed batches");
+    // a batch that changes nothing is not logged
+    assert!(lib.batch_edit(ids, &Batch::default()).unwrap().is_none());
+
+    // single edit with a bad value is atomic too
+    let mut m = serde_json::Map::new();
+    m.insert("title".into(), json!("新标题"));
+    m.insert("pubdate".into(), json!("2020-13-45"));
+    assert!(lib.update_book(ids[0], &m).is_err());
+    assert_ne!(lib.book(ids[0]).unwrap().title, "新标题");
+    m.insert("title".into(), json!("  "));
+    m.remove("pubdate");
+    assert!(lib.update_book(ids[0], &m).is_err(), "empty title is refused");
+
+    // cover replace: undo puts the old cover (or none) back, redo the new one
+    let id = ids[0];
+    let cover = lib.book_dir(id).unwrap().join("cover.jpg");
+    let had = lib.book(id).unwrap().has_cover;
+    let old = std::fs::read(&cover).ok();
+    let mut m = serde_json::Map::new();
+    m.insert("title".into(), json!("换了封面"));
+    let g = lib.update_book_cover(id, &m, Some(&png(64, 96))).unwrap().unwrap();
+    assert_eq!(lib.history().unwrap().undo.unwrap().grp, g);
+    assert!(lib.history().unwrap().undo.unwrap().fields.contains(&"cover".to_string()));
+    let new = std::fs::read(&cover).unwrap();
+    assert_ne!(Some(&new), old.as_ref());
+    assert!(new.starts_with(&[0xFF, 0xD8]), "stored as JPEG");
+    assert!(lib.book(id).unwrap().has_cover);
+    assert!(lib.update_book_cover(id, &serde_json::Map::new(), Some(b"not an image")).is_err());
+    assert!(lib.set_cover(id, &png(64, 96)).unwrap().is_none(), "same image again is a no-op");
+    lib.undo().unwrap().unwrap();
+    assert_eq!(std::fs::read(&cover).ok(), old);
+    assert_eq!(lib.book(id).unwrap().has_cover, had);
+    assert_ne!(lib.book(id).unwrap().title, "换了封面", "cover and fields are one step");
+    lib.redo().unwrap().unwrap();
+    assert_eq!(std::fs::read(&cover).unwrap(), new);
+    assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check());
+
+    // trash several, restore one by one, undo the restore, empty
+    lib.trash(&ids[1..3]).unwrap().unwrap();
+    let tr = lib.trash_entries().unwrap();
+    assert_eq!(tr.len(), 2);
+    assert!(tr.iter().all(|e| e.authors == vec!["佚名".to_string()] || !e.authors.is_empty()));
+    assert!(tr.iter().all(|e| !e.formats.is_empty() && e.size > 0));
+    lib.restore(&[ids[1]]).unwrap().unwrap();
+    assert_eq!(lib.trash_entries().unwrap().len(), 1);
+    assert!(lib.book_dir(ids[1]).unwrap().starts_with(lib.root().join("books")));
+    lib.undo().unwrap().unwrap(); // back into the trash
+    assert_eq!(lib.trash_entries().unwrap().len(), 2);
+    assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check());
+    assert!(lib.update_book(ids[1], &m).is_err(), "trashed books are not editable");
+    assert_eq!(lib.empty_trash().unwrap(), 2);
+    assert!(lib.trash_entries().unwrap().is_empty());
+
+    // cover blobs survive a reopen while undo needs them
+    drop(lib);
+    let lib = Library::open(&f.root, Options::default()).unwrap();
+    let blobs = std::fs::read_dir(f.root.join(".bookshelf/covers")).unwrap().count();
+    assert_eq!(blobs, 1 + old.is_some() as usize, "unreferenced cover blobs are collected");
+    while lib.history().unwrap().undo.as_ref().is_some_and(|u| !u.fields.iter().any(|f| f == "cover")) {
+        lib.undo().unwrap();
+    }
+    lib.undo().unwrap().unwrap();
+    assert_eq!(std::fs::read(&cover).ok(), old);
+    assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check());
 }
 
 #[test]

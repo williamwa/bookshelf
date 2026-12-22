@@ -260,6 +260,8 @@ impl Library {
         drop(c);
         // 3) interrupted renames (tidy)
         edit::recover_renames(self)?;
+        // 4) cover blobs only a cleared redo stack referred to
+        let _ = self.gc_cover_blobs();
         Ok(())
     }
 

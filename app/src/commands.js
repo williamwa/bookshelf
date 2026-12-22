@@ -6,6 +6,7 @@ import { toast, wip, MOD } from './ui/kit.jsx'
 import { devices } from './mock.js'
 import { switchLib, addLib, KIND } from './shell/libraries.js'
 import { t, tn } from './i18n.js'
+import { startEdit, trashBooks, undoLast, redoLast, peekHistory, describe } from './screens/library/edit.js'
 
 const M = MOD // '⌘' on mac, 'Ctrl+' elsewhere
 const sel = s => (s && Array.isArray(s.selection) ? s.selection : [])
@@ -33,9 +34,10 @@ function markDone() {
   toast(tn('已将 {n} 本标为读完（演示）', n), { icon: 'done', undo: () => {} })
 }
 function trashSelected() {
-  const n = selN(); if (!n) return
-  wip(t('移到回收站'))
+  if (!selN()) return
+  trashBooks(sel(get()))
 }
+const own = s => s?.lib?.kind === 'bookshelf'
 
 /** All commands, with titles/groups in the current UI language. */
 export function getCommands() {
@@ -68,14 +70,17 @@ export function getCommands() {
     { id: 'book.page', title: t('打开书籍页'), group: G.book, icon: 'insp', keys: M + 'I', when: oneSel, run: openBookPage },
     { id: 'book.send', title: t('发送到 Kindle'), group: G.book, icon: 'dev', keys: M + '⇧D', when: hasSel, run: sendSelected },
     { id: 'book.convert', title: t('转换格式…'), group: G.book, icon: 'sync', when: hasSel, run: () => wip(t('格式转换')) },
-    { id: 'book.edit', title: t('编辑元数据'), group: G.book, icon: 'edit', keys: M + 'E', when: hasSel, run: () => wip(selN() > 1 ? t('批量编辑') : t('编辑元数据')) },
+    { id: 'book.edit', title: t('编辑元数据'), group: G.book, icon: 'edit', keys: M + 'E', when: hasSel, run: () => startEdit() },
     { id: 'book.fetch', title: t('补全元数据（联网）'), group: G.book, icon: 'sparkle', when: hasSel, run: () => wip(t('联网补全元数据')) },
     { id: 'book.done', title: t('标为读完'), group: G.book, icon: 'done', keys: M + '⇧R', when: hasSel, run: markDone },
     { id: 'book.shelf', title: t('加入书单…'), group: G.book, icon: 'list', keys: M + 'L', when: hasSel, run: () => wip(t('加入书单')) },
     { id: 'book.reveal', title: t('在访达中显示'), group: G.book, icon: 'folder', when: oneSel, run: () => wip(t('在访达中显示')) },
-    { id: 'book.trash', title: t('移到回收站'), group: G.book, icon: 'trash', keys: '⌫', when: hasSel, run: trashSelected },
+    { id: 'book.trash', title: t('移到废纸篓'), group: G.book, icon: 'trash', keys: '⌫', when: s => hasSel(s) && own(s), run: trashSelected },
 
     // ---- 书库 ----
+    { id: 'edit.undo', title: peekHistory()?.undo ? t('撤销：{what}', { what: describe(peekHistory().undo) }) : t('撤销'), group: G.lib, icon: 'back', keys: M + 'Z', when: own, run: undoLast },
+    { id: 'edit.redo', title: peekHistory()?.redo ? t('重做：{what}', { what: describe(peekHistory().redo) }) : t('重做'), group: G.lib, icon: 'sync', keys: M + '⇧Z', when: own, run: redoLast },
+    { id: 'lib.trash', title: t('前往 废纸篓'), group: G.lib, icon: 'trash', when: own, run: () => nav('library', { filter: 'trash' }) },
     { id: 'lib.import', title: t('导入书籍…'), group: G.lib, icon: 'import', keys: M + 'O', run: () => openOverlay('import') },
     { id: 'lib.export', title: t('导出全部笔记…'), group: G.lib, icon: 'export', run: () => openOverlay('export', { scope: 'all' }) },
     { id: 'lib.smart', title: t('保存当前搜索为智能书架'), group: G.lib, icon: 'smart', when: s => !!s.query, run: () => wip(t('智能书架')) },
@@ -131,7 +136,9 @@ export function handleKey(e) {
     if (e.shiftKey && !e.altKey && e.code === 'KeyR' && hasSel(s)) { e.preventDefault(); markDone(); return true }
     if (e.shiftKey && !e.altKey && e.code === 'KeyD' && hasSel(s)) { e.preventDefault(); sendSelected(); return true }
     if (k === 'l' && !e.shiftKey && !e.altKey && hasSel(s) && !inEditable(e.target)) { e.preventDefault(); wip(t('加入书单')); return true }
-    if (k === 'e' && !e.shiftKey && !e.altKey && hasSel(s) && !inEditable(e.target)) { e.preventDefault(); wip(selN() > 1 ? t('批量编辑') : t('编辑元数据')); return true }
+    if (k === 'e' && !e.shiftKey && !e.altKey && hasSel(s) && !inEditable(e.target)) { e.preventDefault(); startEdit(); return true }
+    // ⌘Z / ⇧⌘Z: library undo/redo (text fields keep their own undo)
+    if (k === 'z' && !e.altKey && own(s) && !inEditable(e.target)) { e.preventDefault(); e.shiftKey ? redoLast() : undoLast(); return true }
   } catch (err) { console.warn('handleKey', err) }
   return false
 }

@@ -332,17 +332,41 @@ pub async fn shelf_restore(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>) 
     mutate(app, state.inner().clone(), move |s| s.restore(&ids)).await
 }
 
-#[derive(Serialize)]
-pub struct TrashItem {
-    id: i64,
-    title: String,
-    deleted_at: i64,
+/// Largest image accepted as a new cover.
+const MAX_COVER: u64 = 40 << 20;
+
+/// Edit one book (F-203 inspector): `fields` as for [`shelf_update`], plus an
+/// optional new cover image file (`cover`: absolute path, JPEG/PNG/GIF/WebP).
+/// One undo group; all-or-nothing. Returns the group or null if nothing changed.
+#[tauri::command]
+pub async fn shelf_edit(app: tauri::AppHandle, state: St<'_>, id: i64, fields: serde_json::Map<String, serde_json::Value>, cover: Option<String>) -> Result<Option<i64>, String> {
+    mutate(app, state.inner().clone(), move |s| {
+        let img = match cover {
+            Some(p) => {
+                let p = expand_home(&p);
+                let len = std::fs::metadata(&p).map_err(|x| anyhow::anyhow!("{}: {x}", p.display()))?.len();
+                anyhow::ensure!(len <= MAX_COVER, "image too large ({} MB)", len >> 20);
+                Some(std::fs::read(&p)?)
+            }
+            None => None,
+        };
+        s.update_book_cover(id, &fields, img.as_deref())
+    })
+    .await
 }
 
+/// Batch edit (F-203): `{set: {field: value}, add_tags, remove_tags, series: {name, start, step}}`
+/// over `ids` (series index increments in `ids` order). One undo group; all-or-nothing.
 #[tauri::command]
-pub async fn shelf_trash_list(state: St<'_>) -> Result<Vec<TrashItem>, String> {
+pub async fn shelf_batch(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, edit: bs_library::edit::Batch) -> Result<Option<i64>, String> {
+    mutate(app, state.inner().clone(), move |s| s.batch_edit(&ids, &edit)).await
+}
+
+/// Books in the trash, newest first: `[{id, title, authors, deleted_at, formats, size}]`.
+#[tauri::command]
+pub async fn shelf_trash_list(state: St<'_>) -> Result<Vec<bs_library::edit::TrashEntry>, String> {
     let st = state.inner().clone();
-    blocking(move || Ok(active(&st)?.list_trash().map_err(e)?.into_iter().map(|(id, title, deleted_at)| TrashItem { id, title, deleted_at }).collect())).await
+    blocking(move || active(&st)?.trash_entries().map_err(e)).await
 }
 
 /// Permanently delete the trash (not undoable).

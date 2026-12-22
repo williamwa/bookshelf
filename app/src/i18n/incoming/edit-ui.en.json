@@ -1,0 +1,115 @@
+{
+ "_note": "M2 slice 2 (F-203 metadata editing): English for new keys. Merge into en.json with scripts/i18n.mjs; tn() keys carry {one, other}.",
+ "Bookshelf 书库 · 按 F2 编辑元数据": "Bookshelf library · press F2 to edit metadata",
+ "Calibre 书库只读：Bookshelf 不写入 Calibre 的数据库。要编辑元数据，请把书迁移到 Bookshelf 书库。": "Calibre libraries are read-only: Bookshelf never writes to Calibre's database. To edit metadata, migrate the books to a Bookshelf library.",
+ "HTML": "HTML",
+ "ISBN 应为 10 位或 13 位": "An ISBN has 10 or 13 digits",
+ "JPEG、PNG、GIF 或 WebP，保存后生效": "JPEG, PNG, GIF or WebP; applied when you save",
+ "{n} 本 · {size}": "{n} books · {size}",
+ "{what}失败：{err}": "{what} failed: {err}",
+ "不修改": "Unchanged",
+ "丛书序号": "Series number",
+ "书名不能为空": "Title can't be empty",
+ "从": "from",
+ "从全部移除": "Remove from all",
+ "从废纸篓恢复（{n} 本）": {
+  "one": "Restore from Trash (1 book)",
+  "other": "Restore from Trash ({n} books)"
+ },
+ "作者排序": "Author sort",
+ "保存 / 取消编辑": "Save / cancel editing",
+ "保存后可用 {key} 撤销。不会重命名文件；需要时在设置里「整理文件名」。": "After saving, {key} undoes it. Files are not renamed; use “Tidy file names” in Settings when needed.",
+ "删除于": "Deleted",
+ "前往 废纸篓": "Go to Trash",
+ "双击编辑（F2）": "Double-click to edit (F2)",
+ "图片": "Images",
+ "多位作者用 & 分隔": "Separate several authors with &",
+ "好": "OK",
+ "已保存「{title}」": "Saved “{title}”",
+ "已修改 {n} 本书：{what}": {
+  "one": "Changed 1 book: {what}",
+  "other": "Changed {n} books: {what}"
+ },
+ "已将 {n} 本书移到废纸篓": {
+  "one": "Moved 1 book to the Trash",
+  "other": "Moved {n} books to the Trash"
+ },
+ "已撤销：{what}": "Undone: {what}",
+ "已清除评分": "Rating cleared",
+ "已评为 {n} 星": "Rated {n} stars",
+ "已重做：{what}": "Redone: {what}",
+ "序号必须是数字": "The number must be numeric",
+ "应用到 {n} 本": {
+  "one": "Apply to 1 book",
+  "other": "Apply to {n} books"
+ },
+ "恢复": "Restore",
+ "恢复所选（{n}）": {
+  "one": "Restore selected (1)",
+  "other": "Restore selected ({n})"
+ },
+ "批量编辑（{n} 本）": {
+  "one": "Batch edit (1 book)",
+  "other": "Batch edit ({n} books)"
+ },
+ "批量设置（{n} 本）": {
+  "one": "Set for 1 book",
+  "other": "Set for {n} books"
+ },
+ "按选择顺序自动编号：#{a}、#{b} … #{z}": "Numbered in selection order: #{a}, #{b} … #{z}",
+ "排序名": "Sort title",
+ "撤回": "Discard",
+ "撤销：{what}": "Undo: {what}",
+ "改了作者且此处未改时，自动生成": "Generated automatically when you change the authors and leave this as is",
+ "整理文件名（{n} 本）": {
+  "one": "Tidy file names (1 book)",
+  "other": "Tidy file names ({n} books)"
+ },
+ "文件夹书库只读：元数据来自文件本身。要编辑元数据，请把书导入 Bookshelf 书库。": "Folder libraries are read-only: metadata comes from the files themselves. To edit metadata, import the books into a Bookshelf library.",
+ "新封面：{name}": "New cover: {name}",
+ "无": "None",
+ "无法撤销：之后还有其他修改。请用 {key} 逐步撤销。": "Can't undo this directly: later changes were made. Use {key} to undo step by step.",
+ "日期格式应为 年-月-日，例如 2020-05-01": "Use year-month-day, e.g. 2020-05-01",
+ "更换封面": "Change cover",
+ "更换封面…": "Change Cover…",
+ "标签，用逗号分隔": "Tags, separated by commas",
+ "标识值": "Identifier value",
+ "标识类型": "Identifier type",
+ "标识类型只能包含字母、数字和 - _ . :": "Identifier types may only contain letters, digits and - _ . :",
+ "标识类型重复": "Duplicate identifier type",
+ "永久删除废纸篓中的 {n} 本书（{size}）？此操作不能撤销。": {
+  "one": "Permanently delete the book in the Trash ({size})? This can't be undone.",
+  "other": "Permanently delete the {n} books in the Trash ({size})? This can't be undone."
+ },
+ "没有修改": "No changes",
+ "没有可撤销的操作": "Nothing to undo",
+ "没有可重做的操作": "Nothing to redo",
+ "添加标签 {tags}": "added tags {tags}",
+ "添加标识": "Add identifier",
+ "清空废纸篓": "Empty Trash",
+ "清除评分": "clear rating",
+ "点击为全部设置评分": "Click to rate all",
+ "用逗号分隔": "Separate with commas",
+ "留空则按书名自动生成": "Leave empty to generate from the title",
+ "移到废纸篓": "Move to Trash",
+ "移到废纸篓的书仍在磁盘上，可随时恢复或撤销；清空后才会真正删除文件。": "Books in the Trash stay on disk and can be restored or undone at any time; files are deleted only when you empty the Trash.",
+ "移到废纸篓（{n} 本）": {
+  "one": "Move to Trash (1 book)",
+  "other": "Move to Trash ({n} books)"
+ },
+ "移除标签 {tags}": "removed tags {tags}",
+ "自动": "Automatic",
+ "设为无评分": "set to no rating",
+ "评分 {n} 星": "rated {n} stars",
+ "评分应为 0–5 星": "Ratings are 0–5 stars",
+ "语言代码，用逗号分隔": "Language codes, separated by commas",
+ "请填写标识的值": "Enter the identifier value",
+ "请填写标识类型（如 isbn）": "Enter the identifier type (e.g. isbn)",
+ "读取失败": "Couldn't load",
+ "起始序号": "Starting number",
+ "输入作者后按回车": "Type an author and press Return",
+ "这个书库只读。": "This library is read-only.",
+ "选择封面图片": "Choose a Cover Image",
+ "重做": "Redo",
+ "重做：{what}": "Redo: {what}"
+}
