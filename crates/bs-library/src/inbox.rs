@@ -281,6 +281,13 @@ impl Library {
         Ok(n as usize)
     }
 
+    /// Books an import job created (for the opt-in online auto-fetch).
+    pub fn job_books(&self, job: i64) -> Result<Vec<i64>> {
+        let c = self.conn();
+        let v = c.prepare("SELECT book_id FROM job_item WHERE job_id=? AND state='done' AND book_id IS NOT NULL ORDER BY idx")?.query_map([job], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(v)
+    }
+
     /// After an import job: scan the imported books, and list failed items
     /// as broken files (`book_id` NULL).
     pub fn scan_job(&self, job: i64) -> Result<usize> {

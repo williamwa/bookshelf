@@ -277,6 +277,7 @@ dependencies = [
  "block2",
  "bs-calibre",
  "bs-library",
+ "bs-online",
  "bs-pdf",
  "image",
  "objc2",
