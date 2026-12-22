@@ -549,6 +549,13 @@ impl Library {
     /// Persist an import plan for `inputs`. Groups already in the library or
     /// repeated within the selection are recorded as `duplicate` right away.
     pub fn create_import_job(&self, inputs: &[PathBuf]) -> Result<i64> {
+        self.create_import_job_skip(inputs, &[])
+    }
+
+    /// Like [`Self::create_import_job`], leaving out the preview items whose
+    /// `idx` is in `skip` (the user unticked them). Indices refer to the
+    /// preview of the same inputs (scan order is deterministic).
+    pub fn create_import_job_skip(&self, inputs: &[PathBuf], skip: &[usize]) -> Result<i64> {
         let sc = scan(inputs, self.root());
         let hashed: Vec<Vec<Option<String>>> = sc.groups.par_iter().map(|g| g.iter().map(|f| self.hash_src(f).ok()).collect()).collect();
         let now = now_ms();
@@ -581,6 +588,10 @@ impl Library {
                 first.insert(h.clone());
             }
             let (state, msg) = match &dup {
+                _ if skip.contains(&i) => {
+                    done += 1;
+                    ("skipped", Some("skipped by user".to_string()))
+                }
                 Some(m) => {
                     done += 1;
                     ("duplicate", Some(m.clone()))
@@ -661,7 +672,7 @@ impl Library {
             c.execute("UPDATE job SET state='running', updated_at=? WHERE id=?", params![now_ms(), job])?;
             let mut s = c.prepare("SELECT idx, payload FROM job_item WHERE job_id=? AND state='pending' ORDER BY idx")?;
             let items: Vec<(i64, String)> = s.query_map([job], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-            let mut counts = [0usize; 4]; // done-ish: imported, duplicate, failed, total
+            let mut counts = [0usize; 5]; // imported, duplicate, failed, total, skipped
             let mut s = c.prepare("SELECT state, count(*) FROM job_item WHERE job_id=? GROUP BY state")?;
             for r in s.query_map([job], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
                 let (st, n) = r?;
@@ -669,7 +680,8 @@ impl Library {
                 match st.as_str() {
                     "done" => counts[0] += n,
                     "duplicate" => counts[1] += n,
-                    "failed" | "skipped" => counts[2] += n,
+                    "failed" => counts[2] += n,
+                    "skipped" => counts[4] += n,
                     _ => {}
                 }
                 counts[3] += n;
@@ -679,7 +691,7 @@ impl Library {
         let imported = AtomicUsize::new(counts[0]);
         let dups = AtomicUsize::new(counts[1]);
         let failed = AtomicUsize::new(counts[2]);
-        let done = AtomicUsize::new(counts[0] + counts[1] + counts[2]);
+        let done = AtomicUsize::new(counts[0] + counts[1] + counts[2] + counts[4]);
         let total = counts[3];
         let snap = |current: &str, state: &str| Progress {
             job_id: job,

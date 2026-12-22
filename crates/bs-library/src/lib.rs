@@ -110,6 +110,16 @@ pub fn is_library(root: &Path) -> bool {
     root.join(META_DIR).is_dir() && root.join(DB_NAME).is_file()
 }
 
+/// The library's uuid without opening it for writing (no lock, no
+/// recovery) — for registries that want a path-independent id.
+pub fn peek_uuid(root: &Path) -> Option<String> {
+    if !is_library(root) {
+        return None;
+    }
+    let c = Connection::open_with_flags(root.join(DB_NAME), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    c.query_row("SELECT value FROM meta WHERE key='library_uuid'", [], |r| r.get(0)).ok()
+}
+
 fn open_conn(db: &Path, d: Durability) -> Result<Connection> {
     let c = Connection::open(db).with_context(|| format!("open {}", db.display()))?;
     c.busy_timeout(std::time::Duration::from_secs(10))?;
