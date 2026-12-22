@@ -6,13 +6,61 @@ import { t } from '../../i18n.js'
 let loading
 // Path built at runtime: Vite dev refuses string-literal imports of files under /public.
 const FOLIATE = '/foliate-js/'
+const COMPAT = '/compat/'
+// pdf.js needs the polyfill inside its worker too: load foliate's pdf.js module (it sets
+// workerSrc when evaluated) and point the worker at our wrapper before any PDF opens.
+async function preparePdf() {
+  await import(/* @vite-ignore */ FOLIATE + 'pdf.js')
+  globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = COMPAT + 'pdf.worker.js'
+}
 function loadFoliate() {
   loading ||= (async () => {
-    await import(/* @vite-ignore */ FOLIATE + 'view.js')
+    await import(/* @vite-ignore */ COMPAT + 'get-or-insert.js')
+    const { makeBook } = await import(/* @vite-ignore */ FOLIATE + 'view.js')
     const [{ Overlayer }, CFI] = await Promise.all([import(/* @vite-ignore */ FOLIATE + 'overlayer.js'), import(/* @vite-ignore */ FOLIATE + 'epubcfi.js')])
-    return { Overlayer, CFI }
+    return { Overlayer, CFI, makeBook }
   })().catch(e => { loading = null; throw e })
   return loading
+}
+
+// Book content is untrusted (ADR-0020). The app CSP (tauri.conf.json) is the main
+// layer: sections are same-origin blob: iframes, which inherit it, and iframe
+// sandbox is ignored by WebKit. Defense in depth on top, for EPUB and MOBI/KF8:
+// script manifest items are never loaded, and every (X)HTML section gets its own
+// meta CSP (policies intersect, so a book can only tighten it). External links
+// are never followed (see 'external-link' below).
+// window.__bsBookCspOff (set only by the CSP probe) disables these extra layers
+// so the probe can show the app CSP alone holds.
+export const BOOK_CSP = "default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; "
+  + "style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob: data:; frame-src blob:"
+const META = `<meta http-equiv="Content-Security-Policy" content="${BOOK_CSP}"/>`
+export function withBookCsp(html) {
+  if (/<head\b[^>]*\/>/i.test(html)) return html.replace(/<head\b([^>]*)\/>/i, `<head$1>${META}</head>`)
+  if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, m => m + META)
+  if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, m => `${m}<head>${META}</head>`)
+  return META + html
+}
+// SVG documents ignore <meta> CSP, so strip what could run: <script>, on* handlers, javascript: links.
+// (The app CSP already blocks these; this is the second layer when an SVG is a spine item.)
+export function defangSvg(str) {
+  const doc = new DOMParser().parseFromString(str, 'image/svg+xml')
+  if (doc.querySelector('parsererror')) return '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  for (const el of [...doc.querySelectorAll('script')]) el.remove()
+  for (const el of doc.querySelectorAll('*')) for (const a of [...el.attributes]) {
+    if (/^on/i.test(a.localName) || (/href$/i.test(a.localName) && /^\s*javascript:/i.test(a.value))) el.removeAttributeNode(a)
+  }
+  return new XMLSerializer().serializeToString(doc)
+}
+
+function guardBook(book) {
+  if (globalThis.__bsBookCspOff) return
+  const tt = book.transformTarget; if (!tt) return
+  tt.addEventListener('load', e => { if (e.detail.isScript) e.detail.allow = false })
+  tt.addEventListener('data', e => {
+    const d = e.detail
+    if (/html/.test(d.type)) d.data = Promise.resolve(d.data).then(x => typeof x === 'string' ? withBookCsp(x) : x)
+    else if (/svg/.test(d.type)) d.data = Promise.resolve(d.data).then(x => typeof x === 'string' ? defangSvg(x) : x)
+  })
 }
 
 const langStr = x => !x ? '' : typeof x === 'string' ? x : x[Object.keys(x)[0]] || ''
@@ -55,7 +103,7 @@ export class FoliateEngine {
   constructor(host, cb, opts) { this.host = host; this.cb = cb; this.opts = opts; this.anns = new Map(); this.sel = null; this.loc = null }
 
   async open(typo) {
-    const { Overlayer, CFI } = await loadFoliate()
+    const { Overlayer, CFI, makeBook } = await loadFoliate()
     this.CFI = CFI
     // Highlight; annotated ones (note) also get a thin dotted underline, like the demo engine's .has-note.
     const drawHL = (rects, o) => {
@@ -87,7 +135,13 @@ export class FoliateEngine {
       const { value, range } = e.detail
       if (this.anns.has(value)) this.cb.mark({ id: value, rect: this.#rectOf(range) })
     })
-    await view.open(this.opts.file)
+    // Never open a book's external links (default: window.open). Product decision
+    // pending: offer "open in browser" via the system opener instead.
+    view.addEventListener('external-link', e => e.preventDefault())
+    if (/\.pdf$/i.test(this.opts.file?.name || '') || this.opts.file?.type === 'application/pdf') await preparePdf()
+    const opened = await makeBook(this.opts.file)
+    guardBook(opened)
+    await view.open(opened)
     const book = view.book
     this.toc = flattenToc(book.toc)
     for (const h of this.opts.saved || []) if (h?.id) this.anns.set(h.id, { value: h.id, color: h.color, index: h.index, note: !!h.note })
