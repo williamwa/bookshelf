@@ -28,3 +28,28 @@ pub fn window_buttons(window: tauri::WebviewWindow, visible: bool) -> Result<(),
     let _ = (window, visible);
     Ok(())
 }
+
+/// Bench/automation runs must not flash windows on the developer's screen or
+/// steal focus. The window stays "visible" to WebKit (so rAF and
+/// visibilityState behave like a real window) but is fully transparent,
+/// click-through, and the app never activates or shows in the Dock.
+/// Opt out with `BS_BENCH_VISIBLE=1` (e.g. for real-display perf numbers).
+pub fn background_window(window: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::NSWindow;
+        if let Ok(ptr) = window.ns_window() {
+            let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+            ns.setAlphaValue(0.0);
+            ns.setIgnoresMouseEvents(true);
+            ns.setHasShadow(false);
+            ns.orderFrontRegardless();
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window.set_skip_taskbar(true);
+        let _ = window.set_position(tauri::PhysicalPosition::new(-20000, -20000));
+        let _ = window.show();
+    }
+}
