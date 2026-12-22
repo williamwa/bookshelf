@@ -74,27 +74,27 @@ pub fn fnv64(s: &str) -> u64 {
 /// mount folder; nothing below the mount points is touched.
 pub fn mount_candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    let mut add_children = |d: &Path| {
+    fn add_children(v: &mut Vec<PathBuf>, d: &Path) {
         if let Ok(rd) = std::fs::read_dir(d) {
             for e in rd.flatten() {
                 v.push(e.path());
             }
         }
-    };
+    }
     #[cfg(target_os = "macos")]
-    add_children(Path::new("/Volumes"));
+    add_children(&mut v, Path::new("/Volumes"));
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let user = std::env::var("USER").unwrap_or_default();
         if !user.is_empty() {
-            add_children(&Path::new("/media").join(&user));
-            add_children(&Path::new("/run/media").join(&user));
+            add_children(&mut v, &Path::new("/media").join(&user));
+            add_children(&mut v, &Path::new("/run/media").join(&user));
         }
         // some distros mount straight under /media
-        add_children(Path::new("/media"));
+        add_children(&mut v, Path::new("/media"));
         // gvfs: MTP devices (reported as unsupported)
         let uid = unsafe { libc::getuid() };
-        add_children(&PathBuf::from(format!("/run/user/{uid}/gvfs")));
+        add_children(&mut v, &PathBuf::from(format!("/run/user/{uid}/gvfs")));
     }
     #[cfg(windows)]
     {
@@ -109,7 +109,7 @@ pub fn mount_candidates() -> Vec<PathBuf> {
     // tests / invisible screenshots: extra folders whose children are treated like mount points
     if let Some(extra) = std::env::var_os("BS_DEVICE_DIRS") {
         for d in std::env::split_paths(&extra) {
-            add_children(&d);
+            add_children(&mut v, &d);
         }
     }
     v.sort();
