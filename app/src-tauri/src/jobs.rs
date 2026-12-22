@@ -225,26 +225,33 @@ fn notify(app: &tauri::AppHandle, j: &Job) {
     }
 }
 
-/// Notification text (Chinese source; the frontend has the translated toast).
+/// Notification strings in the UI language, pushed by the frontend (`set_notify_strings`, on start and
+/// whenever the language changes): the job kind labels and the title templates with `{what}`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct NotifyStrings {
+    pub kinds: HashMap<String, String>,
+    pub other: String,
+    pub done: String,
+    pub done_failed: String,
+    pub cancelled: String,
+    pub failed: String,
+}
+
+static NOTIFY: Mutex<Option<NotifyStrings>> = Mutex::new(None);
+
+/// Notification text. Before the frontend has sent its strings (or for a missing one): English.
 fn text(j: &Job) -> (String, String) {
-    let what = match j.kind.as_str() {
-        "import" => "导入",
-        "migrate" => "迁移",
-        "fts" => "全文索引",
-        "inbox-scan" => "待整理检查",
-        "autofetch" => "联网补全元数据",
-        "kindle-send" => "发送到 Kindle",
-        "convert" => "格式转换",
-        "device-send" => "发送到设备",
-        "device-notes" => "导入设备笔记",
-        _ => "后台任务",
-    };
+    let n = NOTIFY.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+    let or = |s: &str, d: &str| if s.is_empty() { d.to_string() } else { s.to_string() };
+    let what = n.kinds.get(&j.kind).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| or(&n.other, "Background task"));
     let title = match j.state.as_str() {
-        "done" if j.failed > 0 => format!("{what}完成，{} 项失败", j.failed),
-        "done" => format!("{what}完成"),
-        "cancelled" => format!("{what}已取消"),
-        _ => format!("{what}失败"),
-    };
+        "done" if j.failed > 0 => or(&n.done_failed, "{what} finished with errors"),
+        "done" => or(&n.done, "{what} finished"),
+        "cancelled" => or(&n.cancelled, "{what} cancelled"),
+        _ => or(&n.failed, "{what} failed"),
+    }
+    .replace("{what}", &what);
     // job errors are UI codes (`E:…`, translated by the frontend): the notification shows the counts instead
     let body = match &j.error {
         Some(e) if !e.contains("E:") => e.clone(),
@@ -254,6 +261,12 @@ fn text(j: &Job) -> (String, String) {
 }
 
 // ---------------------------------------------------------------- commands
+
+/// The frontend's notification strings in the current UI language (see [`NotifyStrings`]).
+#[tauri::command]
+pub fn set_notify_strings(strings: NotifyStrings) {
+    *NOTIFY.lock().unwrap_or_else(|e| e.into_inner()) = Some(strings);
+}
 
 #[tauri::command]
 pub fn jobs_list() -> Vec<Job> {
@@ -360,8 +373,13 @@ mod tests {
     #[test]
     fn notification_text() {
         let j = Job { kind: "import".into(), state: "done".into(), failed: 2, lib_name: "L".into(), done: 9, total: 9, ..Default::default() };
-        assert_eq!(text(&j).0, "导入完成，2 项失败");
-        let j = Job { kind: "fts".into(), state: "failed".into(), error: Some("x".into()), ..Default::default() };
-        assert_eq!(text(&j), ("全文索引失败".into(), "x".into()));
+        let f = Job { kind: "fts".into(), state: "failed".into(), error: Some("x".into()), ..Default::default() };
+        // before the frontend sent its strings: English
+        assert_eq!(text(&j), ("Background task finished with errors".into(), "L · 9/9".into()));
+        set_notify_strings(NotifyStrings { kinds: HashMap::from([("fts".into(), "Full-text index".into())]), failed: "{what} failed".into(), done_failed: "{what}: fertig, mit Fehlern".into(), other: "Hintergrundaufgabe".into(), ..Default::default() });
+        assert_eq!(text(&j).0, "Hintergrundaufgabe: fertig, mit Fehlern");
+        assert_eq!(text(&f), ("Full-text index failed".into(), "x".into()));
+        let c = Job { kind: "fts".into(), state: "cancelled".into(), ..Default::default() };
+        assert_eq!(text(&c).0, "Full-text index cancelled");
     }
 }

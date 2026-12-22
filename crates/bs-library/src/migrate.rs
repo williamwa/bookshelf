@@ -708,7 +708,7 @@ pub struct ShelfReport {
     /// The query in our language (`bs_calibre::calibre_query`).
     #[serde(default)]
     pub converted: String,
-    /// "part：reason" for each dropped or approximated part.
+    /// "part: E:CQ_…" (reason code) for each dropped or approximated part.
     #[serde(default)]
     pub notes: Vec<String>,
 }
@@ -939,17 +939,18 @@ pub struct MigrateReport {
 }
 
 impl MigrateReport {
-    /// Human-readable summary (Chinese, like the app).
+    /// Human-readable summary in English (saved in .bookshelf/reports, printed by the CLI); the app renders
+    /// the same content in the UI language from the report itself (MigratePanel.jsx `fullReport`).
     pub fn summary(&self) -> String {
         use std::fmt::Write as _;
         let mut s = String::new();
-        let _ = writeln!(s, "Calibre → Bookshelf 迁移报告");
-        let _ = writeln!(s, "来源：{}（{}）", self.source.display(), self.access);
-        let _ = writeln!(s, "目标：{}", self.target.display());
-        let _ = writeln!(s, "状态：{}", self.state);
+        let _ = writeln!(s, "Calibre → Bookshelf migration report");
+        let _ = writeln!(s, "Source: {} ({})", self.source.display(), self.access);
+        let _ = writeln!(s, "Target: {}", self.target.display());
+        let _ = writeln!(s, "State: {}", self.state);
         let _ = writeln!(
             s,
-            "书：来源 {} 本；新增 {}，更新 {}，未变 {}，冲突未覆盖 {}，失败 {}；Calibre 中已删除 {}（未删除）",
+            "Books: {} in source; {} new, {} updated, {} unchanged, {} conflicts not overwritten, {} failed; {} deleted in Calibre (kept)",
             self.books_in_source,
             self.new,
             self.updated,
@@ -960,7 +961,7 @@ impl MigrateReport {
         );
         let _ = writeln!(
             s,
-            "文件：{} 个，{:.1} MB；封面 {}",
+            "Files: {}, {:.1} MB; covers {}",
             self.files,
             self.bytes as f64 / 1e6,
             self.covers
@@ -968,7 +969,7 @@ impl MigrateReport {
         let c = &self.coverage;
         let _ = writeln!(
             s,
-            "字段覆盖率：{:.2}%（{}/{} 项一致，{} 本已迁移）",
+            "Field coverage: {:.2}% ({}/{} match, {} books migrated)",
             c.percent, c.matched, c.checked, c.books_migrated
         );
         for (f, v) in &c.fields {
@@ -979,12 +980,12 @@ impl MigrateReport {
             };
             let _ = writeln!(
                 s,
-                "  {f:<24} 来源 {:>6}  目标 {:>6}  一致 {:>6}/{:<6} {pct:6.2}%",
+                "  {f:<24} source {:>6}  target {:>6}  match {:>6}/{:<6} {pct:6.2}%",
                 v.in_source, v.in_target, v.matched, v.checked
             );
         }
         if c.missing_source_files > 0 {
-            let _ = writeln!(s, "来源中缺失的文件：{}", c.missing_source_files);
+            let _ = writeln!(s, "Files missing in source: {}", c.missing_source_files);
         }
         let migrated = self
             .custom_columns
@@ -993,7 +994,7 @@ impl MigrateReport {
             .count();
         let _ = writeln!(
             s,
-            "自定义列：{migrated}/{} 已迁移",
+            "Custom columns: {migrated}/{} migrated",
             self.custom_columns.len()
         );
         for col in self
@@ -1003,7 +1004,7 @@ impl MigrateReport {
         {
             let _ = writeln!(
                 s,
-                "  跳过 #{}（{}，{}）：{}",
+                "  skipped #{} ({}, {}): {}",
                 col.label,
                 col.name,
                 col.datatype,
@@ -1012,33 +1013,33 @@ impl MigrateReport {
         }
         let _ = writeln!(
             s,
-            "智能书架：{} 个（保存的搜索 / 虚拟书库）",
+            "Smart shelves: {} (saved searches / virtual libraries)",
             self.shelves.len()
         );
         let a = &self.annotations;
         let _ = writeln!(
             s,
-            "阅读数据：高亮 {}，书签 {}，阅读位置 {}，无法映射 {}",
+            "Reading data: {} highlights, {} bookmarks, {} positions, {} unmappable",
             a.highlights, a.bookmarks, a.positions, a.skipped
         );
         if !self.skipped.is_empty() {
-            let _ = writeln!(s, "跳过的项目（{}）：", self.skipped.len());
+            let _ = writeln!(s, "Skipped items ({}):", self.skipped.len());
             for k in self.skipped.iter().take(50) {
-                let _ = writeln!(s, "  {}：{}", k.what, k.reason);
+                let _ = writeln!(s, "  {}: {}", k.what, k.reason);
             }
         }
         if !self.warnings.is_empty() {
-            let _ = writeln!(s, "警告（{}）：", self.warnings.len());
+            let _ = writeln!(s, "Warnings ({}):", self.warnings.len());
             for w in self.warnings.iter().take(50) {
                 let _ = writeln!(s, "  {w}");
             }
         }
         if !c.mismatches.is_empty() {
-            let _ = writeln!(s, "不一致样例（共 {}）：", c.mismatch_count);
+            let _ = writeln!(s, "Mismatch samples ({} in total):", c.mismatch_count);
             for m in c.mismatches.iter().take(20) {
                 let _ = writeln!(
                     s,
-                    "  #{} {}：{} 来源={} 目标={}",
+                    "  #{} {}: {} source={} target={}",
                     m.calibre_id, m.title, m.field, m.source, m.target
                 );
             }
@@ -1383,7 +1384,7 @@ impl Library {
                     query: query.clone(),
                     status,
                     converted: conv.query.clone(),
-                    notes: conv.unsupported.iter().chain(&conv.approx).map(|i| format!("{}：{}", i.part, i.reason)).collect(),
+                    notes: conv.unsupported.iter().chain(&conv.approx).map(|i| format!("{}: {}", i.part, i.reason)).collect(),
                 });
             }
         }

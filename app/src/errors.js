@@ -134,6 +134,24 @@ const CODES = {
   EJECT_NO_TOOL: () => t('没有找到 udisksctl 或 gio，请在系统中弹出设备'),
   EJECT_STILL_MOUNTED: () => t('设备仍处于连接状态，请稍后再试'),
   NOT_A_DRIVE: a => t('不是驱动器：{path}', a),
+  // Calibre query conversion (bs-calibre calibre_query.rs R_* / A_*): why a migrated smart shelf part was dropped or approximated
+  CQ_R_FIELD: () => t('不支持的字段'),
+  CQ_R_REGEX: () => t('正则表达式过于复杂'),
+  CQ_R_DATE: () => t('无法识别的日期'),
+  CQ_R_REL_DATE: () => t('不支持的相对日期'),
+  CQ_R_CUSTOM: () => t('未迁移的自定义列'),
+  CQ_R_SEARCH: () => t('找不到引用的保存搜索或虚拟书库'),
+  CQ_R_CYCLE: () => t('保存搜索循环引用'),
+  CQ_R_IDENT: () => t('只支持 ISBN 标识符'),
+  CQ_R_VALUE: () => t('不支持的取值'),
+  CQ_A_TAG_TREE: () => t('层级标签按前缀近似匹配'),
+  CQ_A_REGEX: () => t('正则表达式按文字近似匹配'),
+  CQ_A_YESTERDAY: () => t('“昨天”按最近 2 天近似'),
+  CQ_A_PARENS: () => t('括号不匹配，已自动修正'),
+  CQ_A_IDENT: () => t('“有任何标识符”按“有 ISBN”近似'),
+  CQ_A_TODAY_EQ: () => t('按天比较的相对日期按时间段近似'),
+  // library doctor (bs-library doctor.rs `detail`)
+  DB_MISSING: () => t('library.db 不存在'),
 }
 const tail = (s, x) => x ? s + ' ' + x : s
 

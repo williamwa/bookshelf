@@ -56,7 +56,7 @@ pub struct CalibreOrigin {
     pub query: String,
     /// Our translation of it.
     pub converted: String,
-    /// Dropped parts ("part：reason"); the shelf shows more books than in Calibre.
+    /// Dropped parts ("part: E:CQ_…" reason code); the shelf shows more books than in Calibre.
     pub unsupported: Vec<String>,
     /// Approximated parts.
     pub approx: Vec<String>,
@@ -95,7 +95,7 @@ fn calibre_origins(c: &Connection) -> Result<std::collections::HashMap<i64, Cali
     for (id, lib, kind, name, q, ours) in rows {
         let (ss, vls, cols) = &libs[&lib];
         let conv = convert(&q, ConvertCtx { searches: ss, vls, custom: Some(cols) });
-        let f = |v: &[bs_calibre::calibre_query::Issue]| v.iter().map(|i| format!("{}：{}", i.part, i.reason)).collect();
+        let f = |v: &[bs_calibre::calibre_query::Issue]| v.iter().map(|i| format!("{}: {}", i.part, i.reason)).collect();
         out.insert(id, CalibreOrigin { edited: ours.as_deref().unwrap_or("") != conv.query, unsupported: f(&conv.unsupported), approx: f(&conv.approx), converted: conv.query, kind, name, query: q });
     }
     Ok(out)

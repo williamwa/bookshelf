@@ -60,6 +60,14 @@ export const kindLabel = k => ({
   'kindle-send': t('发送到 Kindle'), convert: t('格式转换'), 'device-send': t('发送到设备'), 'device-notes': t('导入设备笔记'),
 }[k] || t('后台任务'))
 
+/** Send the system-notification strings (jobs.rs `notify`) in the current language; i18n.js calls this on start and on a language change. */
+export function pushNotifyStrings() {
+  if (!isTauri) return
+  const kinds = Object.fromEntries(['import', 'migrate', 'fts', 'inbox-scan', 'online-lookup', 'autofetch', 'kindle-send', 'convert', 'device-send', 'device-notes'].map(k => [k, kindLabel(k)]))
+  const w = { what: '{what}' }
+  invoke('set_notify_strings', { strings: { kinds, other: t('后台任务'), done: t('{what}完成', w), done_failed: t('{what}完成，有项目失败', w), cancelled: t('{what}已取消', w), failed: t('{what}失败', w) } }).catch(() => {})
+}
+
 export const kindIcon = k => ({ import: 'import', migrate: 'lib', fts: 'search', 'inbox-scan': 'inbox', 'online-lookup': 'sparkle', autofetch: 'sync', 'kindle-send': 'mail', convert: 'sync', 'device-send': 'dev', 'device-notes': 'note' }[k] || 'pulse')
 
 export const stateLabel = s => ({ running: t('进行中'), done: t('已完成'), failed: t('失败'), cancelled: t('已取消'), interrupted: t('已中断') }[s] || s)

@@ -356,7 +356,7 @@ fn full_rerun_update_conflict_readonly() {
         .warnings
         .iter()
         .any(|w| w.contains("deleted in Calibre")));
-    assert!(rep.summary().contains("迁移报告"));
+    assert!(rep.summary().contains("migration report"));
     assert_eq!(
         tree(&cal),
         before,

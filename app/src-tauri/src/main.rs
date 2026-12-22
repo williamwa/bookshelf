@@ -1077,7 +1077,7 @@ fn main() {
             shelves::shelves_list, shelves::shelves_preview, shelves::shelves_create, shelves::shelves_update, shelves::shelves_delete, shelves::shelves_order, shelves::shelves_add, shelves::shelves_remove, shelves::shelves_reorder, shelves::shelves_of_book,
             fts::fts_status, fts::fts_build, fts::fts_cancel, fts::fts_delete, fts::fts_search,
             migrate::shelf_migrate_preview, migrate::shelf_migrate_start, migrate::shelf_migrate_report,
-            prefs::prefs_get, prefs::prefs_set, jobs::jobs_list, jobs::job_cancel, jobs::job_retry, jobs::job_errors, jobs::jobs_clear, reading::reading_stats,
+            prefs::prefs_get, prefs::prefs_set, jobs::jobs_list, jobs::set_notify_strings, jobs::job_cancel, jobs::job_retry, jobs::job_errors, jobs::jobs_clear, reading::reading_stats,
             crash::crash_report_js, crash::crash_list, crash::crash_get, crash::crash_delete, crash::crash_open_folder, updates::update_status, updates::update_check, updates::update_install,
             kindle::kindle_config_get, kindle::kindle_config_set, kindle::kindle_test, kindle::kindle_send, convert::convert_info, convert::convert_start, export::notes_export,
             devices::devices_list, devices::device_books, devices::device_send, devices::device_delete, devices::device_import, devices::device_eject, devices::device_forget, devices::device_converter,

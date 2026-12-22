@@ -89,10 +89,13 @@ export async function initI18n() {
   syncBackend(l)
 }
 
-// The backend sorts titles/authors with the UI language's collation (pinyin for zh): tell it.
+// The backend sorts titles/authors with the UI language's collation (pinyin for zh) and sends system
+// notifications itself: tell it the language, and the notification strings.
 function syncBackend(l) {
   if (!window.__TAURI_INTERNALS__) return
   import('@tauri-apps/api/core').then(({ invoke }) => invoke('prefs_set', { patch: { ui_lang: l } })).catch(() => {})
+  // system notifications are sent natively (jobs.rs): give the backend their text in this language
+  import('./screens/activity/activity.js').then(m => m.pushNotifyStrings()).catch(() => {})
 }
 
 /** Locale-aware string compare in the UI language (pinyin order for zh); same rules as the backend sort. */
