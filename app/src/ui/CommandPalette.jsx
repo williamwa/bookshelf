@@ -2,8 +2,8 @@
 // Prefixes: ">" commands only · "#" tags · "@" authors. Plain text → books (real libWindow), authors, notes, full text, commands.
 import { useEffect, useMemo, useRef, useState, Fragment } from 'react'
 import { useStore, get, set, nav, closeOverlay } from '../store.js'
-import { libWindow, coverUrl, readingMeta } from '../api.js'
-import { notes as mockNotes, HL_COLORS, genCover, hash } from '../mock.js'
+import { libWindow, coverUrl, readingMeta, notesList, useReadingVersion } from '../api.js'
+import { HL_COLORS, genCover, hash } from '../mock.js'
 import { availableCommands } from '../commands.js'
 import { Icon, toast, wip, MOD } from './kit.jsx'
 import { t } from '../i18n.js'
@@ -54,7 +54,28 @@ function bookSub(b) {
   return (b.authors || t('佚名')) + st
 }
 
+// Highlights of the active library for note search: loaded lazily when the palette opens, cached until
+// reading data changes (useReadingVersion also bumps after a library switch).
+const noteCache = { ver: -1, items: [] }
+function useNotesIndex() {
+  const ver = useReadingVersion()
+  const [items, setItems] = useState(noteCache.items)
+  useEffect(() => {
+    if (noteCache.ver === ver) { setItems(noteCache.items); return }
+    let alive = true
+    notesList().then(rows => {
+      const list = (rows || []).filter(r => r.kind == null || r.kind === 'hl')
+        .map(r => ({ id: r.id, text: r.text || '', note: r.note || '', color: r.color, chapter: r.chapter || '', bookTitle: r.title || '' }))
+      noteCache.ver = ver; noteCache.items = list
+      if (alive) setItems(list)
+    }, e => console.warn('palette notes', e))
+    return () => { alive = false }
+  }, [ver])
+  return items
+}
+
 export function CommandPalette({ prefix = '' }) {
+  const allNotes = useNotesIndex()
   const selection = useStore(s => s.selection)
   const [raw, setRaw] = useState(prefix || '')
   const [on, setOn] = useState(0)
@@ -173,21 +194,21 @@ export function CommandPalette({ prefix = '' }) {
     DEMO_TAGS.filter(([tag]) => tag.toLowerCase().includes(tl)).slice(0, 2).forEach(([tag, n]) =>
       add(t('作者 / 丛书'), { key: 't:' + tag, visual: <span className="tg">#</span>, title: tag, q: text, sub: t('标签 · {n} 本', { n }), run: () => goLibraryQuery(tag) }))
     const seen = new Set()
-    const ns = (mockNotes || []).filter(n => {
+    const ns = allNotes.filter(n => {
       const hit = (n.text + ' ' + n.note + ' ' + n.bookTitle).toLowerCase().includes(tl)
       if (!hit || seen.has(n.text + n.bookTitle)) return false
       seen.add(n.text + n.bookTitle); return true
     })
     ns.slice(0, 3).forEach(n => add(t('笔记'), {
       key: 'n:' + n.id, cls: 'quote', visual: <span className="hl" style={{ background: HL_COLORS[n.color] || HL_COLORS.yellow }} />,
-      title: `“${n.text}”`, q: text, sub: `${n.bookTitle} · ${n.chapter}`, run: () => nav('notes', { q: text }),
+      title: `“${n.text}”`, q: text, sub: [n.bookTitle, n.chapter].filter(Boolean).join(' · '), run: () => nav('notes', { q: text }),
     }))
     add(t('全文'), { key: 'fts', icon: 'toc', title: t('在所有书的正文中搜索 “{q}”', { q: text }), sub: t('↵ 展开'), run: () => wip(t('全文搜索')) })
     if (text.length > 8) add(t('全文'), { key: 'ai', cls: 'ai', icon: 'sparkle', title: t('用 AI 理解这句话'), run: () => wip(t('AI 理解查询')) })
     availableCommands(st).filter(c => (c.title + ' ' + c.group).toLowerCase().includes(tl)).slice(0, 5)
       .forEach(c => add(selN > 1 ? t('命令 · 作用于 {n} 本', { n: selN }) : t('命令'), cmdItem(c)))
     return out
-  }, [mode, text, rows, actBook, selN])
+  }, [mode, text, rows, actBook, selN, allNotes])
 
   const idx = Math.max(0, Math.min(on, items.length - 1))
   useEffect(() => { setOn(0) }, [raw, actBook])

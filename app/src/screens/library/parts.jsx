@@ -1,6 +1,6 @@
 // Library screen shared bits (W1): detail cache, row registry, cover component, formatting helpers.
 import { memo, useEffect, useState, useSyncExternalStore } from 'react'
-import { bookDetail, coverUrl, onLibraryChanged, readingMeta } from '../../api.js'
+import { bookDetail, coverUrl, onLibraryChanged, readingMeta, useReadingVersion } from '../../api.js'
 import { hash } from '../../mock.js'
 import { GenCover, Icon, wip, MOD, isMac } from '../../ui/kit.jsx'
 import { nav } from '../../store.js'
@@ -106,23 +106,38 @@ export const Cover = memo(function Cover({ id, title, authors, cover, v, w, badg
   const url = coverUrl({ id, cover, v })
   const [bad, setBad] = useState(null)
   const h = Math.round(w * 1.5)
-  const m = badges ? readingMeta(id) : null
   return <div className="lib-cv" style={{ width: w, height: h, background: phColor(title) }}>
     {url && bad !== url
       ? <img key={url} src={url} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false}
           onLoad={e => e.currentTarget.classList.add('ld')} onError={() => setBad(url)} />
       : <GenCover title={title || t('未命名')} author={firstAuthor(authors)} width={w} />}
-    {m && <Badge m={m} />}
-    {m && m.status === 'reading' && <div className="prog"><i style={{ width: m.progress + '%' }} /></div>}
+    {badges && <ReadingBadge id={id} />}
   </div>
 })
 
-function Badge({ m }) {
-  if (m.status === 'reading') return <span className="badge-st" title={t('在读 {pct}%（示例）', { pct: m.progress })}>
-    <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="2.4" />
-      <circle cx="8" cy="8" r="6" fill="none" stroke="#fff" strokeWidth="2.4" strokeDasharray={`${(m.progress / 100 * 37.7).toFixed(1)} 40`} transform="rotate(-90 8 8)" /></svg></span>
-  if (m.status === 'done') return <span className="badge-st" title={t('读完（示例）')}><Icon name="done" style={{ strokeWidth: 2.2 }} /></span>
-  if (m.onDevice) return <span className="badge-st" title={t('在设备上（示例）')}><Icon name="dev" /></span>
+/** Status badge + progress strip. Subscribes to the reading store on its own, so a status/progress
+ *  change re-renders only these tiny nodes, not the (memoized) covers of the virtualized wall. */
+function ReadingBadge({ id }) {
+  useReadingVersion()
+  const m = readingMeta(id)
+  if (m.status === 'reading') return <>
+    <span className="badge-st" title={t('在读 {pct}%', { pct: m.progress })}>
+      <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="2.4" />
+        <circle cx="8" cy="8" r="6" fill="none" stroke="#fff" strokeWidth="2.4" strokeDasharray={`${(m.progress / 100 * 37.7).toFixed(1)} 40`} transform="rotate(-90 8 8)" /></svg></span>
+    <div className="prog"><i style={{ width: m.progress + '%' }} /></div>
+  </>
+  if (m.status === 'done') return <span className="badge-st" title={t('读完')}><Icon name="done" style={{ strokeWidth: 2.2 }} /></span>
+  return null
+}
+
+/** Progress / status cell for list rows (own subscription, same reason as ReadingBadge). */
+export function ReadingCell({ id }) {
+  useReadingVersion()
+  const m = readingMeta(id)
+  if (m.status === 'done') return <span className="muted">✓ {t('读完')}</span>
+  if (m.progress) return <><span className="pbar"><i style={{ width: m.progress + '%' }} /></span>{m.progress}%</>
+  if (m.status === 'want') return <span className="muted">{t('想读')}</span>
+  if (m.status === 'reading') return <span className="muted">{t('在读')}</span>
   return null
 }
 

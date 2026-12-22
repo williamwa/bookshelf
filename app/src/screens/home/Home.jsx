@@ -1,10 +1,12 @@
-// Home (UI.md §8 #5: shown by default). Real: 继续阅读 / 最近添加 covers from libWindow. Demo: stats, notes, inbox.
+// Home (UI.md §8 #5: shown by default). Real: 继续阅读 (readingList), 最近添加 (libWindow), 最近笔记 (notesList).
+// Demo: stats, shelves, inbox.
 import { useEffect, useState } from 'react'
-import { libWindow, readingMeta } from '../../api.js'
+import { libWindow, readingList, notesList, useReadingVersion, onLibraryChanged } from '../../api.js'
 import { nav, useStore, openOverlay, set, get } from '../../store.js'
 import { Icon } from '../../ui/kit.jsx'
 import { t, lang } from '../../i18n.js'
-import { notes as mockNotes, shelves, smartShelves, HL_COLORS } from '../../mock.js'
+import { shelves, smartShelves, HL_COLORS } from '../../mock.js'
+import { toNote, openNote } from '../notes/Notes.jsx'
 import { Cover, ago } from '../settings/controls.jsx'
 import './home.css'
 
@@ -12,12 +14,28 @@ const locale = () => lang() === 'en' ? 'en-US' : lang() === 'zh-TW' ? 'zh-TW' : 
 // Mon..Sun weekday names in the UI language (2024-01-01 was a Monday)
 const weekdays = style => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: style }))
 const WEEK = [42, 18, 0, 36, 55, 21, 14] // demo pages per day, Mon..Sun
+const DAY = 86400e3
+const daysAgo = ms => ms ? Math.max(0, Math.floor((Date.now() - ms) / DAY)) : null
+/** Re-run `load` when reading data changes or the library changes; returns its result (null while loading). */
+function useReadingData(load) {
+  const ver = useReadingVersion()
+  const [tick, setTick] = useState(0)
+  const [data, setData] = useState(null)
+  useEffect(() => onLibraryChanged(() => setTick(x => x + 1)), [])
+  useEffect(() => {
+    let alive = true
+    load().then(r => alive && setData(r || []), e => { console.warn('home reading data', e); if (alive) setData([]) })
+    return () => { alive = false }
+  }, [ver, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  return data
+}
 const greet = () => { const h = new Date().getHours(); return h < 5 ? t('夜深了') : h < 11 ? t('早上好') : h < 13 ? t('中午好') : h < 18 ? t('下午好') : t('晚上好') }
 
 export function Home() {
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState(false)
   const total = useStore(s => s.libTotal)
+  const rl = useReadingData(readingList)
 
   useEffect(() => {
     let alive = true
@@ -31,8 +49,12 @@ export function Home() {
     return () => { alive = false }
   }, [])
 
-  const reading = (rows || []).map(r => ({ ...r, m: readingMeta(r.id) || {} }))
-    .filter(r => r.m.status === 'reading').sort((a, b) => (a.m.lastRead ?? 99) - (b.m.lastRead ?? 99)).slice(0, 6)
+  // readingList is most-recent first; covers come from the library row when it is in the loaded window
+  const byId = new Map((rows || []).map(r => [r.id, r]))
+  const reading = (rl || []).filter(x => x.status === 'reading' && x.id != null).slice(0, 6).map(x => ({
+    ...(byId.get(x.id) || { id: x.id, title: x.title, authors: x.authors, cover: false }),
+    m: { progress: x.fraction != null ? Math.round(x.fraction * 100) : 0, lastRead: daysAgo(Math.max(x.opened || 0, x.updated || 0)) },
+  }))
   const recent = (rows || []).slice(0, 20)
   const today = new Date()
   const dateStr = today.toLocaleDateString(locale(), { month: 'long', day: 'numeric', weekday: 'long' })
@@ -41,7 +63,7 @@ export function Home() {
     <header className="hm-hero">
       <div>
         <h1>{greet()}</h1>
-        <p>{dateStr}{total != null && <> · {t('书库 {n} 本', { n: total.toLocaleString() })}</>}{rows && <> · {t('在读 {n} 本', { n: reading.length })}</>}</p>
+        <p>{dateStr}{total != null && <> · {t('书库 {n} 本', { n: total.toLocaleString() })}</>}{rl && reading.length > 0 && <> · {t('在读 {n} 本', { n: reading.length })}</>}</p>
       </div>
       <div className="hm-quick">
         <button className="btn" onClick={() => openOverlay('import')}><Icon name="import" />{t('导入书籍')}</button>
@@ -50,7 +72,7 @@ export function Home() {
     </header>
 
     <Section title={t('继续阅读')} more={reading.length ? [t('全部在读'), () => nav('library', { filter: 'reading' })] : null}>
-      {!rows ? <div className="hm-cont">{[0, 1, 2].map(i => <div key={i} className="hm-cc ph"><div className="ph-cv" /><div className="ph-tx"><i /><i /><i /></div></div>)}</div>
+      {!rows || !rl ? <div className="hm-cont">{[0, 1, 2].map(i => <div key={i} className="hm-cc ph"><div className="ph-cv" /><div className="ph-tx"><i /><i /><i /></div></div>)}</div>
         : reading.length ? <div className="hm-cont">{reading.map((b, i) => <ContinueCard key={b.id} b={b} big={i === 0} />)}</div>
           : <EmptyReading recent={recent.slice(0, 3)} err={err} />}
     </Section>
@@ -85,7 +107,6 @@ function Section({ title, more, children }) {
 
 function ContinueCard({ b, big }) {
   const p = b.m.progress || 0
-  const left = Math.max(0.2, ((100 - p) / 100) * (3 + (b.id % 7))).toFixed(1)
   const open = () => nav('reader', { id: b.id, title: b.title })
   return <div className={'hm-cc' + (big ? ' big' : '')} onClick={open}>
     <Cover row={b} width={big ? 84 : 64} progress={p} />
@@ -94,7 +115,7 @@ function ContinueCard({ b, big }) {
       <div className="a">{b.authors || t('佚名')}</div>
       <div className="sp" />
       <div className="prog"><span className="ctl-bar"><i style={{ width: p + '%' }} /></span><b>{p}%</b></div>
-      <div className="meta">{b.m.lastRead === 0 ? t('今天读过') : b.m.lastRead != null ? t('{n} 天前读过', { n: b.m.lastRead }) : ''} · {t('剩余约 {n} 小时', { n: left })}</div>
+      <div className="meta">{b.m.lastRead === 0 ? t('今天读过') : b.m.lastRead != null ? t('{n} 天前读过', { n: b.m.lastRead }) : ''}</div>
       {big && <button className="btn primary" onClick={e => { e.stopPropagation(); open() }}>▶ {t('继续阅读')}</button>}
     </div>
   </div>
@@ -137,14 +158,15 @@ function Stats() {
 }
 
 function RecentNotes() {
-  const list = mockNotes.slice(0, 4)
-  return <Card icon="note" title={t('最近笔记')} action={<button className="hm-more" onClick={() => nav('notes')}>{t('全部')} ›</button>}>
-    {list.length ? <div className="hm-notes">{list.map(n => <div key={n.id} className="hm-note" style={{ '--c': HL_COLORS[n.color] || HL_COLORS.yellow }}
-      onClick={() => nav('reader', { id: n.bookId, title: n.bookTitle })} title={t('在阅读器中打开')}>
+  const rows = useReadingData(() => notesList())
+  const list = (rows || []).filter(r => r.kind == null || r.kind === 'hl').slice(0, 4).map(toNote)
+  return <Card icon="note" title={t('最近笔记')} action={list.length ? <button className="hm-more" onClick={() => nav('notes')}>{t('全部')} ›</button> : null}>
+    {!rows ? null : list.length ? <div className="hm-notes">{list.map(n => <div key={n.bk + n.id} className="hm-note" style={{ '--c': HL_COLORS[n.color] || HL_COLORS.yellow }}
+      onClick={() => openNote(n)} title={t('在阅读器中打开')}>
       <div className="q">{n.text}</div>
-      <div className="m">{n.bookTitle} · {n.chapter} · {ago(n.at)}</div>
+      <div className="m">{[n.bookTitle, n.chapter, ago(n.at)].filter(Boolean).join(' · ')}</div>
     </div>)}</div>
-      : <div className="hm-empty sm">{t('在阅读器中选中文字即可高亮')}</div>}
+      : <div className="hm-empty sm">{t('还没有笔记 · 在阅读器中选中文字即可高亮')}</div>}
   </Card>
 }
 

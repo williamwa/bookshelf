@@ -2,17 +2,60 @@
 // Content: real file via foliate-js when bookfile:// serves it; otherwise the built-in demo book.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { get, goBack, nav } from '../../store.js'
-import { bookDetail, bookFileUrl } from '../../api.js'
+import { annDel, annPut, bookDetail, bookFileUrl, readingGet, saveProgress } from '../../api.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { DemoEngine } from './demoEngine.js'
 import { FoliateEngine } from './foliateEngine.js'
 import { DEFAULT_TYPO, FONTS, HL, HL_KEYS, HL_NAMES, READABLE, THEMES } from './consts.js'
-import { t } from '../../i18n.js'
+import { lang, t, tErr } from '../../i18n.js'
 import './reader.css'
 
 const LS_TYPO = 'bs-reader-typo'
 const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d } catch { return d } }
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+
+// ---------- reading data (api.js "reading data"; persisted for real books only, never for the demo book) ----------
+const locale = () => ({ en: 'en', 'zh-TW': 'zh-TW' })[lang()] || 'zh-CN'
+/** Short localized time label: today → 14:05; this year → Mar 3 / 3月3日; else with year. */
+function timeLabel(ms) {
+  if (!ms) return ''
+  const d = new Date(ms), now = new Date()
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleDateString(locale(), d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' })
+}
+/** Stored ann (kind 'hl') → reader/engine highlight. */
+const annToHl = a => ({ id: a.id, color: a.color || 'yellow', index: a.extra?.index, text: a.text || '', chapter: a.chapter || '',
+  order: a.pos ?? 0, note: a.note || '', fraction: a.fraction ?? null, created: a.created, time: timeLabel(a.created) })
+/** Reader highlight → stored ann. `created` is omitted when unknown (the store fills it). */
+function hlToAnn(h) {
+  const a = { id: h.id, kind: 'hl', cfi: h.id, color: h.color || 'yellow', text: h.text || '', note: h.note || '', chapter: h.chapter || '',
+    pos: Number(h.order) || 0, fraction: h.fraction ?? null, extra: h.index != null ? { index: h.index } : null }
+  if (h.created) a.created = h.created
+  return a
+}
+const annToBm = a => ({ id: a.id, cfi: a.cfi, fraction: a.fraction ?? 0, chapter: a.chapter || '', created: a.created, time: timeLabel(a.created) })
+const bmToAnn = b => {
+  const a = { id: b.id, kind: 'bookmark', cfi: b.cfi, color: null, text: '', note: '', chapter: b.chapter || '',
+    pos: Math.round((b.fraction || 0) * 1e9), fraction: b.fraction ?? null, extra: null }
+  if (b.created) a.created = b.created
+  return a
+}
+
+/** One-time import of what the pre-store reader kept in localStorage (bs-rd-hl-<id>, bs-rd-pos-<id>).
+ *  Only when the store has nothing for the book yet; keys are removed once everything was written. */
+async function migrateLegacy(id, rd) {
+  const kHl = `bs-rd-hl-${id}`, kPos = `bs-rd-pos-${id}`
+  let rawHl, rawPos
+  try { rawHl = localStorage.getItem(kHl); rawPos = localStorage.getItem(kPos) } catch { return rd }
+  if (rawHl == null && rawPos == null) return rd
+  if (rd.anns?.length || rd.cfi) return rd       // store already has data for this book: leave the old keys alone
+  const hls = (lsGet(kHl, []) || []).filter(h => h?.id), pos = lsGet(kPos, null)
+  const anns = []
+  for (const h of hls) anns.push(await annPut(id, hlToAnn(h)) || hlToAnn(h))
+  if (typeof pos === 'string' && pos) await saveProgress(id, pos, 0)
+  try { localStorage.removeItem(kHl); localStorage.removeItem(kPos) } catch {}
+  return { ...rd, cfi: typeof pos === 'string' ? pos : rd.cfi, anns }
+}
 
 async function loadBookFile(id, want) {
   const d = await bookDetail(id).catch(() => null)
@@ -37,6 +80,8 @@ async function loadBookFile(id, want) {
 export function Reader({ params = {} }) {
   const id = params.id
   const hostRef = useRef(null), engRef = useRef(null)
+  // liveRef: {id, skip} while a real (foliate) book is open; null for the demo book → nothing is saved.
+  const liveRef = useRef(null), progRef = useRef(null), progT = useRef(0)
   const [typo, setTypo] = useState(() => ({ ...DEFAULT_TYPO, ...lsGet(LS_TYPO, {}) }))
   const typoRef = useRef(typo); typoRef.current = typo
   const [phase, setPhase] = useState('loading')
@@ -45,6 +90,7 @@ export function Reader({ params = {} }) {
   const [toc, setToc] = useState([])
   const [loc, setLoc] = useState({ fraction: 0, chapterLabel: '', left: '', minutes: null, ticks: [], tocIdx: -1, tocFracs: null })
   const [hls, setHls] = useState([])
+  const [bms, setBms] = useState([])               // bookmarks {id, cfi, fraction, chapter, created, time}
   const [tocOpen, setTocOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
   const [side, setSide] = useState(null)          // {kind:'ai'|'dict', text} shown instead of notes list
@@ -63,7 +109,8 @@ export function Reader({ params = {} }) {
   // ---------- open book ----------
   useEffect(() => {
     let dead = false, eng = null
-    setPhase('loading'); setHls([]); setBar(null); setNoteFor(null); setSide(null)
+    setPhase('loading'); setHls([]); setBms([]); setBar(null); setNoteFor(null); setSide(null)
+    liveRef.current = null
     ;(async () => {
       let r = { reason: t('没有指定书籍') }
       if (id != null) r = await loadBookFile(id, params.fmt).catch(e => ({ reason: String(e) }))
@@ -71,12 +118,28 @@ export function Reader({ params = {} }) {
       if (r.detail) setMeta(m => ({ title: r.detail.title || m.title, author: (r.detail.authors || []).join(' & ') }))
       let info = null
       if (r.file) {
+        let rd = null
         try {
-          eng = new FoliateEngine(hostRef.current, cb, { file: r.file, saved: lsGet(`bs-rd-hl-${id}`, []), lastLocation: lsGet(`bs-rd-pos-${id}`, null) })
+          rd = await readingGet(id, true)
+          try { rd = await migrateLegacy(id, rd) } catch (e) { console.warn('migrate', e); toast(t('旧笔记导入失败：{error}', { error: tErr(e) }), { icon: 'x', ms: 6000 }) }
+        } catch (e) {
+          console.warn('readingGet', e)
+          toast(t('无法读取阅读记录：{error}', { error: tErr(e) }), { icon: 'x', ms: 6000 })
+        }
+        if (dead) return
+        const anns = rd?.anns || []
+        const saved = anns.filter(a => a.kind === 'hl').map(annToHl)
+        try {
+          eng = new FoliateEngine(hostRef.current, cb, { file: r.file, saved, lastLocation: params.cfi || rd?.cfi || null })
           info = await eng.open(typoRef.current)
           if (dead) { eng.destroy(); return }
           setSrc({ kind: 'foliate', fmt: r.fmt })
-          setHls(lsGet(`bs-rd-hl-${id}`, []).filter(h => h?.id))
+          setHls(saved)
+          setBms(anns.filter(a => a.kind === 'bookmark').map(annToBm))
+          // Opened at a given CFI (from the notes/book page): don't save that landing page as the reading
+          // position — only once the user actually moves away from it.
+          liveRef.current = { id, skip: params.cfi ? (eng.loc?.cfi || null) : null }
+          if (params.cfi && saved.some(h => h.id === params.cfi)) { const e2 = eng; setTimeout(() => { if (!dead) e2.flash(params.cfi) }, 250) }
         } catch (e) {
           console.warn('foliate open', e); try { eng?.destroy() } catch {}
           eng = null; r.reason = t('无法解析 {fmt} 文件（{error}）', { fmt: r.fmt, error: e?.message || e })
@@ -94,12 +157,37 @@ export function Reader({ params = {} }) {
       setToc(info.toc || [])
       setPhase('ready')
     })()
-    return () => { dead = true; engRef.current = null; try { eng?.destroy() } catch {} }
-  }, [id, params.fmt, cb])
+    return () => { dead = true; flushProgress(); liveRef.current = null; engRef.current = null; try { eng?.destroy() } catch {} }
+  }, [id, params.fmt, params.cfi, cb])
 
   useEffect(() => { lsSet(LS_TYPO, typo); engRef.current?.setTypo(typo) }, [typo])
-  useEffect(() => { if (src?.kind === 'foliate' && id != null) lsSet(`bs-rd-hl-${id}`, hls) }, [hls, src, id])
-  useEffect(() => { if (src?.kind === 'foliate' && id != null && loc.cfi) lsSet(`bs-rd-pos-${id}`, loc.cfi) }, [loc.cfi, src, id])
+
+  // ---------- persistence ----------
+  function flushProgress() {
+    clearTimeout(progT.current)
+    const p = progRef.current; if (!p) return
+    progRef.current = null
+    saveProgress(p.id, p.cfi, p.fraction).catch(e => { console.warn('saveProgress', e); toast(t('阅读进度保存失败：{error}', { error: tErr(e) }), { icon: 'x' }) })
+  }
+  const queueProgress = l => {
+    const live = liveRef.current
+    if (!live || !l.cfi) return
+    if (live.skip) { if (l.cfi === live.skip) return; live.skip = null }
+    progRef.current = { id: live.id, cfi: l.cfi, fraction: l.fraction || 0 }
+    clearTimeout(progT.current); progT.current = setTimeout(flushProgress, 1000)
+  }
+  useEffect(() => {
+    const h = () => flushProgress()
+    addEventListener('pagehide', h); addEventListener('beforeunload', h)
+    return () => { removeEventListener('pagehide', h); removeEventListener('beforeunload', h) }
+  }, [])
+  /** Run a store write; never lose an edit silently. */
+  const persist = (fn, what) => {
+    const live = liveRef.current; if (!live) return
+    Promise.resolve().then(() => fn(live.id)).catch(e => {
+      console.warn(what, e); toast(t('保存失败：{error}', { error: tErr(e) }), { icon: 'x', ms: 6000 })
+    })
+  }
 
   // ---------- actions ----------
   const eng = () => engRef.current
@@ -109,14 +197,19 @@ export function Reader({ params = {} }) {
   const addHL = color => {
     const h = eng()?.highlight(color)
     if (!h) return null
-    setHls(l => [...l, { ...h, note: '', time: t('刚刚') }])
+    const created = Date.now()
+    const hl = { ...h, note: '', fraction: loc.fraction ?? null, created, time: t('刚刚') }
+    setHls(l => [...l, hl])
+    persist(bid => annPut(bid, hlToAnn(hl)), 'annPut')
     setBar(null)
     return h.id
   }
   const pickColor = color => {
     if (bar?.mode === 'mark') {
       eng()?.recolor(bar.id, color)
+      const old = hls.find(h => h.id === bar.id)
       setHls(l => l.map(h => h.id === bar.id ? { ...h, color } : h)); setBar(null)
+      if (old) persist(bid => annPut(bid, hlToAnn({ ...old, color })), 'annPut')
     } else addHL(color)
   }
   const openNote = () => {
@@ -125,10 +218,13 @@ export function Reader({ params = {} }) {
     setBar(null)
   }
   const saveNote = (nid, text) => {
+    const old = hls.find(h => h.id === nid)
     setHls(l => l.map(h => h.id === nid ? { ...h, note: text } : h))
     eng()?.setNote(nid, !!text)
     setNoteFor(null)
-    if (text) toast(t('批注已保存（本机暂存，M2 写入书库）'), { icon: 'note' })
+    if (!old || (old.note || '') === text) return
+    if (liveRef.current) persist(async bid => { await annPut(bid, hlToAnn({ ...old, note: text })); toast(text ? t('批注已保存') : t('批注已删除'), { icon: 'note' }) }, 'annPut')
+    else if (text) toast(t('批注已添加（示例书不保存）'), { icon: 'note' })
   }
   const copyText = text => {
     const quote = `“${(text || '').trim()}”\n—— ${meta.author ? meta.author + '《' + meta.title + '》' : '《' + meta.title + '》'}`
@@ -141,12 +237,34 @@ export function Reader({ params = {} }) {
   }
   const delHL = hid => {
     eng()?.remove(hid); setHls(l => l.filter(h => h.id !== hid)); setBar(null)
+    persist(bid => annDel(bid, hid), 'annDel')
     toast(t('已删除高亮'), { icon: 'trash' })
   }
   const explain = kind => {
     setSide({ kind, text: (bar?.text || '').trim() }); setNotesOpen(true); setBar(null)
   }
-  const bookmark = () => toast(t('已添加书签 · {pct}%（演示，M2 保存）', { pct: Math.round(loc.fraction * 100) }), { icon: 'want' })
+  // Bookmarks: foliate anchors at the start of the visible page (point CFI); the demo book (in memory only) uses the fraction.
+  const bmHere = b => { const e = eng(); return e?.isHere ? e.isHere(b.cfi) : Math.abs((b.fraction || 0) - (loc.fraction || 0)) < 0.004 }
+  const marked = phase === 'ready' && bms.some(bmHere)
+  const delBm = b => {
+    setBms(l => l.filter(x => x.id !== b.id))
+    persist(bid => annDel(bid, b.id), 'annDel')
+  }
+  const goBm = b => { const e = eng(); if (!e) return; e.kind === 'foliate' ? e.goTo(b.cfi) : e.goToFraction(b.fraction) }
+  const bookmark = () => {
+    const e = eng(); if (!e || phase !== 'ready') return
+    const here = bms.filter(bmHere)
+    if (here.length) { here.forEach(delBm); toast(t('已移除书签'), { icon: 'want' }); return }
+    const at = e.here ? e.here() : { cfi: 'demo:' + (loc.fraction || 0).toFixed(5), fraction: loc.fraction || 0 }
+    if (!at) return
+    const b = { id: 'bm:' + at.cfi, cfi: at.cfi, fraction: at.fraction ?? loc.fraction ?? 0, chapter: at.chapter || loc.chapterLabel || '', created: Date.now(), time: t('刚刚') }
+    setBms(l => [...l.filter(x => x.id !== b.id), b])
+    persist(bid => annPut(bid, bmToAnn(b)), 'annPut')
+    toast(t('已添加书签 · {pct}%', { pct: Math.round(b.fraction * 100) }), { icon: 'want' })
+  }
+
+  // test hook for the `ui-reader` bench probe (bench mode only)
+  if (window.__cfg?.mode === 'ui-reader') window.__bsReader = { eng, addHL, saveNote, bookmark, exit, get: () => ({ phase, src, hls, bms, loc }) }
 
   // ---------- keyboard ----------
   const onKey = e => {
@@ -190,7 +308,7 @@ export function Reader({ params = {} }) {
   }, [])
 
   cbRef.current = {
-    relocate: l => setLoc(l),
+    relocate: l => { setLoc(l); queueProgress(l) },
     select: ({ rect, text }) => { setFn(null); setBar({ mode: 'new', rect, text }) },
     mark: ({ id: mid, rect }) => setBar({ mode: 'mark', id: mid, rect }),
     pointerDown: () => { setBar(null); setFn(null); setTypoOpen(false); setNoteFor(null) },
@@ -217,7 +335,7 @@ export function Reader({ params = {} }) {
       <button className="rd-tbtn" title={t('书内搜索（{key}）', { key: MOD + 'F' })} onClick={() => wip(t('书内搜索'))}><Icon name="search" /></button>
       <button className={'rd-tbtn' + (typoOpen ? ' on' : '')} title={t('排版（A）')} onMouseDown={e => e.stopPropagation()} onClick={() => setTypoOpen(v => !v)}><span className="rd-aa">Aa</span></button>
       <button className={'rd-tbtn' + (notesOpen ? ' on' : '')} title={t('笔记（N）')} onClick={() => { setSide(null); setNotesOpen(v => !v) }}><Icon name="note" /><span className="rd-num">{hls.length}</span></button>
-      <button className="rd-tbtn" title={t('书签（{key}）', { key: MOD + 'D' })} onClick={bookmark}><Icon name="want" /></button>
+      <button className={'rd-tbtn rd-bmbtn' + (marked ? ' on' : '')} title={marked ? t('移除书签（{key}）', { key: MOD + 'D' }) : t('书签（{key}）', { key: MOD + 'D' })} onClick={bookmark}><Icon name="want" /></button>
     </header>
 
     <aside className="rd-panel left">
@@ -241,6 +359,7 @@ export function Reader({ params = {} }) {
     </div>
 
     <NotesPanel open={notesOpen} title={meta.title} hls={hls} cur={loc.chapterLabel} side={side} isDemo={isDemo}
+      bms={bms} bmCur={bmHere} onBmGo={goBm} onBmDel={delBm}
       onClose={() => setNotesOpen(false)} onBack={() => setSide(null)}
       onReveal={h => eng()?.reveal(h.id)} onDelete={h => delHL(h.id)}
       onEdit={(h, rect) => setNoteFor({ id: h.id, rect })} author={meta.author} />
@@ -258,7 +377,7 @@ export function Reader({ params = {} }) {
     {bar && <SelBar bar={bar} hl={bar.mode === 'mark' ? hls.find(h => h.id === bar.id) : null}
       onColor={pickColor} onNote={openNote} onCopy={onCopy} onDelete={() => delHL(bar.id)}
       onDict={() => explain('dict')} onAI={() => explain('ai')} />}
-    {noteFor && <NoteBox key={noteFor.id} at={noteFor.rect} initial={hls.find(h => h.id === noteFor.id)?.note || ''}
+    {noteFor && <NoteBox key={noteFor.id} at={noteFor.rect} isDemo={isDemo} initial={hls.find(h => h.id === noteFor.id)?.note || ''}
       onSave={v => saveNote(noteFor.id, v)} onCancel={() => setNoteFor(null)} />}
     {fn && <div className="rd-fn" style={{ left: Math.max(8, Math.min(innerWidth - 380, fn.rect.left)), top: fn.rect.bottom + 8 }}>{fn.text}</div>}
     {typoOpen && <TypoPanel typo={typo} set={p => setTypo(o => ({ ...o, ...p }))} onClose={() => setTypoOpen(false)} />}
@@ -297,7 +416,7 @@ function SelBar({ bar, hl, onColor, onNote, onCopy, onDelete, onDict, onAI }) {
   </div>
 }
 
-function NoteBox({ at, initial, onSave, onCancel }) {
+function NoteBox({ at, initial, isDemo, onSave, onCancel }) {
   const [v, setV] = useState(initial)
   const ta = useRef(null)
   useEffect(() => { ta.current?.focus() }, [])
@@ -309,12 +428,12 @@ function NoteBox({ at, initial, onSave, onCancel }) {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onSave(v.trim())
         if (e.key === 'Escape') onCancel()
       }} />
-    <div className="row"><span>{t('笔记将在 M2 保存到书库')}</span><span><button className="rd-obtn" onClick={onCancel}>{t('取消')}</button> <button className="rd-pbtn" onClick={() => onSave(v.trim())}>{t('保存')}</button></span></div>
+    <div className="row"><span>{isDemo ? t('示例书的笔记不会保存') : t('笔记保存在本机 Bookshelf 数据中')}</span><span><button className="rd-obtn" onClick={onCancel}>{t('取消')}</button> <button className="rd-pbtn" onClick={() => onSave(v.trim())}>{t('保存')}</button></span></div>
   </div>
 }
 
 // ---------- notes / AI side panel ----------
-function NotesPanel({ open, title, author, hls, cur, side, isDemo, onClose, onBack, onReveal, onDelete, onEdit }) {
+function NotesPanel({ open, title, author, hls, bms, bmCur, cur, side, isDemo, onClose, onBack, onReveal, onDelete, onEdit, onBmGo, onBmDel }) {
   const [q, setQ] = useState('')
   const [off, setOff] = useState(() => new Set())
   const list = hls.filter(h => !off.has(h.color) && (!q || h.text.includes(q) || (h.note || '').includes(q)))
@@ -347,6 +466,15 @@ function NotesPanel({ open, title, author, hls, cur, side, isDemo, onClose, onBa
         <span className="src" onClick={() => wip(t('按来源筛选'))}>{t('来源：全部')} ▾</span>
       </div>
       <div className="rd-list">
+        {!q && bms.length > 0 && <div className="rd-bms">
+          <div className="rd-chap"><span>{t('书签')} · {bms.length}</span></div>
+          {bms.slice().sort((a, b) => (a.fraction || 0) - (b.fraction || 0)).map(b => <div key={b.id} className={'rd-bm' + (bmCur(b) ? ' cur' : '')} onClick={() => onBmGo(b)}>
+            <Icon name="want" size={13} />
+            <span className="l">{b.chapter || t('书签|item')}</span>
+            <span className="p">{Math.round((b.fraction || 0) * 100)}%</span>
+            <span className="acts"><button title={t('删除书签')} onClick={e => { e.stopPropagation(); onBmDel(b) }}><Icon name="trash" size={13} /></button></span>
+          </div>)}
+        </div>}
         {!list.length && <p className="rd-empty">{hls.length ? t('没有匹配的笔记') : <>{t('还没有笔记')}<br /><small>{t('选中正文即可高亮；插入 Kindle 会自动回收设备上的笔记')}</small></>}</p>}
         {groups.map((g, gi) => <div key={gi}>
           <div className="rd-chap"><span>{g.ch}</span>{cur && g.ch && (g.ch === cur || g.ch.replace(' · ', ' ') === cur) && <span className="cur">{t('当前')}</span>}</div>
@@ -363,7 +491,7 @@ function NotesPanel({ open, title, author, hls, cur, side, isDemo, onClose, onBa
       </div>
     </>}
     <div className="rd-pft"><button className="rd-obtn" onClick={exportMd} disabled={!hls.length}>{t('导出 Markdown')}</button>
-      <span className="sync"><i />{t('笔记将在 M2 保存到书库')}</span></div>
+      <span className={'sync' + (isDemo ? '' : ' ok')}><i />{isDemo ? t('示例书的笔记不会保存') : t('已保存在本机')}</span></div>
   </aside>
 }
 

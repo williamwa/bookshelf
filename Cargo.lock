@@ -278,6 +278,7 @@ dependencies = [
  "bs-pdf",
  "image",
  "rayon",
+ "rusqlite",
  "serde",
  "serde_json",
  "tauri",

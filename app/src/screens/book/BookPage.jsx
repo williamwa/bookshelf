@@ -1,8 +1,8 @@
 // Book page (UI.md §4.3). Rendered inside the shell's main area. params: {id, title}
 import { useEffect, useMemo, useState } from 'react'
 import { nav, goBack, get, set } from '../../store.js'
-import { bookDetail, coverUrl, readingMeta, isTauri } from '../../api.js'
-import { books as mockBooks, notes as mockNotes, HL_COLORS } from '../../mock.js'
+import { bookDetail, coverUrl, readingMeta, readingGet, setReadingStatus, annDel, annPut, useReadingVersion, isTauri } from '../../api.js'
+import { books as mockBooks, HL_COLORS } from '../../mock.js'
 import { Icon, GenCover, toast, wip } from '../../ui/kit.jsx'
 import { t } from '../../i18n.js'
 import './book.css'
@@ -47,8 +47,10 @@ export function BookPage({ params = {} }) {
   const [d, setD] = useState(null)
   const [err, setErr] = useState(null)
   const [tab, setTab] = useState('notes')
-  const [status, setStatus] = useState(null)
   const [imgOk, setImgOk] = useState(true)
+  const [rd, setRd] = useState(null)   // readingGet(id): {fraction, counts, anns, …}
+  const rv = useReadingVersion()
+  const nid = Number(id)
 
   useEffect(() => {
     let dead = false
@@ -58,8 +60,18 @@ export function BookPage({ params = {} }) {
     return () => { dead = true }
   }, [id])
 
-  const rm = useMemo(() => { try { return readingMeta(Number(id) || 0) || {} } catch { return {} } }, [id])
-  const st = status ?? rm.status ?? ''
+  // Reading data: re-fetched whenever the reading store changes (status, progress, highlights).
+  useEffect(() => {
+    let dead = false
+    if (!Number.isFinite(nid)) { setRd(null); return }
+    readingGet(nid).then(x => { if (!dead) setRd(x || null) }, () => { if (!dead) setRd(null) })
+    return () => { dead = true }
+  }, [nid, rv])
+  useEffect(() => { setRd(null) }, [nid])
+
+  const rm = useMemo(() => { try { return readingMeta(nid || 0) || {} } catch { return {} } }, [nid, rv]) // eslint-disable-line react-hooks/exhaustive-deps
+  const st = rm.status || ''
+  const hls = useMemo(() => (rd?.anns || []).filter(a => a.kind === 'hl').sort((x, y) => (x.pos ?? 0) - (y.pos ?? 0)), [rd])
 
   if (err) return <div className="bp"><div className="bp-empty"><p>{err}</p><button className="btn" onClick={goBack}>{t('返回')}</button></div></div>
   if (!d) return <div className="bp"><BookSkeleton title={params.title} /></div>
@@ -72,8 +84,21 @@ export function BookPage({ params = {} }) {
   const tags = Array.isArray(d.tags) ? d.tags : []
   const formats = (Array.isArray(d.formats) ? d.formats : []).filter(f => f && f.fmt)
   const desc = sanitize(d.comments)
-  const progress = Number(rm.progress) || 0
+  const fraction = rd?.fraction ?? (rm.progress ? rm.progress / 100 : null)
+  const progress = fraction != null ? Math.max(0, Math.min(100, Math.round(fraction * 100))) : 0
+  const started = fraction != null && fraction > 0
+  const counts = rd?.counts || { hl: hls.length, note: hls.filter(a => a.note).length, bookmark: 0 }
   const read = () => nav('reader', { id: d.id ?? id, title })
+  const openAnn = a => nav('reader', { id: d.id ?? id, title, cfi: a.cfi })
+  const mark = (k, label) => {
+    const prev = st || null, next = st === k ? null : k
+    setReadingStatus(nid, next).then(
+      () => toast(next ? t('已标为「{status}」', { status: label }) : t('已清除阅读状态'), { icon: 'done', undo: () => setReadingStatus(nid, prev) }),
+      e => toast(t('保存失败：{err}', { err: String(e) })))
+  }
+  const delAnn = a => annDel(nid, a.id).then(
+    () => toast(t('已删除高亮'), { icon: 'trash', undo: () => annPut(nid, a) }),
+    e => toast(t('保存失败：{err}', { err: String(e) })))
   const words = formats.length ? Math.round((formats[0].size || 0) / 1024 / 4.5) : 0  // rough demo estimate
 
   const meta = [
@@ -89,9 +114,7 @@ export function BookPage({ params = {} }) {
     d.path && [t('路径'), d.path],
   ].filter(Boolean)
 
-  const myNotes = mockNotes.filter(n => n.bookId === Number(id))
-  const shownNotes = (myNotes.length ? myNotes : mockNotes.slice(0, 4))
-  const noteCount = rm.notes || shownNotes.length
+  const lastRead = rm.lastRead != null ? (rm.lastRead === 0 ? t('今天读过') : t('{n} 天前读过', { n: rm.lastRead })) : ''
 
   return <div className="bp">
     <div className="bp-bar">
@@ -119,18 +142,17 @@ export function BookPage({ params = {} }) {
         </div>
         <div className="bp-actions">
           <button className="btn primary big" onClick={read}>
-            <Icon name="book" />{progress > 0 && progress < 100 ? t('继续阅读 · {p}%', { p: progress }) : progress >= 100 ? t('重新阅读') : t('阅读')}
+            <Icon name="book" />{!started ? t('开始阅读') : progress >= 100 ? t('重新阅读') : t('继续阅读 · {p}%', { p: progress })}
           </button>
           <button className="btn big" onClick={() => wip(t('发送到设备'))}><Icon name="dev" />{t('发送到设备')} ▾</button>
           <button className="btn big" onClick={() => wip(t('格式转换'))}><Icon name="sync" />{t('转换')}</button>
           <button className="btn big" onClick={() => wip(t('编辑元数据'))}><Icon name="edit" />{t('编辑')}</button>
         </div>
         <div className="bp-status">
-          <div className="bp-seg">{statuses().map(([k, l]) => <button key={k} className={st === k ? 'on' : ''}
-            onClick={() => { setStatus(st === k ? '' : k); toast(t('已标为「{status}」（演示，M2 保存）', { status: l }), { icon: 'done' }) }}>{l}</button>)}</div>
-          {progress > 0 && <div className="bp-prog" title={`${progress}%`}><div style={{ width: progress + '%' }} /></div>}
-          {progress > 0 && <span className="muted">{progress}%{rm.lastRead != null ? ' · ' + (rm.lastRead === 0 ? t('今天读过') : t('{n} 天前读过', { n: rm.lastRead })) : ''}</span>}
-          {rm.onDevice && <span className="muted">· ▣ {t('在 Kindle 上')}</span>}
+          <div className="bp-seg" title={t('再次点击可清除')}>{statuses().map(([k, l]) => <button key={k} className={st === k ? 'on' : ''}
+            onClick={() => mark(k, l)}>{l}</button>)}</div>
+          {started && <div className="bp-prog" title={`${progress}%`}><div style={{ width: progress + '%' }} /></div>}
+          {(started || lastRead) && <span className="muted">{[started && progress + '%', lastRead].filter(Boolean).join(' · ')}</span>}
         </div>
       </div>
     </section>
@@ -147,14 +169,19 @@ export function BookPage({ params = {} }) {
         <a className="bp-link small" onClick={() => wip(t('添加字段'))}>+ {t('添加字段')}</a>
       </section>
       <section className="bp-card">
-        <h3>{t('我的阅读')} <span className="demo-tag">{t('演示')}</span></h3>
+        <h3>{t('我的阅读')}</h3>
         <div className="bp-stats">
-          <div><b>{progress}%</b><span>{t('进度')}</span></div>
-          <div><b>{noteCount}</b><span>{t('高亮与笔记')}</span></div>
-          <div><b>{rm.status === 'reading' || rm.status === 'done' ? `${1 + (Number(id) % 9)}h` : '—'}</b><span>{t('已读时长')}</span></div>
+          <div><b>{started ? progress + '%' : '—'}</b><span>{t('进度')}</span></div>
+          <div><b>{counts.hl}</b><span>{t('高亮与笔记')}</span></div>
+          <div><b>{rm.lastRead == null ? '—' : rm.lastRead === 0 ? t('今天') : t('{n} 天前', { n: rm.lastRead })}</b><span>{t('上次阅读')}</span></div>
         </div>
-        {shownNotes.slice(0, 3).map(n => <div key={n.id} className="bp-note" style={{ '--c': HL_COLORS[n.color] || HL_COLORS.yellow }}>{n.text}</div>)}
-        <div className="bp-card-ft"><a className="bp-link" onClick={() => setTab('notes')}>{t('查看全部 {n} 条', { n: noteCount })} ›</a><span className="muted">{t('笔记将在 M2 保存到书库')}</span></div>
+        {hls.slice(0, 3).map(a => <div key={a.id} className="bp-note click" style={{ '--c': HL_COLORS[a.color] || HL_COLORS.yellow }}
+          title={t('在阅读器中打开')} onClick={() => openAnn(a)}>{a.text}</div>)}
+        {!hls.length && <p className="muted small">{rd ? t('还没有笔记。在阅读器中选中文字即可高亮。') : '…'}</p>}
+        <div className="bp-card-ft">
+          <span className="muted">{t('高亮 {hl} · 批注 {note} · 书签 {bm}', { hl: counts.hl, note: counts.note, bm: counts.bookmark })}</span>
+          {hls.length > 3 && <a className="bp-link" onClick={() => setTab('notes')}>{t('查看全部 {n} 条', { n: hls.length })} ›</a>}
+        </div>
       </section>
     </div>
 
@@ -174,10 +201,10 @@ export function BookPage({ params = {} }) {
 
     <section className="bp-sec">
       <div className="bp-tabs">
-        {[['notes', t('笔记 ({n})', { n: shownNotes.length })], ['series', t('同丛书')], ['author', t('同作者')]].map(([k, l]) =>
+        {[['notes', t('笔记 ({n})', { n: hls.length })], ['series', t('同丛书')], ['author', t('同作者')]].map(([k, l]) =>
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {tab === 'notes' && <NotesList list={shownNotes} demo={!myNotes.length} />}
+      {tab === 'notes' && <NotesList list={hls} loading={!rd} onOpen={openAnn} onDel={delAnn} />}
       {tab === 'series' && <Related list={relatedBooks(d, 'series')} empty={d.series ? t('丛书中没有其他书') : t('这本书不属于任何丛书')} cur={d.id ?? id} />}
       {tab === 'author' && <Related list={relatedBooks(d, 'author')} empty={t('没有同作者的其他书')} cur={d.id ?? id} />}
     </section>
@@ -213,13 +240,15 @@ function Related({ list, empty, cur }) {
   </div>
 }
 
-function NotesList({ list, demo }) {
+function NotesList({ list, loading, onOpen, onDel }) {
+  if (!list.length) return <p className="muted bp-pad">{loading ? '…' : t('还没有笔记。在阅读器中选中文字即可高亮。')}</p>
   return <div className="bp-notes">
-    {demo && <p className="muted small">{t('示例笔记 · 阅读器中的高亮将在 M2 保存到书库后显示在这里')}</p>}
-    {list.map(n => <div key={n.id} className="bp-nitem" style={{ '--c': HL_COLORS[n.color] || HL_COLORS.yellow }}>
-      <div className="q">{n.text}</div>
-      {n.note && <div className="n">✎ {n.note}</div>}
-      <div className="m">{n.chapter} · {fmtDate(n.at)}</div>
+    {list.map(a => <div key={a.id} className="bp-nitem click" style={{ '--c': HL_COLORS[a.color] || HL_COLORS.yellow }}
+      title={t('在阅读器中打开')} onClick={() => onOpen(a)}>
+      <div className="q">{a.text}</div>
+      {a.note && <div className="n">✎ {a.note}</div>}
+      <div className="m">{[a.chapter, fmtDate(a.created)].filter(Boolean).join(' · ')}</div>
+      <button className="icon-btn bp-ndel" title={t('删除高亮')} onClick={e => { e.stopPropagation(); onDel(a) }}><Icon name="trash" size={13} /></button>
     </div>)}
   </div>
 }

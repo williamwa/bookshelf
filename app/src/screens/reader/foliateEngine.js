@@ -9,7 +9,8 @@ const FOLIATE = '/foliate-js/'
 function loadFoliate() {
   loading ||= (async () => {
     await import(/* @vite-ignore */ FOLIATE + 'view.js')
-    return import(/* @vite-ignore */ FOLIATE + 'overlayer.js')
+    const [{ Overlayer }, CFI] = await Promise.all([import(/* @vite-ignore */ FOLIATE + 'overlayer.js'), import(/* @vite-ignore */ FOLIATE + 'epubcfi.js')])
+    return { Overlayer, CFI }
   })().catch(e => { loading = null; throw e })
   return loading
 }
@@ -50,11 +51,26 @@ aside[epub|type~="endnote"], aside[epub|type~="footnote"], aside[epub|type~="not
 
 export class FoliateEngine {
   kind = 'foliate'
-  /** opts: {file, saved: [hl], lastLocation: cfi} */
+  /** opts: {file, saved: [{id, color, index, note}], lastLocation: cfi} */
   constructor(host, cb, opts) { this.host = host; this.cb = cb; this.opts = opts; this.anns = new Map(); this.sel = null; this.loc = null }
 
   async open(typo) {
-    const { Overlayer } = await loadFoliate()
+    const { Overlayer, CFI } = await loadFoliate()
+    this.CFI = CFI
+    // Highlight; annotated ones (note) also get a thin dotted underline, like the demo engine's .has-note.
+    const drawHL = (rects, o) => {
+      const g = Overlayer.highlight(rects, o)
+      if (!o.note && !o.flash) return g
+      const wrap = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+      wrap.append(g)
+      if (o.note) {
+        const u = Overlayer.underline(rects, { color: o.color, width: 1.5 })
+        u.style.opacity = '.9'
+        wrap.append(u)
+      }
+      if (o.flash) wrap.append(Overlayer.outline(rects, { color: o.color, width: 2, radius: 3 }))
+      return wrap
+    }
     const view = document.createElement('foliate-view')
     this.host.replaceChildren(view)
     this.view = view
@@ -62,7 +78,7 @@ export class FoliateEngine {
     view.addEventListener('relocate', e => this.#onRelocate(e.detail))
     view.addEventListener('draw-annotation', e => {
       const { draw, annotation } = e.detail
-      draw(Overlayer.highlight, { color: HL[annotation.color] || annotation.color || HL.yellow })
+      draw(drawHL, { color: HL[annotation.color] || annotation.color || HL.yellow, note: !!annotation.note, flash: !!annotation.flash })
     })
     view.addEventListener('create-overlay', e => {
       for (const a of this.anns.values()) if (a.index === e.detail.index) view.addAnnotation(a).catch(() => {})
@@ -74,13 +90,13 @@ export class FoliateEngine {
     await view.open(this.opts.file)
     const book = view.book
     this.toc = flattenToc(book.toc)
-    for (const h of this.opts.saved || []) if (h?.id) this.anns.set(h.id, { value: h.id, color: h.color, index: h.index })
+    for (const h of this.opts.saved || []) if (h?.id) this.anns.set(h.id, { value: h.id, color: h.color, index: h.index, note: !!h.note })
     this.setTypo(typo)
     await view.init({ lastLocation: this.opts.lastLocation || undefined, showTextStart: true })
     return { title: langStr(book.metadata?.title), author: contributor(book.metadata?.author), toc: this.toc, highlights: null }
   }
 
-  destroy() { try { this.view?.close() } catch {} this.view?.remove(); this.host.replaceChildren() }
+  destroy() { clearTimeout(this.flashT); try { this.view?.close() } catch {} this.view?.remove(); this.host.replaceChildren() }
 
   setTypo(t) {
     const r = this.view?.renderer; if (!r) return
@@ -159,7 +175,31 @@ export class FoliateEngine {
     return { id: cfi, color, text, chapter, order: index * 1e8 + offset, index }
   }
   recolor(id, color) { const a = this.anns.get(id); if (!a) return; a.color = color; this.view.addAnnotation(a).catch(() => {}) }
-  setNote() {}
+  setNote(id, has) { const a = this.anns.get(id); if (!a) return; a.note = !!has; this.view.addAnnotation(a).catch(() => {}) }
   remove(id) { const a = this.anns.get(id); if (!a) return; this.anns.delete(id); this.view.deleteAnnotation(a).catch(() => {}) }
   reveal(id) { this.view?.goTo(id) }
+  /** Briefly outline a highlight (after opening at it from another screen). */
+  flash(id) {
+    const a = this.anns.get(id); if (!a || !this.view) return
+    a.flash = true; this.view.addAnnotation(a).catch(() => {})
+    clearTimeout(this.flashT)
+    this.flashT = setTimeout(() => { a.flash = false; this.view?.addAnnotation(a).catch(() => {}) }, 1800)
+  }
+
+  /** Bookmark anchor for the current page: the start of the visible range (a point CFI). */
+  here() {
+    const cfi = this.loc?.cfi; if (!cfi) return null
+    let point = cfi
+    try { point = this.CFI.collapse(cfi) } catch {}
+    return { cfi: point, fraction: this.loc.fraction ?? 0, chapter: this.loc.tocItem?.label?.trim() || '' }
+  }
+  /** Is `cfi` (a bookmark point) on the currently visible page? */
+  isHere(cfi) {
+    const cur = this.loc?.cfi; if (!cfi || !cur) return false
+    try {
+      const { compare, collapse } = this.CFI
+      const p = collapse(cfi)
+      return compare(p, collapse(cur)) >= 0 && compare(p, collapse(cur, true)) <= 0
+    } catch { return cfi === cur }
+  }
 }

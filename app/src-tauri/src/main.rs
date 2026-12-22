@@ -15,7 +15,8 @@
 //!
 //! * commands: `lib_window` (sorted/filtered window of rows), `libraries`,
 //!   `library_add`/`library_switch`/`library_remove`, `book_detail`, `bench_config`,
-//!   `bench_report`, `ann_save`/`ann_load` (highlight persistence for spike ③).
+//!   `bench_report`, `ann_save`/`ann_load` (highlight persistence for spike ③),
+//!   reading data ([`reading`]: progress, status, highlights, bookmarks).
 //!
 //! Environment (all optional; used by bench/run.py):
 //!   BS_LIB        library dir (Calibre or folder) to open at startup; overrides
@@ -28,6 +29,9 @@
 //!   BS_T0_MS      harness spawn time (unix ms) for end-to-end cold start
 //!   BS_ANN        annotation store file          (default <tmp>/bookshelf-m0-ann.json)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod reading;
+mod userdata;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -159,10 +163,16 @@ struct AppState {
     first_served: Slot<()>,
     corpus: PathBuf,
     ann: PathBuf,
+    /// Reading data (progress, highlights, bookmarks) — `<data dir>/userdata.db`,
+    /// opened on first use (keeps it off the startup path).
+    ud: std::sync::OnceLock<userdata::Store>,
     main_ms: f64,
 }
 
 impl AppState {
+    fn ud(&self) -> &userdata::Store {
+        self.ud.get_or_init(open_userdata)
+    }
     fn wait_lib(&self) -> Result<Arc<Loaded>, String> {
         self.loaded.wait()
     }
@@ -184,6 +194,15 @@ impl AppState {
             let _ = std::fs::rename(&tmp, &p);
         }
     }
+}
+
+fn open_userdata() -> userdata::Store {
+    let p = bs_calibre::attach::default_data_dir().join("userdata.db");
+    userdata::Store::open(&p).unwrap_or_else(|e| {
+        // keep the app usable; reading data then lives for this session only
+        eprintln!("[userdata] {}: {e}; using an in-memory store", p.display());
+        userdata::Store::memory()
+    })
 }
 
 fn registry_path() -> PathBuf {
@@ -878,6 +897,7 @@ fn main() {
         first_served: Slot::new(),
         corpus: env_path("BS_CORPUS", "data/corpus"),
         ann: env_path("BS_ANN", std::env::temp_dir().join("bookshelf-m0-ann.json")),
+        ud: std::sync::OnceLock::new(),
         main_ms: t_main,
     });
     // Load the index on a thread started before Tauri/WebView init so the
@@ -941,7 +961,7 @@ fn main() {
                 });
             });
         })
-        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load])
+        .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

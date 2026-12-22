@@ -228,3 +228,7 @@
 .lib-txt .pv p.ad{color:#C0392B;text-decoration:line-through;text-indent:0}
 .lib-imp .irow .fmt{justify-self:start}
 .lib-imp .sug{min-width:0;overflow:hidden;white-space:nowrap}
+.lib-insp .pbar{display:inline-block;width:56px;height:4px;border-radius:2px;background:var(--line);vertical-align:middle;margin-right:6px;overflow:hidden}
+.lib-insp .pbar i{display:block;height:100%;background:var(--accent)}
+.lib-insp .note.click{cursor:pointer;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.lib-insp .note.click:hover{background:var(--hover,rgba(0,0,0,.03))}

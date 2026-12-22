@@ -1,0 +1,440 @@
+//! Bookshelf's own reading data: progress, reading status, highlights, notes
+//! and bookmarks. One SQLite file in the data dir (`<data>/userdata.db`),
+//! never inside a library — attached libraries stay strictly read-only.
+//!
+//! A book is keyed by `(lib, book)`: the registry id of its library and the
+//! book's uuid (Calibre's `books.uuid`; for folders a stable id derived from
+//! the relative path). Numeric ids are only a hint (`bid`) because they are
+//! per-library and can be reused. Title/authors are snapshotted so notes stay
+//! readable when the library is not the active one (or is gone).
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::sync::Mutex;
+
+pub struct Store {
+    db: Mutex<Connection>,
+}
+
+/// Identity + display snapshot of a book in some library.
+#[derive(Clone, Debug)]
+pub struct BookRef {
+    pub lib: String,
+    pub book: String,
+    pub bid: i64,
+    pub title: String,
+    pub authors: String,
+}
+
+/// One annotation. `kind` is `"hl"` (highlight, optionally with a note) or
+/// `"bookmark"`. `cfi` is the location (EPUB CFI, or `page:N` for PDF);
+/// `pos` orders annotations within the book.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Ann {
+    pub id: String,
+    #[serde(default = "hl")]
+    pub kind: String,
+    #[serde(default)]
+    pub cfi: String,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub chapter: String,
+    #[serde(default)]
+    pub pos: f64,
+    #[serde(default)]
+    pub fraction: Option<f64>,
+    /// Engine-specific data (e.g. foliate's section index), opaque here.
+    #[serde(default)]
+    pub extra: Option<serde_json::Value>,
+    /// Unix ms; filled by the store when 0.
+    #[serde(default)]
+    pub created: i64,
+    #[serde(default)]
+    pub updated: i64,
+}
+
+fn hl() -> String {
+    "hl".into()
+}
+
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+pub struct Reading {
+    pub cfi: Option<String>,
+    pub fraction: Option<f64>,
+    /// `"want" | "reading" | "done"`, or none.
+    pub status: Option<String>,
+    pub opened: Option<i64>,
+    pub updated: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Counts {
+    pub hl: usize,
+    pub note: usize,
+    pub bookmark: usize,
+}
+
+/// A row of the reading table with the book snapshot.
+#[derive(Clone, Debug, Serialize)]
+pub struct ReadingRow {
+    pub lib: String,
+    pub book: String,
+    pub bid: i64,
+    pub title: String,
+    pub authors: String,
+    /// Highlights (with or without a note).
+    pub hls: i64,
+    #[serde(flatten)]
+    pub r: Reading,
+}
+
+/// An annotation with its book (for the library-wide notes page).
+#[derive(Clone, Debug, Serialize)]
+pub struct NoteRow {
+    pub lib: String,
+    pub book: String,
+    pub bid: i64,
+    pub title: String,
+    pub authors: String,
+    #[serde(flatten)]
+    pub ann: Ann,
+}
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS books(
+  lib TEXT NOT NULL, book TEXT NOT NULL, bid INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL DEFAULT '', authors TEXT NOT NULL DEFAULT '',
+  cfi TEXT, fraction REAL, status TEXT, opened INTEGER, updated INTEGER,
+  PRIMARY KEY(lib, book));
+CREATE TABLE IF NOT EXISTS anns(
+  id TEXT NOT NULL, lib TEXT NOT NULL, book TEXT NOT NULL,
+  kind TEXT NOT NULL, cfi TEXT NOT NULL DEFAULT '', color TEXT,
+  text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', chapter TEXT NOT NULL DEFAULT '',
+  pos REAL NOT NULL DEFAULT 0, fraction REAL, extra TEXT,
+  created INTEGER NOT NULL, updated INTEGER NOT NULL,
+  PRIMARY KEY(lib, book, id));
+CREATE INDEX IF NOT EXISTS anns_time ON anns(created);
+PRAGMA user_version = 1;
+";
+
+const ANN_COLS: &str = "id, kind, cfi, color, text, note, chapter, pos, fraction, extra, created, updated";
+
+fn ann_of(r: &rusqlite::Row, o: usize) -> rusqlite::Result<Ann> {
+    let extra: Option<String> = r.get(o + 9)?;
+    Ok(Ann {
+        id: r.get(o)?,
+        kind: r.get(o + 1)?,
+        cfi: r.get(o + 2)?,
+        color: r.get(o + 3)?,
+        text: r.get(o + 4)?,
+        note: r.get(o + 5)?,
+        chapter: r.get(o + 6)?,
+        pos: r.get(o + 7)?,
+        fraction: r.get(o + 8)?,
+        extra: extra.and_then(|s| serde_json::from_str(&s).ok()),
+        created: r.get(o + 10)?,
+        updated: r.get(o + 11)?,
+    })
+}
+
+fn reading_of(r: &rusqlite::Row, o: usize) -> rusqlite::Result<Reading> {
+    Ok(Reading { cfi: r.get(o)?, fraction: r.get(o + 1)?, status: r.get(o + 2)?, opened: r.get(o + 3)?, updated: r.get(o + 4)? })
+}
+
+type R<T> = Result<T, String>;
+
+fn e(x: rusqlite::Error) -> String {
+    format!("读写阅读数据失败：{x}")
+}
+
+impl Store {
+    pub fn open(path: &Path) -> R<Self> {
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d).map_err(|x| format!("{}: {x}", d.display()))?;
+        }
+        let c = Connection::open(path).map_err(e)?;
+        c.pragma_update(None, "journal_mode", "WAL").map_err(e)?;
+        c.pragma_update(None, "synchronous", "NORMAL").map_err(e)?;
+        c.busy_timeout(std::time::Duration::from_secs(3)).map_err(e)?;
+        c.execute_batch(SCHEMA).map_err(e)?;
+        Ok(Self { db: Mutex::new(c) })
+    }
+
+    pub fn memory() -> Self {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        Self { db: Mutex::new(c) }
+    }
+
+    /// Insert the book row if missing and refresh its snapshot.
+    fn touch_book(c: &Connection, b: &BookRef) -> R<()> {
+        c.execute(
+            "INSERT INTO books(lib, book, bid, title, authors) VALUES(?1,?2,?3,?4,?5)
+             ON CONFLICT(lib, book) DO UPDATE SET bid=?3, title=?4, authors=?5",
+            params![b.lib, b.book, b.bid, b.title, b.authors],
+        )
+        .map_err(e)?;
+        Ok(())
+    }
+
+    /// The stored snapshot of a book, if it has any reading data.
+    pub fn books_any(&self, lib: &str, book: &str) -> R<Option<BookRef>> {
+        let c = self.db.lock().unwrap();
+        c.query_row("SELECT bid, title, authors FROM books WHERE lib=?1 AND book=?2", params![lib, book], |r| {
+            Ok(BookRef { lib: lib.into(), book: book.into(), bid: r.get(0)?, title: r.get(1)?, authors: r.get(2)? })
+        })
+        .optional()
+        .map_err(e)
+    }
+
+    pub fn reading(&self, b: &BookRef) -> R<Reading> {
+        let c = self.db.lock().unwrap();
+        Ok(c.query_row("SELECT cfi, fraction, status, opened, updated FROM books WHERE lib=?1 AND book=?2", params![b.lib, b.book], |r| reading_of(r, 0))
+            .optional()
+            .map_err(e)?
+            .unwrap_or_default())
+    }
+
+    /// Record that the book was opened in the reader.
+    pub fn opened(&self, b: &BookRef) -> R<()> {
+        let c = self.db.lock().unwrap();
+        Self::touch_book(&c, b)?;
+        c.execute("UPDATE books SET opened=?3 WHERE lib=?1 AND book=?2", params![b.lib, b.book, now_ms()]).map_err(e)?;
+        Ok(())
+    }
+
+    /// Save the reading position. A book with no status becomes "reading".
+    pub fn progress(&self, b: &BookRef, cfi: &str, fraction: f64) -> R<()> {
+        let c = self.db.lock().unwrap();
+        Self::touch_book(&c, b)?;
+        let f = fraction.clamp(0.0, 1.0);
+        c.execute(
+            "UPDATE books SET cfi=?3, fraction=?4, updated=?5, status=COALESCE(status, 'reading') WHERE lib=?1 AND book=?2",
+            params![b.lib, b.book, cfi, f, now_ms()],
+        )
+        .map_err(e)?;
+        Ok(())
+    }
+
+    pub fn set_status(&self, b: &BookRef, status: Option<&str>) -> R<()> {
+        if let Some(s) = status {
+            if !matches!(s, "want" | "reading" | "done") {
+                return Err(format!("未知的阅读状态：{s}"));
+            }
+        }
+        let c = self.db.lock().unwrap();
+        Self::touch_book(&c, b)?;
+        c.execute("UPDATE books SET status=?3, updated=?4 WHERE lib=?1 AND book=?2", params![b.lib, b.book, status, now_ms()]).map_err(e)?;
+        Ok(())
+    }
+
+    pub fn anns(&self, lib: &str, book: &str) -> R<Vec<Ann>> {
+        let c = self.db.lock().unwrap();
+        let mut s = c.prepare_cached(&format!("SELECT {ANN_COLS} FROM anns WHERE lib=?1 AND book=?2 ORDER BY pos, created")).map_err(e)?;
+        let v = s.query_map(params![lib, book], |r| ann_of(r, 0)).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
+        Ok(v)
+    }
+
+    pub fn counts(&self, lib: &str, book: &str) -> R<Counts> {
+        let c = self.db.lock().unwrap();
+        c.query_row(
+            "SELECT COALESCE(SUM(kind='hl'),0), COALESCE(SUM(kind='hl' AND note<>''),0), COALESCE(SUM(kind='bookmark'),0) FROM anns WHERE lib=?1 AND book=?2",
+            params![lib, book],
+            |r| Ok(Counts { hl: r.get::<_, i64>(0)? as usize, note: r.get::<_, i64>(1)? as usize, bookmark: r.get::<_, i64>(2)? as usize }),
+        )
+        .map_err(e)
+    }
+
+    /// Insert or update an annotation; returns it as stored.
+    pub fn put(&self, b: &BookRef, mut a: Ann) -> R<Ann> {
+        if a.id.is_empty() {
+            return Err("标注缺少 id".into());
+        }
+        if !matches!(a.kind.as_str(), "hl" | "bookmark") {
+            return Err(format!("未知的标注类型：{}", a.kind));
+        }
+        let now = now_ms();
+        let c = self.db.lock().unwrap();
+        Self::touch_book(&c, b)?;
+        let created: Option<i64> =
+            c.query_row("SELECT created FROM anns WHERE lib=?1 AND book=?2 AND id=?3", params![b.lib, b.book, a.id], |r| r.get(0)).optional().map_err(e)?;
+        a.created = created.unwrap_or(if a.created > 0 { a.created } else { now });
+        a.updated = now;
+        c.execute(
+            &format!("INSERT OR REPLACE INTO anns(lib, book, {ANN_COLS}) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)"),
+            params![
+                b.lib,
+                b.book,
+                a.id,
+                a.kind,
+                a.cfi,
+                a.color,
+                a.text,
+                a.note,
+                a.chapter,
+                a.pos,
+                a.fraction,
+                a.extra.as_ref().map(|x| x.to_string()),
+                a.created,
+                a.updated
+            ],
+        )
+        .map_err(e)?;
+        Ok(a)
+    }
+
+    pub fn delete(&self, lib: &str, book: &str, id: &str) -> R<bool> {
+        let c = self.db.lock().unwrap();
+        Ok(c.execute("DELETE FROM anns WHERE lib=?1 AND book=?2 AND id=?3", params![lib, book, id]).map_err(e)? > 0)
+    }
+
+    /// Books of one library (or all) with any reading data (opened, progress,
+    /// status or annotations), most recently read first.
+    pub fn books(&self, lib: Option<&str>) -> R<Vec<ReadingRow>> {
+        let c = self.db.lock().unwrap();
+        let mut s = c
+            .prepare_cached(
+                "SELECT lib, book, bid, title, authors,
+                   (SELECT COUNT(*) FROM anns a WHERE a.lib=books.lib AND a.book=books.book AND a.kind='hl'),
+                   cfi, fraction, status, opened, updated FROM books
+                 WHERE (?1 IS NULL OR lib=?1)
+                 ORDER BY COALESCE(MAX(COALESCE(opened,0), COALESCE(updated,0)), 0) DESC",
+            )
+            .map_err(e)?;
+        let v = s
+            .query_map(params![lib], |r| {
+                Ok(ReadingRow { lib: r.get(0)?, book: r.get(1)?, bid: r.get(2)?, title: r.get(3)?, authors: r.get(4)?, hls: r.get(5)?, r: reading_of(r, 6)? })
+            })
+            .map_err(e)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(e)?;
+        Ok(v)
+    }
+
+    /// All highlights (not bookmarks) of one library or all, newest first.
+    pub fn notes(&self, lib: Option<&str>) -> R<Vec<NoteRow>> {
+        let c = self.db.lock().unwrap();
+        let mut s = c
+            .prepare_cached(&format!(
+                "SELECT b.lib, b.book, b.bid, b.title, b.authors, {} FROM anns a JOIN books b ON a.lib=b.lib AND a.book=b.book
+                 WHERE a.kind='hl' AND (?1 IS NULL OR a.lib=?1) ORDER BY a.created DESC",
+                ANN_COLS.split(", ").map(|x| format!("a.{x}")).collect::<Vec<_>>().join(", ")
+            ))
+            .map_err(e)?;
+        let v = s
+            .query_map(params![lib], |r| {
+                Ok(NoteRow { lib: r.get(0)?, book: r.get(1)?, bid: r.get(2)?, title: r.get(3)?, authors: r.get(4)?, ann: ann_of(r, 5)? })
+            })
+            .map_err(e)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(e)?;
+        Ok(v)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bk(lib: &str, book: &str) -> BookRef {
+        BookRef { lib: lib.into(), book: book.into(), bid: 7, title: "三体".into(), authors: "刘慈欣".into() }
+    }
+
+    fn ann(id: &str, pos: f64) -> Ann {
+        Ann {
+            id: id.into(),
+            kind: "hl".into(),
+            cfi: id.into(),
+            color: Some("yellow".into()),
+            text: "给岁月以文明".into(),
+            note: String::new(),
+            chapter: "第 1 章".into(),
+            pos,
+            fraction: Some(0.1),
+            extra: Some(serde_json::json!({"index": 3})),
+            created: 0,
+            updated: 0,
+        }
+    }
+
+    #[test]
+    fn roundtrip_and_isolation() {
+        let s = Store::memory();
+        let a = bk("L1", "u1");
+        let b = bk("L2", "u1"); // same uuid, other library
+        s.put(&a, ann("c2", 2.0)).unwrap();
+        let first = s.put(&a, ann("c1", 1.0)).unwrap();
+        assert!(first.created > 0);
+        assert_eq!(s.anns("L1", "u1").unwrap().iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["c1", "c2"]);
+        assert!(s.anns("L2", "u1").unwrap().is_empty());
+        // update keeps created, changes note
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let mut n = ann("c1", 1.0);
+        n.note = "值得反复读".into();
+        let up = s.put(&a, n).unwrap();
+        assert_eq!(up.created, first.created);
+        assert!(up.updated > first.created);
+        let got = s.anns("L1", "u1").unwrap();
+        assert_eq!(got[0].note, "值得反复读");
+        assert_eq!(got[0].extra, Some(serde_json::json!({"index": 3})));
+        let cnt = s.counts("L1", "u1").unwrap();
+        assert_eq!((cnt.hl, cnt.note, cnt.bookmark), (2, 1, 0));
+        assert!(s.delete("L1", "u1", "c2").unwrap());
+        assert!(!s.delete("L1", "u1", "c2").unwrap());
+        s.put(&b, Ann { kind: "bookmark".into(), ..ann("m1", 5.0) }).unwrap();
+        assert_eq!(s.notes(Some("L1")).unwrap().len(), 1);
+        assert_eq!(s.notes(None).unwrap().len(), 1, "bookmarks are not notes");
+        assert_eq!(s.counts("L2", "u1").unwrap().bookmark, 1);
+    }
+
+    #[test]
+    fn progress_and_status() {
+        let s = Store::memory();
+        let a = bk("L1", "u1");
+        assert_eq!(s.reading(&a).unwrap(), Reading::default());
+        s.opened(&a).unwrap();
+        s.progress(&a, "epubcfi(/6/4)", 1.7).unwrap();
+        let r = s.reading(&a).unwrap();
+        assert_eq!(r.fraction, Some(1.0));
+        assert_eq!(r.status.as_deref(), Some("reading"));
+        s.set_status(&a, Some("done")).unwrap();
+        s.progress(&a, "epubcfi(/6/6)", 0.5).unwrap();
+        assert_eq!(s.reading(&a).unwrap().status.as_deref(), Some("done"), "progress keeps an explicit status");
+        assert!(s.set_status(&a, Some("bogus")).is_err());
+        s.set_status(&bk("L1", "u2"), Some("want")).unwrap();
+        let rows = s.books(Some("L1")).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(s.books(Some("L9")).unwrap().is_empty());
+        // a book with only an annotation is listed (for note counts), unread
+        s.put(&bk("L1", "u3"), ann("x", 0.0)).unwrap();
+        let rows = s.books(Some("L1")).unwrap();
+        let u3 = rows.iter().find(|r| r.book == "u3").unwrap();
+        assert_eq!((u3.hls, u3.r.status.clone(), u3.r.opened), (1, None, None));
+    }
+
+    #[test]
+    fn file_store_persists() {
+        let dir = std::env::temp_dir().join(format!("bs-ud-test-{}", std::process::id()));
+        let p = dir.join("userdata.db");
+        {
+            let s = Store::open(&p).unwrap();
+            s.put(&bk("L", "u"), ann("a", 0.0)).unwrap();
+            s.progress(&bk("L", "u"), "c", 0.25).unwrap();
+        }
+        let s = Store::open(&p).unwrap();
+        assert_eq!(s.anns("L", "u").unwrap().len(), 1);
+        assert_eq!(s.reading(&bk("L", "u")).unwrap().fraction, Some(0.25));
+        drop(s);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

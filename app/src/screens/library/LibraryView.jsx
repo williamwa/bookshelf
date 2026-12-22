@@ -3,10 +3,10 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, use
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { useStore, set, get, nav, openOverlay } from '../../store.js'
-import { libWindow, onLibraryChanged, readingMeta, isTauri, coverUrl } from '../../api.js'
+import { libWindow, onLibraryChanged, isTauri, coverUrl } from '../../api.js'
 import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
-import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu } from './parts.jsx'
+import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
 import { t } from '../../i18n.js'
 import './library.css'
 
@@ -346,7 +346,7 @@ function filterNotice(filter, shelf) {
   if (filter === 'all') return null
   const TITLES = titles()
   if (filter === 'inbox') return t('「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍')
-  if (TITLES[filter]) return t('筛选「{name}」需要阅读数据（M2），当前显示全部书籍；封面角标为示例', { name: TITLES[filter] })
+  if (TITLES[filter]) return t('按阅读状态筛选（「{name}」）尚未接入书库查询，当前显示全部书籍', { name: TITLES[filter] })
   if (shelf?.rule) return t('智能书架规则 {rule} 需要筛选接口，当前显示全部书籍', { rule: shelf.rule })
   if (shelf) return t('书单「{name}」需要书单数据（M2），当前显示全部书籍', { name: shelf.name })
   return null
@@ -394,11 +394,7 @@ const Row = memo(function Row({ row, i, y, sel, focus, q, d }) {
     <div><span className="mini" style={{ background: 'var(--line)' }} /></div>
     <div><div className="ph-line" style={{ width: '60%' }} /></div><div><div className="ph-line" style={{ width: '50%' }} /></div><div /><div /><div /><div /><div /><div />
   </div>
-  const m = readingMeta(row.id)
   const url = coverUrl(row)
-  const pr = m.status === 'done' ? <span className="muted">✓ {t('读完')}</span>
-    : m.progress ? <><span className="pbar"><i style={{ width: m.progress + '%' }} /></span>{m.progress}%</>
-      : m.status === 'want' ? <span className="muted">{t('想读')}</span> : null
   const wait = d === undefined ? <span className="ph-line" style={{ width: 36, display: 'inline-block' }} /> : null
   return <div className={'row cols' + (sel ? ' sel' : '') + (focus ? ' focus' : '')} data-i={i} style={style}>
     <div>{url ? <img className="mini" src={url} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -408,7 +404,7 @@ const Row = memo(function Row({ row, i, y, sel, focus, q, d }) {
     <div className="muted">{wait || (d?.series ? `${d.series} #${fmtIdx(d.series_index)}` : '—')}</div>
     <div className="muted">{wait || (d?.tags?.length ? d.tags.join(', ') : '—')}</div>
     <div>{wait || <Stars rating={d?.rating} />}</div>
-    <div>{pr}</div>
+    <div><ReadingCell id={row.id} /></div>
     <div>{wait || (d?.formats || []).map(f => <span key={f.fmt} className="fmt">{f.fmt}</span>)}</div>
     <div className="muted">{wait || ago(d?.timestamp)}</div>
   </div>

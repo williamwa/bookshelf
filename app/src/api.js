@@ -2,6 +2,7 @@
 // Owned by foundation. Workers: call these, don't invoke() directly. Missing backend → use mock.js / wip().
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { useSyncExternalStore } from 'react'
 import * as mock from './mock.js'
 import { t } from './i18n.js'
 
@@ -80,5 +81,143 @@ export async function pickFolder() {
   return open({ directory: true, multiple: false, title: t('选择 Calibre 书库或电子书文件夹') })
 }
 
-/** App-side reading data that Calibre doesn't have (status/progress/notes/device). Demo until M2. */
-export const readingMeta = mock.readingMeta
+// ---------------------------------------------------------------- reading data
+// Bookshelf's own store (Rust: userdata.db in the data dir, never in a library). Books of the active
+// library are addressed by numeric id. Annotation (ann):
+//   {id, kind:'hl'|'bookmark', cfi, color, text, note, chapter, pos, fraction, extra, created, updated}
+//   id: highlights use their CFI; bookmarks 'bm:' + CFI. pos orders them in the book. created/updated: unix ms.
+// In a plain browser everything below runs on an in-memory mock (seeded from mock.notes).
+
+const rsubs = new Set()
+let rmap = new Map(), rver = 0, rloading = null
+function bump() { rver++; for (const f of rsubs) f() }
+
+/** Reload the per-book reading index of the active library (status/progress/highlight counts).
+ *  Called on startup, library switch/change and after every mutation below. */
+export function refreshReading() {
+  if (!isTauri) { bump(); return Promise.resolve() }
+  rloading = invoke('reading_list').then(list => {
+    rmap = new Map(list.filter(x => x.id != null).map(x => [x.id, x])); bump()
+  }).catch(e => console.warn('reading_list', e))
+  return rloading
+}
+if (isTauri) { refreshReading(); listen('library-changed', () => refreshReading()) }
+
+/** React: re-render when reading data changes. `const v = useReadingVersion()` */
+export function useReadingVersion() {
+  return useSyncExternalStore(f => { rsubs.add(f); return () => rsubs.delete(f) }, () => rver)
+}
+
+const DAY = 86400e3
+/** Sync lookup for badges/lists: {status:''|'want'|'reading'|'done', progress 0-100, notes (highlight count),
+ *  onDevice (always false until devices exist), lastRead (days ago | null), opened (ms|null)}. */
+export function readingMeta(id) {
+  if (!isTauri) return mock.readingMeta(id)
+  const x = rmap.get(id)
+  if (!x) return { status: '', progress: 0, notes: 0, onDevice: false, lastRead: null, opened: null }
+  const last = Math.max(x.opened || 0, x.updated || 0)
+  return {
+    status: x.status || '', progress: x.fraction != null ? Math.round(x.fraction * 100) : 0, notes: x.hls || 0,
+    onDevice: false, lastRead: last ? Math.max(0, Math.floor((Date.now() - last) / DAY)) : null, opened: x.opened || null,
+  }
+}
+
+/** Books of the active library with reading data, most recently read first:
+ *  [{id (null if no longer in the library), title, authors, status, fraction, cfi, opened, updated, hls}] */
+export async function readingList() {
+  if (!isTauri) return mockReadingList()
+  return invoke('reading_list')
+}
+
+/** One book: {cfi, fraction, status, opened, updated, counts:{hl, note, bookmark}, anns:[ann]}.
+ *  touch=true records "opened now" (the reader calls it once per open). */
+export async function readingGet(id, touch = false) {
+  if (!isTauri) return mockGet(id)
+  const r = await invoke('reading_get', { id, touch })
+  if (touch) refreshReading()
+  return r
+}
+
+/** Save the reading position (call debounced, and once on close). A book without status becomes 'reading'. */
+export async function saveProgress(id, cfi, fraction) {
+  if (!isTauri) { const m = mockBook(id); m.cfi = cfi; m.fraction = fraction; m.status ||= 'reading'; m.updated = Date.now(); return }
+  await invoke('reading_progress', { id, cfi, fraction })
+}
+
+/** status: 'want'|'reading'|'done'|null */
+export async function setReadingStatus(id, status) {
+  if (!isTauri) { mockBook(id).status = status; mockStatus.set(id, status); bump(); return }
+  await invoke('reading_status', { id, status: status || null })
+  await refreshReading()
+}
+
+/** Insert/update an annotation. `target`: numeric id (active library) or {lib, book} (notes page, any library).
+ *  Returns the stored ann (created/updated filled). */
+export async function annPut(target, ann) {
+  if (!isTauri) { const b = mockBook(target); b.anns = b.anns.filter(a => a.id !== ann.id).concat({ created: Date.now(), ...ann, updated: Date.now() }); bump(); return ann }
+  const r = await invoke('ann_put', typeof target === 'object' ? { key: target, ann } : { id: target, ann })
+  refreshReading()
+  return r
+}
+export async function annDel(target, annId) {
+  if (!isTauri) { const b = mockBook(target); b.anns = b.anns.filter(a => a.id !== annId); bump(); return true }
+  const r = await invoke('ann_del', typeof target === 'object' ? { key: target, annId } : { id: target, annId })
+  refreshReading()
+  return r
+}
+
+/** Highlights/notes (kind 'hl'), newest first, of the active library or of all libraries (all=true):
+ *  [{...ann, id: ann id, bookId (numeric id in the active library | null), lib, lib_name, book, title, authors}]
+ *  Note: the ann's own `id` stays `id`; the book's numeric id is `bookId`. Address edits with {lib, book}. */
+export async function notesList({ all = false } = {}) {
+  if (!isTauri) return mockNotesList()
+  const rows = await invoke('notes_list', { all })
+  return rows.map(r => ({ ...r, bookId: r.book_id ?? null }))
+}
+
+/** Save text to a file the user picks (native save dialog). Returns the path, or null if cancelled.
+ *  In a browser: downloads the file. ext e.g. 'md', 'json', 'csv', 'html'. */
+export async function saveTextFile(defaultName, text, ext) {
+  if (!isTauri) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = defaultName; a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); return defaultName
+  }
+  const { save } = await import('@tauri-apps/plugin-dialog')
+  const path = await save({ defaultPath: defaultName, filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : [] })
+  if (!path) return null
+  await invoke('save_text', { path, text })
+  return path
+}
+
+// ---- browser mock (in-memory; good enough for UI work and headless screenshots)
+const mockBooks = new Map(), mockStatus = new Map()
+function mockBook(id) {
+  const key = typeof id === 'object' ? id.book : id
+  if (!mockBooks.has(key)) {
+    const m = mock.readingMeta(Number(key) || 0), d = mock.books.find(b => b.id === Number(key))
+    const anns = mock.notes.filter(n => n.bookId === Number(key)).map((n, i) => ({
+      id: n.id, kind: 'hl', cfi: n.id, color: n.color, text: n.text, note: n.note, chapter: n.chapter, pos: i, fraction: null, extra: null,
+      created: Date.parse(n.at), updated: Date.parse(n.at),
+    }))
+    mockBooks.set(key, { id: Number(key), title: d?.title || '', authors: d?.authors?.join(' & ') || '', status: m.status || null,
+      fraction: m.progress ? m.progress / 100 : null, cfi: null, opened: m.lastRead != null ? Date.now() - m.lastRead * DAY : null, updated: null, anns })
+  }
+  return mockBooks.get(key)
+}
+function mockGet(id) {
+  const b = mockBook(id), hl = b.anns.filter(a => a.kind === 'hl')
+  return Promise.resolve({ cfi: b.cfi, fraction: b.fraction, status: b.status, opened: b.opened, updated: b.updated,
+    counts: { hl: hl.length, note: hl.filter(a => a.note).length, bookmark: b.anns.length - hl.length }, anns: b.anns.slice().sort((x, y) => x.pos - y.pos) })
+}
+function mockReadingList() {
+  const ids = mock.books.slice(0, 400).map(b => b.id).filter(id => mock.readingMeta(id).status)
+  return Promise.resolve(ids.map(id => { const b = mockBook(id); return { ...b, id, hls: b.anns.filter(a => a.kind === 'hl').length } })
+    .sort((x, y) => (y.opened || 0) - (x.opened || 0)))
+}
+function mockNotesList() {
+  for (const n of mock.notes) mockBook(n.bookId)
+  const out = []
+  for (const b of mockBooks.values()) for (const a of b.anns) if (a.kind === 'hl')
+    out.push({ ...a, bookId: b.id, lib: 'mock-calibre', lib_name: 'Calibre Library', book: String(b.id), title: b.title, authors: b.authors })
+  return Promise.resolve(out.sort((x, y) => y.created - x.created))
+}

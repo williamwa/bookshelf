@@ -16,6 +16,21 @@ if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
   runHighlightBench(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
+} else if (cfg.mode === 'userdata') {
+  const { runUdProbe } = await import('./udProbe.js')
+  runUdProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
+} else if (cfg.mode === 'ui-reader') {
+  // the real UI, driven by a probe (bench/run.py --only app-reader-ui)
+  const { initI18n } = await import('./i18n.js')
+  await initI18n()
+  const { App } = await import('./shell/App.jsx')
+  root.render(<App />)
+  const { runReaderProbe } = await import('./udProbe.js')
+  runReaderProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
 } else if (cfg.mode) {
   await import('./app.css')
   const { Wall } = await import('./Wall.jsx')

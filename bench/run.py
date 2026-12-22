@@ -51,6 +51,7 @@ TARGETS = [
     ("epub_open", "EPUB 打开 ≤500ms", 500, "le"),
     ("pdf_first_page", "PDF 首页 ≤300ms（PDFium 代测；阅读视图为 pdf.js）", 300, "le"),
     ("highlights_restore", "高亮重开后精确恢复", True, "eq"),
+    ("reading_data_persists", "阅读数据跨进程保存、书库间隔离", True, "eq"),
 ]
 
 
@@ -302,6 +303,42 @@ def step_reload(args, R):
     R["app_reload"] = out
 
 
+def step_userdata(args, R):
+    """Reading data end to end in the real app: write (process 1) → verify
+    (process 2), plus isolation between two libraries with the same ids."""
+    if not app_bin():
+        R["app_userdata"] = {"skipped": "app not built"}
+        return
+    lib = Path(ensure_lib(argparse.Namespace(**{**vars(args), "profile": "smoke", "lib": str(TMP / "ci-lib")})))
+    data = TMP / "ud-data"
+    shutil.rmtree(data, ignore_errors=True)
+    # second library: a plain folder of books (corpus), opened read-only
+    lib2 = ROOT / "data" / "corpus"
+    env = {"BS_LIB": lib, "BS_DATA_DIR": data, "BS_CORPUS": lib2}
+    par = lambda ph: json.dumps({"phase": ph, **({"lib2": str(lib2)} if lib2.is_dir() else {})})
+    w = run_app("userdata", {**env, "BS_BENCH_PARAMS": par("write")})
+    v = run_app("userdata", {**env, "BS_BENCH_PARAMS": par("verify")})
+    R["app_userdata"] = {"write": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
+
+
+def step_reader_ui(args, R):
+    """The real reader screen (foliate-js) on a corpus EPUB: highlight, note,
+    bookmark and position survive a restart; opening at a highlight lands on it."""
+    if not app_bin():
+        R["app_reader_ui"] = {"skipped": "app not built"}
+        return
+    corpus = ROOT / "data" / "corpus"
+    if not corpus.is_dir():
+        R["app_reader_ui"] = {"skipped": "no corpus"}
+        return
+    data = TMP / "ui-reader-data"
+    shutil.rmtree(data, ignore_errors=True)
+    env = {"BS_LIB": corpus, "BS_DATA_DIR": data, "BS_CORPUS": corpus}
+    w = run_app("ui-reader", {**env, "BS_BENCH_PARAMS": json.dumps({"phase": "write"})})
+    v = run_app("ui-reader", {**env, "BS_BENCH_PARAMS": json.dumps({"phase": "verify"})})
+    R["app_reader_ui"] = {"write": w, "verify": v, "ok": bool(w.get("ok") and v.get("ok"))}
+
+
 STEPS = {
     "calibre": step_calibre,
     "cold": step_cold,
@@ -312,6 +349,8 @@ STEPS = {
     "app-scroll": lambda a, R: step_app(a, R, "scroll"),
     "app-hl": lambda a, R: step_app(a, R, "hl"),
     "app-reload": lambda a, R: step_reload(a, R),
+    "app-userdata": lambda a, R: step_userdata(a, R),
+    "app-reader-ui": lambda a, R: step_reader_ui(a, R),
 }
 
 
@@ -381,6 +420,18 @@ def summarize(R):
     if hl.get("open_ms_fresh_process"):
         S["epub_open"] = max(v for v in hl["open_ms_fresh_process"].values() if v is not None)
         notes["epub_open"] = "worst book, fetch→parse→first layout, fresh process"
+    for key in ("app_userdata", "app_reader_ui"):
+        if key not in R:
+            continue
+        ud = R[key]
+        if not isinstance(ud, dict) or "skipped" in ud:
+            continue
+        prev = S.get("reading_data_persists", True)
+        S["reading_data_persists"] = prev and bool(ud.get("ok"))
+        failed = [c["name"] for ph in ("write", "verify") for c in (ud.get(ph) or {}).get("checks", []) if not c.get("ok")]
+        what = "API: write→restart→verify, 2 libraries" if key == "app_userdata" else "reader UI (foliate): hl+note+bookmark+position→restart"
+        notes["reading_data_persists"] = "; ".join(filter(None, [notes.get("reading_data_persists"), what + (f" failed: {failed}" if failed else "") +
+            ("" if all("checks" in (ud.get(ph) or {}) for ph in ("write", "verify")) else f" error: {ud}")]))
     pdf = R.get("pdf", {}).get("files")
     if pdf:
         S["pdf_first_page"] = max(f.get("first_page_ms", 0) for f in pdf if "error" not in f)

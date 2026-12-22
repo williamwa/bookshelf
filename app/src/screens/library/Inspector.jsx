@@ -1,8 +1,8 @@
 // Library inspector (W1): single book details / batch edit (UI.md §5.3) / library summary.
 import { useEffect, useMemo, useState } from 'react'
 import { useStore, set, nav, openOverlay } from '../../store.js'
-import { libWindow, readingMeta } from '../../api.js'
-import { notes as mockNotes, HL_COLORS } from '../../mock.js'
+import { libWindow, readingMeta, readingGet, readingList, setReadingStatus, useReadingVersion } from '../../api.js'
+import { HL_COLORS } from '../../mock.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rowById, rememberRows, useDetails, useLibEpoch, Stars, STATUS_T, fmtSize, ago, year, sanitize, bookMenu, authorsText } from './parts.jsx'
 import { t } from '../../i18n.js'
@@ -23,9 +23,16 @@ const searchFor = q => { set({ query: q }); nav('library', { filter: 'all' }) }
 function Single({ id }) {
   const row = rowById.get(id)
   const d = useDetails([id]).get(id)
+  const rv = useReadingVersion()
   const m = readingMeta(id)
-  const [status, setStatus] = useState(m.status)
+  const status = m.status
+  const [rd, setRd] = useState(null)   // readingGet(id)
   const [more, setMore] = useState(false)
+  useEffect(() => {
+    let alive = true
+    readingGet(id).then(x => alive && setRd(x || null), () => alive && setRd(null))
+    return () => { alive = false }
+  }, [id, rv])
   const title = d?.title ?? row?.title ?? ''
   const authors = d?.authors?.length ? d.authors : row ? String(row.authors || '').split(/\s*&\s*/).filter(Boolean) : []
   const cover = row ? row.cover : !!d?.has_cover
@@ -33,12 +40,14 @@ function Single({ id }) {
   const ref = { id, title }
   const comments = useMemo(() => sanitize(d?.comments), [d?.comments])
   const ids = d?.identifiers ? Object.entries(d.identifiers).filter(([, x]) => x) : []
-  const bookNotes = m.notes ? mockNotes.slice(id % 30, id % 30 + 2) : []
+  const hls = useMemo(() => (rd?.anns || []).filter(a => a.kind === 'hl').sort((x, y) => (x.pos ?? 0) - (y.pos ?? 0)), [rd])
+  const nHl = rd ? rd.counts?.hl ?? hls.length : m.notes
 
   const mark = k => {
-    const prev = status
-    setStatus(k === status ? '' : k)
-    toast(k === status ? t('已清除阅读状态（示例）') : t('已标为「{status}」（示例数据，M2 起保存）', { status: STATUS_T[k] }), { icon: 'done', undo: () => setStatus(prev) })
+    const prev = status || null, next = k === status ? null : k
+    setReadingStatus(id, next).then(
+      () => toast(next ? t('已标为「{status}」', { status: STATUS_T[k] }) : t('已清除阅读状态'), { icon: 'done', undo: () => setReadingStatus(id, prev) }),
+      e => toast(t('保存失败：{err}', { err: String(e) })))
   }
   const editTitle = e => {
     const nv = e.currentTarget.textContent.trim()
@@ -63,11 +72,11 @@ function Single({ id }) {
     </div>
 
     <div className="actions">
-      <button className="btn primary" onClick={() => nav('reader', ref)}><Icon name="book" />{status === 'reading' && m.progress ? t('继续阅读 {pct}%', { pct: m.progress }) : t('阅读')}</button>
+      <button className="btn primary" onClick={() => nav('reader', ref)}><Icon name="book" />{m.progress > 0 && m.progress < 100 ? t('继续阅读 {pct}%', { pct: m.progress }) : t('阅读')}</button>
       <button className="btn" onClick={() => wip(t('发送到 Kindle'))}><Icon name="dev" />{t('发送到 Kindle')}</button>
       <button className="btn" title={t('更多')} onClick={e => { const b = e.currentTarget.getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: bookMenu(ref, 1) }) }}><Icon name="more" /></button>
     </div>
-    <div className="stbtns" title={t('阅读状态（示例）')}>
+    <div className="stbtns" title={t('阅读状态 · 再次点击可清除')}>
       {Object.entries(STATUS_T).map(([k, label]) => <button key={k} className={status === k ? 'on' : ''} onClick={() => mark(k)}>{label}</button>)}
     </div>
 
@@ -85,7 +94,11 @@ function Single({ id }) {
       </div></div>
       {ids.length > 0 && <div className="field"><label>{t('标识')}</label><div className="v">
         {ids.map(([k, x]) => <div key={k} className="ident"><span className="muted">{k.toUpperCase()}</span> <code>{x}</code></div>)}</div></div>}
-      <div className="field"><label>{t('设备')}</label><div className="v">{m.onDevice ? <>▣ Kindle Paperwhite ✓ <span className="muted">{t('（示例）')}</span></> : <span className="muted">{t('不在设备上')}</span>}</div></div>
+      {(m.progress > 0 || m.lastRead != null) && <div className="field"><label>{t('进度')}</label><div className="v">
+        {m.progress > 0 && <><span className="pbar"><i style={{ width: m.progress + '%' }} /></span>{m.progress}%</>}
+        {m.lastRead != null && <span className="muted">{m.progress > 0 ? ' · ' : ''}{m.lastRead === 0 ? t('今天读过') : t('{n} 天前读过', { n: m.lastRead })}</span>}
+      </div></div>}
+      <div className="field"><label>{t('设备')}</label><div className="v"><span className="muted">{t('不在设备上')}</span></div></div>
       <div className="field"><label>{t('添加|date')}</label><div className="v">{ago(d?.timestamp) || '—'}{d?.timestamp && <span className="muted"> · {String(d.timestamp).slice(0, 10)}</span>}</div></div>
       {d?.path && <div className="field"><label>{t('位置')}</label><div className="v path" title={d.path}>{d.path}</div></div>}
     </div>
@@ -96,15 +109,18 @@ function Single({ id }) {
       {comments.length > 360 && <span className="link sm" onClick={() => setMore(x => !x)}>{more ? t('收起') : t('展开')}</span>}
     </>}
 
-    <div className="sec-t"><span>{t('我的笔记 ({n})', { n: bookNotes.length ? m.notes : 0 })}</span>{bookNotes.length > 0 && <span className="link" onClick={() => nav('notes')}>{t('全部')} ›</span>}</div>
-    {bookNotes.length ? bookNotes.map(n => <div key={n.id} className="note" style={{ borderColor: HL_COLORS[n.color] }}>{n.text}</div>)
-      : <p className="muted sm">{t('还没有笔记。在阅读器中选中文字即可高亮。')}</p>}
-    <p className="muted xs">{d?.demo ? t('示例数据（浏览器预览）') : t('Calibre 书库 · 只读')} · {t('阅读状态与笔记为示例')}</p>
+    <div className="sec-t"><span>{t('我的笔记 ({n})', { n: nHl || 0 })}</span>{hls.length > 0 && <span className="link" onClick={() => nav('notes')}>{t('全部')} ›</span>}</div>
+    {hls.length ? hls.slice(0, 3).map(a => <div key={a.id} className="note click" style={{ borderColor: HL_COLORS[a.color] || HL_COLORS.yellow }}
+      title={t('在阅读器中打开')} onClick={() => nav('reader', { ...ref, cfi: a.cfi })}>{a.text}</div>)
+      : <p className="muted sm">{rd || !nHl ? t('还没有笔记。在阅读器中选中文字即可高亮。') : '…'}</p>}
+    {hls.length > 3 && <span className="link sm" onClick={() => nav('book', ref)}>{t('还有 {n} 条', { n: hls.length - 3 })} ›</span>}
+    <p className="muted xs">{d?.demo ? t('示例数据（浏览器预览）') : t('Calibre 书库 · 只读')}</p>
   </div>
 }
 
 // ---------------------------------------------------------------- multi (batch edit)
 const MAXD = 50
+const MAXSET = 200  // batch status goes one call per book (no batch API yet)
 function Multi({ ids }) {
   const det = useDetails(ids, MAXD)
   const [open, setOpen] = useState(null)
@@ -122,7 +138,13 @@ function Multi({ ids }) {
     ? (d[0] ? render(d[0][0]) : <span className="muted">—</span>)
     : <><span className="multi link" onClick={() => setOpen(open === name ? null : name)}>{t('多个值（{n}）', { n: d.length })}{open === name ? '▴' : '▾'}</span>
       {open === name && <div className="distr">{d.slice(0, 8).map(([val, c]) => <div key={String(val)}><span>{val === '' ? t('（无）') : render(val)}</span><span className="muted">×{c}</span></div>)}</div>}</>
-  const mark = st => toast(t('已将 {n} 本标为「{status}」（示例数据，M2 起保存）', { n, status: STATUS_T[st] }), { icon: 'done', undo: () => {} })
+  const mark = st => {
+    if (n > MAXSET) return toast(t('一次最多为 {n} 本设置阅读状态', { n: MAXSET }))
+    const prev = ids.map(id => [id, readingMeta(id).status || null])
+    Promise.all(ids.map(id => setReadingStatus(id, st))).then(
+      () => toast(t('已将 {n} 本标为「{status}」', { n, status: STATUS_T[st] }), { icon: 'done', undo: () => Promise.all(prev.map(([id, s0]) => setReadingStatus(id, s0))) }),
+      e => toast(t('保存失败：{err}', { err: String(e) })))
+  }
 
   return <div className="insp-in">
     <div className="sec-t" style={{ marginTop: 0 }}>{t('批量编辑')}</div>
@@ -163,23 +185,33 @@ function Summary() {
   const ep = useLibEpoch()
   const [recent, setRecent] = useState(null)
   const [ownTotal, setOwnTotal] = useState(null)
+  const [stc, setStc] = useState(null)   // {want, reading, done} from the reading store
+  const rv = useReadingVersion()
   const total = libTotal ?? ownTotal
+  useEffect(() => {
+    let alive = true
+    readingList().then(list => {
+      const c = { want: 0, reading: 0, done: 0 }
+      for (const x of list || []) if (x.id != null && c[x.status] != null) c[x.status]++
+      if (alive) setStc(c)
+    }, () => alive && setStc(null))
+    return () => { alive = false }
+  }, [ep, rv])
   useEffect(() => {
     let alive = true
     libWindow({ sort: 'added', query: '', offset: 0, limit: 6 }).then(r => { if (alive) { rememberRows(r?.rows); setRecent(r?.rows || []); if (typeof r?.total === 'number') setOwnTotal(r.total) } }, () => alive && setRecent([]))
     return () => { alive = false }
   }, [ep])
   const tot = total || 0
-  const est = f => Math.round(tot * f).toLocaleString()
+  const cnt = k => stc ? stc[k].toLocaleString() : '…'
   return <div className="insp-in">
     <div className="sec-t" style={{ marginTop: 0 }}>{t('书库概览')}</div>
     <div className="lib-big">{total == null ? '…' : tot.toLocaleString()}<span> {t('本书')}</span></div>
-    <div className="lib-stats" title={t('示例数据（阅读状态在 M2 接入）')}>
-      <div onClick={() => nav('library', { filter: 'reading' })}><b>{est(0.04)}</b><span>{t('在读')}</span></div>
-      <div onClick={() => nav('library', { filter: 'want' })}><b>{est(0.10)}</b><span>{t('想读')}</span></div>
-      <div onClick={() => nav('library', { filter: 'done' })}><b>{est(0.26)}</b><span>{t('读完')}</span></div>
+    <div className="lib-stats">
+      <div onClick={() => nav('library', { filter: 'reading' })}><b>{cnt('reading')}</b><span>{t('在读')}</span></div>
+      <div onClick={() => nav('library', { filter: 'want' })}><b>{cnt('want')}</b><span>{t('想读')}</span></div>
+      <div onClick={() => nav('library', { filter: 'done' })}><b>{cnt('done')}</b><span>{t('读完')}</span></div>
     </div>
-    <p className="muted xs">{t('阅读统计为示例')}</p>
     {recent?.length > 0 && <>
       <div className="sec-t">{t('最近添加')}</div>
       <div className="lib-recent">{recent.map(r => <div key={r.id} title={r.title} onClick={() => set({ selection: [r.id] })}>

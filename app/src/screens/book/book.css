@@ -98,3 +98,10 @@
 /* skeleton */
 .bp .sk{background:linear-gradient(90deg,var(--line) 0,color-mix(in srgb,var(--line) 50%,transparent) 50%,var(--line) 100%);background-size:200% 100%;animation:bp-sh 1.2s linear infinite;border-radius:4px}
 @keyframes bp-sh{to{background-position:-200% 0}}
+.bp-note.click,.bp-nitem.click{cursor:pointer}
+.bp-note.click:hover{color:var(--text)}
+.bp-nitem.click:hover{border-color:var(--line-2)}
+.bp-nitem .bp-ndel{position:absolute;top:6px;right:6px;opacity:0;transition:opacity .12s}
+.bp-nitem:hover .bp-ndel{opacity:.7}
+.bp-nitem .bp-ndel:hover{opacity:1}
+.bp-nitem .q{padding-right:22px}

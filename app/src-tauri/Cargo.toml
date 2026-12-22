@@ -14,6 +14,7 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rayon.workspace = true
+rusqlite.workspace = true
 bs-calibre = { path = "../../crates/bs-calibre" }
 bs-pdf = { path = "../../crates/bs-pdf" }
 tauri = { version = "2", features = [] }
