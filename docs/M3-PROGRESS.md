@@ -1,5 +1,28 @@
 # M3 进度
 
+## 集成总结（2026-12-22，分支 `m3/integrate` → PR #8）
+
+| 功能 | 状态 |
+|---|---|
+| F-301 Kobo USB（KEPUB 自研、进度/高亮导入） | 完成；假设备测试通过，**未上实机** |
+| F-302 Send to Kindle 邮件 | 完成；SMTP 未对真实 Amazon 地址发过 |
+| F-303 Kindle USB（旧款）+ `My Clippings.txt` | 完成（9 种语言的剪贴格式）；**未上实机** |
+| F-304 Kindle MTP | 未做：Linux 显示“不支持”，mac/win 尚不能识别 |
+| F-305 调用 `ebook-convert` | 完成；转换结果作为新格式加入，可撤销 |
+| F-306 myatoms 推送 | 按 ADR-0018 降级为笔记导出（Markdown / JSON `bookshelf.notes/1`），等 D12 |
+| F-307 设备页 | 完成 |
+| F-308 首页 | M2 已完成 |
+
+- 测试：`cargo test --workspace` 全部通过；i18n 1699 键，17 种语言 100%（新增部分为机器草稿，未审校）。
+- 不可见截图 `bench/shots.py --m3`，用 `BS_DEVICE_DIRS=<目录>` 挂假设备；目视检查后修了两处：
+  - 转换对话框默认选中第一个至少有一本书能转的格式（原来固定 EPUB，书已有 EPUB 时显示“转换 0 本”）；
+  - Kobo 数据库 `Attribution` 为空时用文件里的作者匹配书库。
+- CI 在 Linux 上加装 `libdbus-1-dev`（钥匙串）。
+
+**退出条件里做不到的部分（需要 William）**：Kobo / Kindle 2024 / 旧款 Kindle 实机；myatoms API（D12）；律师意见；macOS 公证与 Windows 签名（D11/D16/D17）；KEPUB 在实机上 ≥95% 可打开需实机验证。
+
+**已知遗留**：导出 EPUB 时空字段不会清除原有标签/丛书；Kobo 高亮没有 CFI 位置；Windows/Linux 弹出未做。
+
 ## Slice — USB 电子阅读器（2026-12-22，分支 `m3/devices`）
 
 范围：F-301 Kobo、F-303 Kindle（USB）、F-307 设备页，以及 F-304 Kindle MTP 的"暂不支持"提示。
