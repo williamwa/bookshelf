@@ -106,6 +106,12 @@ pub fn mount_candidates() -> Vec<PathBuf> {
             }
         }
     }
+    // tests / invisible screenshots: extra folders whose children are treated like mount points
+    if let Some(extra) = std::env::var_os("BS_DEVICE_DIRS") {
+        for d in std::env::split_paths(&extra) {
+            add_children(&d);
+        }
+    }
     v.sort();
     v.dedup();
     v
