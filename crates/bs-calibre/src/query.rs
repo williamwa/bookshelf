@@ -17,6 +17,12 @@
 //!   user data ([`Ctx::reading`]). `unread` = neither reading nor done.
 //! * `cover:true|false`, and `author|tag|series|publisher|format|isbn|lang|pubdate:true|false`
 //!   (has a value / is empty)
+//! * custom columns (Calibre custom columns, Bookshelf `custom_field`s; the
+//!   label without `#`): `#genre:sf` (substring), `#genre:=SF` (exact),
+//!   `#pages:>=300`, `#myrating:>=4` (stars), `#read:true|false` (bool columns:
+//!   true / false-or-empty; other columns: has a value / is empty),
+//!   `#bought:>=2020-01` (date columns; same date syntax as `added:`).
+//!   An unknown column matches nothing.
 //!
 //! Operators are upper case (`OR`, `AND`, `NOT`), so `war and peace` still
 //! searches three words. Evaluation returns the same per-row *tiers* as the
@@ -79,6 +85,18 @@ pub enum Leaf {
     RatingRange(f64, f64),
     Status(Status),
     Has(Has, bool),
+    /// A custom column (lower-case label without `#`) and the test.
+    Custom(String, CustomTest),
+}
+
+/// Test on a custom column's values; how a value is read depends on the
+/// column's datatype at evaluation time.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CustomTest {
+    /// `true` / `false`
+    Has(bool),
+    /// Raw value: a comparison (`>=4`, `<2020`), an exact `=x` or a substring.
+    Value { raw: String, exact: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -264,7 +282,8 @@ impl P {
 /// Chinese messages for the shelf editor. An empty query matches everything.
 pub fn parse(q: &str) -> Result<Query, String> {
     let toks = tokenize(q);
-    let simple = toks.iter().all(|t| matches!(t, Tok::Word(_) | Tok::Not));
+    // the instant search knows `-x` but not the `NOT` keyword
+    let simple = toks.iter().all(|t| matches!(t, Tok::Word(_) | Tok::Not)) && !q.split_whitespace().any(|w| w == "NOT");
     if toks.is_empty() {
         return Ok(Query { root: Node::All, simple: true, text: q.to_string() });
     }
@@ -323,6 +342,26 @@ fn boolish(v: &str) -> Option<bool> {
 
 /// One leaf token (`field:value` or a bare term).
 fn leaf(w: &str) -> Result<Node, String> {
+    if let Some(rest) = w.strip_prefix('#') {
+        if let Some(k) = rest.find(':').filter(|&k| k > 0 && rest[..k].chars().all(|c| c.is_alphanumeric() || c == '_')) {
+            let label = rest[..k].to_lowercase();
+            let mut val = rest[k + 1..].to_string();
+            let exact = val.starts_with('=') && !val.starts_with("=>") && !val.starts_with("=<");
+            if exact {
+                val.remove(0);
+            }
+            let val = val.trim_matches('"').to_string();
+            if val.is_empty() {
+                return Ok(Node::All);
+            }
+            if !exact {
+                if let Some(b) = boolish(&val) {
+                    return Ok(Node::Leaf(Leaf::Custom(label, CustomTest::Has(b))));
+                }
+            }
+            return Ok(Node::Leaf(Leaf::Custom(label, CustomTest::Value { raw: val, exact })));
+        }
+    }
     let (name, val) = match w.find(':') {
         Some(k) if k > 0 && w[..k].bytes().all(|b| b.is_ascii_alphabetic()) => (w[..k].to_ascii_lowercase(), w[k + 1..].trim_matches('"')),
         _ => (String::new(), ""),
@@ -697,6 +736,7 @@ impl Library {
                     }
                 })
             }
+            Leaf::Custom(label, test) => self.eval_custom(label, test),
             Leaf::Has(h, want) => {
                 let isbn: Vec<bool> = if *h == Has::Isbn {
                     let mut v = vec![false; n];
@@ -726,6 +766,120 @@ impl Library {
                 })
             }
         }
+    }
+}
+
+/// `op` + number (`>=4`, `<2.5`, `7`).
+fn num_cmp(raw: &str) -> Option<(search::Cmp, f64)> {
+    use search::Cmp;
+    let (op, rest) = [(">=", Cmp::Ge), ("<=", Cmp::Le), (">", Cmp::Gt), ("<", Cmp::Lt), ("=", Cmp::Eq)]
+        .into_iter()
+        .find_map(|(p, c)| raw.strip_prefix(p).map(|r| (c, r)))
+        .unwrap_or((Cmp::Eq, raw));
+    Some((op, rest.trim().trim_end_matches(['*', '★']).parse::<f64>().ok()?))
+}
+
+fn cmp_ok(op: &search::Cmp, v: f64, x: f64) -> bool {
+    use search::Cmp;
+    match op {
+        Cmp::Eq => (v - x).abs() < 1e-9,
+        Cmp::Lt => v < x,
+        Cmp::Le => v <= x + 1e-9,
+        Cmp::Gt => v > x,
+        Cmp::Ge => v + 1e-9 >= x,
+    }
+}
+
+fn truthy(v: &str) -> bool {
+    matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+}
+
+impl Library {
+    fn eval_custom(&self, label: &str, test: &CustomTest) -> Vec<u8> {
+        let n = self.len();
+        let mut out = vec![NO; n];
+        let Some(col) = self.custom.iter().find(|c| c.label.trim_start_matches('#').eq_ignore_ascii_case(label)) else { return out };
+        let dt = col.datatype.as_str();
+        // per-row: does any value match?
+        let mut any = vec![false; n];
+        let value_ok: Box<dyn Fn(&str) -> bool> = match test {
+            CustomTest::Has(want) => {
+                if dt == "bool" {
+                    let want = *want;
+                    Box::new(move |v: &str| truthy(v) == want)
+                } else {
+                    Box::new(|v: &str| !v.trim().is_empty())
+                }
+            }
+            CustomTest::Value { raw, exact } => match dt {
+                "int" | "float" | "rating" => match num_cmp(raw) {
+                    Some((op, x)) => {
+                        let scale = if dt == "rating" { 0.5 } else { 1.0 };
+                        Box::new(move |v: &str| v.trim().parse::<f64>().map(|y| cmp_ok(&op, y * scale, x)).unwrap_or(false))
+                    }
+                    None => Box::new(|_: &str| false),
+                },
+                "datetime" | "date" => match parse_date(raw) {
+                    Some(DateSpec::Abs(lo, hi)) => Box::new(move |v: &str| {
+                        let v = v.trim();
+                        let t = crate::parse_ts(&if v.len() == 10 { format!("{v} 00:00:00") } else { v.to_string() });
+                        !unknown_date(t) && t >= lo && t < hi
+                    }),
+                    _ => Box::new(|_: &str| false),
+                },
+                "bool" => {
+                    let want = boolish(raw).unwrap_or(truthy(raw));
+                    Box::new(move |v: &str| truthy(v) == want)
+                }
+                _ => {
+                    let q = crate::fold::fold(raw);
+                    let exact = *exact;
+                    Box::new(move |v: &str| {
+                        let f = crate::fold::fold(v);
+                        if exact {
+                            f == q
+                        } else {
+                            f.contains(&q)
+                        }
+                    })
+                }
+            },
+        };
+        for (r, v) in &col.values {
+            let r = *r as usize;
+            if r < n && !any[r] && value_ok(v) {
+                any[r] = true;
+            }
+        }
+        // `false` on a non-bool column (or a bool one): rows with no value count
+        let empty_matches = match test {
+            CustomTest::Has(want) => !*want,
+            _ => false,
+        };
+        if empty_matches {
+            let mut has = vec![false; n];
+            for (r, v) in &col.values {
+                if (*r as usize) < n && !v.trim().is_empty() {
+                    has[*r as usize] = true;
+                }
+            }
+            for r in 0..n {
+                if dt == "bool" {
+                    if any[r] || !has[r] {
+                        out[r] = PREFIX;
+                    }
+                } else if !has[r] {
+                    out[r] = PREFIX;
+                }
+            }
+            return out;
+        }
+        for r in 0..n {
+            if any[r] {
+                out[r] = PREFIX;
+            }
+        }
+        out
     }
 }
 

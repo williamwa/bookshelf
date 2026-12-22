@@ -670,6 +670,7 @@ pub use fold::fold;
 pub mod attach;
 pub mod fold;
 pub mod builder;
+pub mod calibre_query;
 pub mod folder;
 pub mod query;
 pub mod search;
