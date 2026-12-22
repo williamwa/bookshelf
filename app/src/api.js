@@ -238,3 +238,35 @@ export async function libWindowFiltered({ sort = 'added', query = '', offset = 0
   }
   return invoke('lib_window', { sort, query, offset, limit, filter: status })
 }
+// ---------------------------------------------------------------- reader prefs (slice 5 — reader)
+// Typography/theme/layout: a global set + optional per-book override (Rust: reader-prefs.json in the data dir).
+// readerPrefsGet(id) → {global: {...}|null, book: {...}|null}; readerPrefsSet(id|null, prefs|null) — null id = global,
+// null prefs on a book = drop its override.
+const LS_RPREFS = 'bs-reader-prefs-mock'
+const rpMock = () => { try { return JSON.parse(localStorage.getItem(LS_RPREFS)) || {} } catch { return {} } }
+export async function readerPrefsGet(id) {
+  if (!isTauri) { const m = rpMock(); return { global: m.global || null, book: id != null ? m.books?.[id] || null : null } }
+  return invoke('reader_prefs_get', { id: id ?? null })
+}
+export async function readerPrefsSet(id, prefs) {
+  if (!isTauri) {
+    const m = rpMock()
+    if (id == null) m.global = prefs || undefined
+    else { m.books ||= {}; if (prefs) m.books[id] = prefs; else delete m.books[id] }
+    try { localStorage.setItem(LS_RPREFS, JSON.stringify(m)) } catch {}
+    return
+  }
+  return invoke('reader_prefs_set', { id: id ?? null, prefs: prefs ?? null })
+}
+// macOS traffic lights while reading: windowButtons(visible) hides/shows them (Rust chrome::window_buttons, no-op
+// off macOS); windowButtonsInfo() → {hidden, fullscreen, center_y, right_x} in CSS px, or null (not macOS / browser).
+let wbLast = null
+export async function windowButtons(visible) {
+  if (!isTauri || wbLast === visible) return
+  wbLast = visible
+  try { await invoke('window_buttons', { visible }) } catch (e) { wbLast = null; throw e }
+}
+export async function windowButtonsInfo() {
+  if (!isTauri) return null
+  return invoke('reader_traffic_lights')
+}
