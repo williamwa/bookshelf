@@ -190,3 +190,8 @@ mark.rd-hl.flash{animation:rd-flash 1.2s}
 .rd-scope button.on{color:var(--rfg);border-color:var(--rline);background:var(--rbg);font-weight:500}
 .rd-scope button:disabled{opacity:.4;cursor:default}
 .rd-filters .src.on{color:var(--racc)}
+
+/* macOS traffic lights (titleBarStyle Overlay): bar content starts past the zoom button, the bar is tall enough
+   for the buttons to sit centred in it, and the page/panels start below it (top safe area ≥ 40px) */
+.rd.tl .rd-top{padding-left:var(--rd-tl-l);height:var(--rd-top-h)}
+.rd.tl .rd-stage,.rd.tl .rd-panel{top:var(--rd-top-h)}

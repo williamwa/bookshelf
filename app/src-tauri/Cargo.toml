@@ -20,3 +20,8 @@ bs-pdf = { path = "../../crates/bs-pdf" }
 tauri = { version = "2", features = [] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 tauri-plugin-dialog = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSResponder", "NSView", "NSControl", "NSButton"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "objc2-core-foundation"] }

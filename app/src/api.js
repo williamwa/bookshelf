@@ -242,3 +242,15 @@ export async function readerPrefsSet(id, prefs) {
   }
   return invoke('reader_prefs_set', { id: id ?? null, prefs: prefs ?? null })
 }
+// macOS traffic lights while reading: windowButtons(visible) hides/shows them (Rust chrome::window_buttons, no-op
+// off macOS); windowButtonsInfo() → {hidden, fullscreen, center_y, right_x} in CSS px, or null (not macOS / browser).
+let wbLast = null
+export async function windowButtons(visible) {
+  if (!isTauri || wbLast === visible) return
+  wbLast = visible
+  try { await invoke('window_buttons', { visible }) } catch (e) { wbLast = null; throw e }
+}
+export async function windowButtonsInfo() {
+  if (!isTauri) return null
+  return invoke('reader_traffic_lights')
+}

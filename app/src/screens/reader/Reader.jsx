@@ -2,7 +2,7 @@
 // Content: real file via foliate-js when bookfile:// serves it; otherwise the built-in demo book.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { get, goBack, nav, openOverlay } from '../../store.js'
-import { annDel, annPut, bookDetail, bookFileUrl, readerPrefsGet, readerPrefsSet, readingGet, saveProgress } from '../../api.js'
+import { annDel, annPut, bookDetail, bookFileUrl, readerPrefsGet, readerPrefsSet, readingGet, saveProgress, windowButtons, windowButtonsInfo } from '../../api.js'
 import { Icon, toast, MOD } from '../../ui/kit.jsx'
 import { DemoEngine } from './demoEngine.js'
 import { FoliateEngine } from './foliateEngine.js'
@@ -365,8 +365,9 @@ export function Reader({ params = {} }) {
   // test hook for the `ui-reader` bench probe (bench mode only)
   if (window.__cfg?.mode === 'ui-reader') window.__bsReader = {
     eng, addHL, saveNote, bookmark, exit, runSearch, showResult, openSearch, closeSearch, exportNotes,
-    setTypo: p => setTypo(o => ({ ...o, ...p })), setScope: changeScope, flushPrefs,
-    get: () => ({ phase, src, hls, bms, loc, typo, scope, caps, toc, sres, sprog, scur, fn, tocOpen, leftTab }),
+    setTypo: p => setTypo(o => ({ ...o, ...p })), setScope: changeScope, flushPrefs, setTocOpen,
+    get: () => ({ phase, src, hls, bms, loc, typo, scope, caps, toc, sres, sprog, scur, fn, tocOpen, leftTab, idle, wb, wbState: { ...wbState.current }, panels: { tocOpen, notesOpen, side: !!side, typoOpen, bar: !!bar, noteFor: !!noteFor, fn: !!fn } }),
+    windowButtonsInfo,
   }
 
   // ---------- keyboard ----------
@@ -410,6 +411,29 @@ export function Reader({ params = {} }) {
     return () => { removeEventListener('keydown', k); removeEventListener('mousemove', w); removeEventListener('mousedown', w); clearTimeout(idleT.current) }
   }, [])
 
+  // ---------- macOS traffic lights (close/min/zoom) ----------
+  // They float over the window (titleBarStyle Overlay): fade them with our own chrome while reading, never while a
+  // panel/popover is open, and give them back on the way out. Native fullscreen hides them itself → hands off.
+  const [wb, setWb] = useState(null)              // {hidden, fullscreen, center_y, right_x} | null (not macOS)
+  const wbState = useRef({ calls: 0, err: null, visible: true })
+  useEffect(() => {
+    let alive = true
+    const q = () => windowButtonsInfo().then(i => { if (alive) setWb(i || null) }).catch(() => {})
+    q(); addEventListener('resize', q)
+    return () => {
+      alive = false; removeEventListener('resize', q)
+      windowButtons(true).catch(e => console.warn('window_buttons', e))
+    }
+  }, [])
+  const panelOpen = !!(tocOpen || notesOpen || side || typoOpen || bar || noteFor || fn)
+  const hideButtons = idle && !panelOpen && !wb?.fullscreen
+  useEffect(() => {
+    if (wb?.fullscreen) return
+    const st = wbState.current
+    st.calls++; st.visible = !hideButtons
+    windowButtons(!hideButtons).then(() => { st.err = null }, e => { st.err = String(e); console.warn('window_buttons', e) })
+  }, [hideButtons, wb?.fullscreen])
+
   cbRef.current = {
     relocate: l => { setLoc(l); queueProgress(l) },
     select: ({ rect, text }) => { setFn(null); setBar({ mode: 'new', rect, text }) },
@@ -428,7 +452,9 @@ export function Reader({ params = {} }) {
   const isDemo = src?.kind === 'demo'
   const [hlKeysA, hlKeysB = ''] = t('选中后按 {keys} 直接高亮').split('{keys}')
 
-  return <div className={cls} data-t={typo.theme} style={{ '--rbg': th.bg, '--rfg': th.fg }}>
+  // keep the top bar clear of the traffic lights: left inset past the zoom button, bar tall enough to centre them
+  const tl = wb && !wb.fullscreen ? { '--rd-tl-l': Math.max(78, Math.round(wb.right_x + 14)) + 'px', '--rd-top-h': Math.max(46, Math.round(wb.center_y * 2)) + 'px' } : null
+  return <div className={cls + (tl ? ' tl' : '')} data-t={typo.theme} style={{ '--rbg': th.bg, '--rfg': th.fg, ...tl }}>
     <header className="rd-top" data-tauri-drag-region>
       <button className="rd-tbtn" title={t('返回（Esc）')} onClick={exit}><Icon name="back" />{t('书库')}</button>
       <button className={'rd-tbtn' + (tocOpen && leftTab === 'toc' ? ' on' : '')} title={t('目录（T）')} onClick={() => { if (tocOpen && leftTab !== 'toc') setLeftTab('toc'); else { setLeftTab('toc'); setTocOpen(v => !v) } }}><Icon name="toc" /></button>
