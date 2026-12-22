@@ -192,6 +192,17 @@ CREATE TABLE suggestion(
 CREATE UNIQUE INDEX suggestion_fp ON suggestion(coalesce(book_id, 0), fingerprint);
 CREATE INDEX suggestion_state ON suggestion(state, rule);
 "#,
+    // ---- F-207 smart shelves & lists (M2 slice 4) — self-contained block,
+    // renumber freely when merging with other slices' migrations.
+    // `position` orders the sidebar; `builtin` names a seeded shelf
+    // ('recent' | 'reading' | 'unread' | 'nocover' | 'nometa'), see shelves.rs.
+    r#"
+ALTER TABLE shelf ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shelf ADD COLUMN builtin TEXT;
+CREATE INDEX IF NOT EXISTS shelf_book_book ON shelf_book(book_id);
+CREATE INDEX IF NOT EXISTS shelf_book_pos ON shelf_book(shelf_id, position);
+"#,
+    // ---- end F-207
 ];
 
 pub fn version(c: &Connection) -> Result<i64> {

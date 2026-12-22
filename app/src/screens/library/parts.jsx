@@ -5,6 +5,7 @@ import { hash } from '../../mock.js'
 import { GenCover, Icon, wip, MOD, isMac } from '../../ui/kit.jsx'
 import { nav, get, openOverlay } from '../../store.js'
 import { canEdit, startEdit, trashBooks } from './edit.js'
+import { listMenu, menuIds, removeFromList, shelfOfFilter } from './shelves.js'
 import { t, tn } from '../../i18n.js'
 
 // ---- rows seen by the library view (id → {id,title,authors,cover,v}); lets the inspector paint instantly ----
@@ -143,6 +144,7 @@ export function ReadingCell({ id }) {
 }
 
 /** Context-menu items for a book (W4 ContextMenu contract: {label, icon?, kbd?, run} | {sep:true}). */
+const curList = () => { const r = get().route, s = r.name === 'library' && shelfOfFilter(r.params.filter); return s?.kind === 'manual' ? s : null }
 export function bookMenu(row, n = 1) {
   const multi = n > 1
   const own = canEdit()
@@ -158,7 +160,8 @@ export function bookMenu(row, n = 1) {
         : { label: t('联网补全元数据…'), icon: 'search', run: () => openOverlay('online', { id: row.id }) },
     ] : []),
     { label: t('转换格式'), icon: 'sync', run: () => wip(t('转换格式')) },
-    { label: t('加入书单…'), icon: 'list', kbd: MOD + 'L', run: () => wip(t('加入书单')) },
+    { label: t('加入书单…'), icon: 'list', kbd: MOD + 'L', run: () => listMenu(menuIds(row)) },
+    ...(curList() ? [{ label: multi ? tn('从书单移除 {n} 本', n) : t('从书单移除'), icon: 'x', run: () => removeFromList(curList(), menuIds(row)) }] : []),
     { sep: true },
     { label: isMac ? t('在 Finder 中显示') : t('在文件夹中显示'), icon: 'folder', run: () => wip(isMac ? t('在 Finder 中显示') : t('在文件夹中显示')) },
     { sep: true },

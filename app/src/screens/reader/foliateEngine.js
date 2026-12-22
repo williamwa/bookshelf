@@ -8,7 +8,7 @@
 //   selection/highlights: hasSelection() clearSelection() highlight(color) recolor(id,c) setNote(id,has) remove(id)
 //                         reveal(id) flash(id) isDrawn(id)
 //   bookmarks: here() isHere(cfi)
-//   search(query, {onProgress, onResults}) → results[{cfi, pre, match, post, label}]; showResult(r); clearSearch()
+//   search(query, {onProgress, onResults, index?}) → results[{cfi, pre, match, post, label}]; showResult(r); clearSearch()
 //   footnotes: link clicks on note references call cb.footnote({rect, text, href}); followLink(href) navigates.
 //   introspection for probes/regression: caps, contents(), sections(), selectRange(index, range), cfiOf(index, range),
 //                         resolve(cfi) → {index, range, text}, textOf(index)
@@ -413,17 +413,21 @@ export class FoliateEngine {
   // ---------- in-book search ----------
   /** Search the whole book. Matches are outlined in the text as sections render. Returns all results,
    *  or null if superseded by another search / clearSearch(). onResults gets the growing list. */
-  async search(query, { onProgress, onResults } = {}) {
+  async search(query, { onProgress, onResults, index } = {}) {
     const gen = ++this.searchGen
     const results = []
     if (!this.caps?.search || !query?.trim()) { this.view?.clearSearch(); return results }
-    const iter = this.view.search({ query: query.trim(), draw: this.Overlayer.outline, drawOptions: { color: '#C2410C', width: 2, radius: 3 } })
+    const iter = this.view.search({ query: query.trim(), ...(Number.isInteger(index) ? { index } : {}), draw: this.Overlayer.outline, drawOptions: { color: '#C2410C', width: 2, radius: 3 } })
     for await (const r of iter) {
       if (gen !== this.searchGen) return null
       if (r === 'done') break
       if (r.progress != null) onProgress?.(r.progress)
       if (r.subitems) {
         for (const s of r.subitems) results.push({ cfi: s.cfi, pre: s.excerpt?.pre || '', match: s.excerpt?.match || '', post: s.excerpt?.post || '', label: (r.label || '').trim() })
+        onResults?.(results.slice())
+        if (results.length >= MAX_RESULTS) break
+      } else if (r.cfi) {   // single-section search (index) yields matches directly
+        results.push({ cfi: r.cfi, pre: r.excerpt?.pre || '', match: r.excerpt?.match || '', post: r.excerpt?.post || '', label: '' })
         onResults?.(results.slice())
         if (results.length >= MAX_RESULTS) break
       }

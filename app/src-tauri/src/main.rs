@@ -39,6 +39,8 @@ mod inbox;
 mod reading;
 mod search;
 mod userdata;
+mod shelves;
+mod fts;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -408,8 +410,9 @@ async fn lib_window(
 ) -> Result<WindowResp, String> {
     let t = Instant::now();
     let status = search::status_set(&state, filter.as_deref())?;
+    let is_shelf = filter.as_deref().is_some_and(|f| f.starts_with("shelf:"));
     // Fast path: default view, index still loading, window inside the first rows.
-    if state.loaded.get().is_none() && sort == "added" && query.trim().is_empty() && status.is_none() {
+    if state.loaded.get().is_none() && sort == "added" && query.trim().is_empty() && status.is_none() && !is_shelf {
         let f = state.wait_fast()?;
         if state.loaded.get().is_none() && offset < f.rows.len() && (offset + limit <= f.rows.len() || f.rows.len() == f.total) {
             let rows = f.rows[offset..(offset + limit).min(f.rows.len())]
@@ -422,6 +425,8 @@ async fn lib_window(
         }
     }
     state.wait_lib()?;
+    let shelf = shelves::selection(&state, filter.as_deref())?;
+    let qc = search::qctx(&state, query.trim())?;
     let mut v = state.view.lock().unwrap();
     // Read the index under the view lock so a concurrent reload can't pair
     // an old index with a new view (or the reverse).
@@ -431,18 +436,26 @@ async fn lib_window(
         *v = View { gen: l.gen, ..View::default() };
         v.sorts.insert("added".into(), l.added.clone());
     }
-    let key = (sort.clone(), query.trim().to_string() + &search::filter_key(filter.as_deref(), status.as_ref()));
+    let key = (
+        sort.clone(),
+        query.trim().to_string() + &search::filter_key(filter.as_deref(), status.as_ref()) + &qc.key + shelf.as_ref().map_or("", |s| &s.key),
+    );
     if v.key != key || v.rows.is_empty() {
-        let perm = match v.sorts.get(&sort) {
+        // "list": a manual list's own order (other filters: recently added)
+        let sort_by = if sort == "list" { "added".to_string() } else { sort.clone() };
+        let perm = match v.sorts.get(&sort_by) {
             Some(p) => p.clone(),
             None => {
                 let coll = bs_calibre::sort::collator("zh");
-                let p = Arc::new(lib.sorted_ranked(sort_key(&sort), l.ranks(), &coll));
-                v.sorts.insert(sort.clone(), p.clone());
+                let p = Arc::new(lib.sorted_ranked(sort_key(&sort_by), l.ranks(), &coll));
+                v.sorts.insert(sort_by.clone(), p.clone());
                 p
             }
         };
-        v.rows = search::rows(lib, &perm, query.trim(), status.as_ref());
+        v.rows = match &shelf {
+            Some(s) => s.rows(lib, &perm, search::tiers(lib, query.trim(), &qc), sort == "list" && s.is_list()),
+            None => search::rows(lib, &perm, query.trim(), status.as_ref(), &qc),
+        };
         v.key = key;
     }
     let total = v.rows.len();
@@ -1017,7 +1030,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![lib_window, book_detail, libraries, library_add, library_switch, library_remove, bench_config, bench_report, bench_log, ann_save, ann_load, reading::reading_get, reading::reading_progress, reading::reading_status, reading::ann_put, reading::ann_del, reading::reading_list, reading::notes_list, reading::save_text, reader::reader_prefs_get, reader::reader_prefs_set, reader::reader_traffic_lights, chrome::window_buttons,
             chrome::shot_capture, chrome::open_external, bookshelf::shelf_create, bookshelf::shelf_status, bookshelf::shelf_import_preview, bookshelf::shelf_import_start, bookshelf::shelf_import_resume, bookshelf::shelf_import_cancel, bookshelf::shelf_jobs, bookshelf::shelf_job_items, bookshelf::shelf_book, bookshelf::shelf_update, bookshelf::shelf_trash, bookshelf::shelf_restore, bookshelf::shelf_trash_list, bookshelf::shelf_trash_empty, bookshelf::shelf_undo, bookshelf::shelf_redo, bookshelf::shelf_history, bookshelf::shelf_tidy,
             bookshelf::shelf_edit, bookshelf::shelf_batch,
-            inbox::shelf_inbox_settings_get, inbox::shelf_inbox_settings_set, inbox::shelf_inbox_list, inbox::shelf_inbox_count, inbox::shelf_inbox_scan, inbox::shelf_inbox_accept, inbox::shelf_inbox_accept_rule, inbox::shelf_inbox_reject, inbox::shelf_locks_get, inbox::shelf_locks_set, inbox::shelf_merge, inbox::shelf_set_cover, inbox::shelf_online_lookup, inbox::shelf_online_cover, inbox::shelf_online_apply])
+            inbox::shelf_inbox_settings_get, inbox::shelf_inbox_settings_set, inbox::shelf_inbox_list, inbox::shelf_inbox_count, inbox::shelf_inbox_scan, inbox::shelf_inbox_accept, inbox::shelf_inbox_accept_rule, inbox::shelf_inbox_reject, inbox::shelf_locks_get, inbox::shelf_locks_set, inbox::shelf_merge, inbox::shelf_set_cover, inbox::shelf_online_lookup, inbox::shelf_online_cover, inbox::shelf_online_apply,
+            shelves::shelves_list, shelves::shelves_preview, shelves::shelves_create, shelves::shelves_update, shelves::shelves_delete, shelves::shelves_order, shelves::shelves_add, shelves::shelves_remove, shelves::shelves_reorder, shelves::shelves_of_book,
+            fts::fts_status, fts::fts_build, fts::fts_cancel, fts::fts_delete, fts::fts_search])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

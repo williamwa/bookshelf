@@ -176,6 +176,12 @@ impl Store {
         Self { db: Mutex::new(c) }
     }
 
+    /// The connection, for sibling modules that keep their own tables in
+    /// this file (`shelves`: lists and smart shelves of read-only libraries).
+    pub fn with<T>(&self, f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>) -> R<T> {
+        f(&mut self.db.lock().unwrap()).map_err(e)
+    }
+
     /// Insert the book row if missing and refresh its snapshot.
     fn touch_book(c: &Connection, b: &BookRef) -> R<()> {
         c.execute(

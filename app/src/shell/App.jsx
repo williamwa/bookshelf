@@ -11,7 +11,7 @@ import { onLibraryChanged, isTauri, inboxCount, onInboxChanged } from '../api.js
 
 // Shelves, smart shelves, devices and the inbox count are demo data until their
 // backends land (M2/M3); the real app shows only what is real.
-const shelves = isTauri ? [] : mock.shelves, smartShelves = isTauri ? [] : mock.smartShelves, devices = isTauri ? [] : mock.devices
+const devices = isTauri ? [] : mock.devices
 import { t, tn, fmtNum } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
@@ -29,6 +29,8 @@ import { Shortcuts } from '../ui/Shortcuts.jsx'
 import { ContextMenu } from '../ui/ContextMenu.jsx'
 import { MergeDialog } from '../screens/inbox/MergeDialog.jsx'
 import { OnlineDialog } from '../screens/inbox/OnlineDialog.jsx'
+import { ShelvesSection, ShelfEditor } from './Shelves.jsx'
+import { useShelves, shelfOfFilter, shelfLabel } from '../screens/library/shelves.js'
 
 const SCREENS = {
   home: { Main: Home, crumb: () => t('首页') },
@@ -40,10 +42,10 @@ const SCREENS = {
   reader: { Main: Reader, full: true },
   onboarding: { Main: Onboarding, full: true },
 }
-const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, export: ExportDialog, contextmenu: ContextMenu, merge: MergeDialog, online: OnlineDialog }
+const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, export: ExportDialog, contextmenu: ContextMenu, merge: MergeDialog, online: OnlineDialog, shelf: ShelfEditor }
 
 const libFilters = () => ({
-  all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),
+  content: t('全文搜索'), all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),
   authors: t('作者|plural'), series: t('丛书'), tags: t('标签'), trash: t('废纸篓'),
 })
 
@@ -99,6 +101,7 @@ function Toolbar({ crumb, route, hasInsp }) {
   const back = useStore(s => s.back.length), fwd = useStore(s => s.fwd.length)
   const query = useStore(s => s.query), theme = useStore(s => s.theme), inspector = useStore(s => s.inspector)
   const sub = route.name === 'library' ? libFilters()[route.params.filter] || shelfName(route.params.filter) : route.params.title
+  useShelves()
   const dark = document.documentElement.dataset.theme === 'dark'
   return <header className="titlebar" data-tauri-drag-region>
     {isMac && <div className="tb-lights" style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
@@ -120,7 +123,7 @@ function Toolbar({ crumb, route, hasInsp }) {
     </div>
   </header>
 }
-const shelfName = k => [...shelves, ...smartShelves].find(s => s.id === k)?.name
+const shelfName = k => { const s = shelfOfFilter(k); return s && shelfLabel(s) }
 
 function useInboxCount() {
   const lib = useStore(s => s.lib)
@@ -161,10 +164,7 @@ function Sidebar({ route }) {
     <Item icon="user" label={t('作者|plural')} name="library" params={{ filter: 'authors' }} />
     <Item icon="series" label={t('丛书')} name="library" params={{ filter: 'series' }} />
     <Item icon="tag" label={t('标签')} name="library" params={{ filter: 'tags' }} />
-    {shelves.length > 0 && <h6>{t('书单')}</h6>}
-    {shelves.map(s => <Item key={s.id} icon="list" label={s.name} name="library" params={{ filter: s.id }} n={s.n} />)}
-    {smartShelves.length > 0 && <h6>{t('智能书架')}</h6>}
-    {smartShelves.map(s => <Item key={s.id} icon="smart" label={s.name} name="library" params={{ filter: s.id }} />)}
+    <ShelvesSection route={route} />
     {devices.length > 0 && <h6>{t('设备')}</h6>}
     {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind === 'usb'} />)}
     <div style={{ height: 12 }} />
