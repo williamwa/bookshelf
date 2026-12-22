@@ -52,6 +52,7 @@ mod kindle;
 mod convert;
 mod export;
 mod devices;
+mod menu;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -1003,6 +1004,8 @@ fn main() {
     builder
         .plugin(hardening::nav_guard())
         .manage(state)
+        .manage(menu::MenuState::default())
+        .on_menu_event(menu::on_event)
         .setup(move |app| {
             // A bare (unbundled) binary started from a terminal/harness is not
             // activated on macOS; WebKit then reports visibility=hidden and
@@ -1077,7 +1080,8 @@ fn main() {
             prefs::prefs_get, prefs::prefs_set, jobs::jobs_list, jobs::job_cancel, jobs::job_retry, jobs::job_errors, jobs::jobs_clear, reading::reading_stats,
             crash::crash_report_js, crash::crash_list, crash::crash_get, crash::crash_delete, crash::crash_open_folder, updates::update_status, updates::update_check, updates::update_install,
             kindle::kindle_config_get, kindle::kindle_config_set, kindle::kindle_test, kindle::kindle_send, convert::convert_info, convert::convert_start, export::notes_export,
-            devices::devices_list, devices::device_books, devices::device_send, devices::device_delete, devices::device_import, devices::device_eject, devices::device_forget, devices::device_converter])
+            devices::devices_list, devices::device_books, devices::device_send, devices::device_delete, devices::device_import, devices::device_eject, devices::device_forget, devices::device_converter,
+            menu::menu_set, menu::menu_state])
         .run(ctx)
         .expect("error while running tauri application");
 }

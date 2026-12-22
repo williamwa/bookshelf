@@ -34,6 +34,8 @@ export function set(patch) {
   try { localStorage.setItem('bs-ui', JSON.stringify(Object.fromEntries(PERSIST.map(k => [k, state[k]])))) } catch {}
   subs.forEach(f => f())
 }
+/** Plain subscription (non-React callers, e.g. the native menu). Returns unsubscribe. */
+export const subscribe = f => (subs.add(f), () => subs.delete(f))
 export function useStore(sel = s => s) {
   return useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => sel(state))
 }

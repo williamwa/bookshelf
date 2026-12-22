@@ -5,6 +5,7 @@ import '../styles/base.css'
 import { useStore, set, get, nav, goBack, goFwd, openOverlay, closeOverlay } from '../store.js'
 import { Icon, Toaster, MOD, isMac } from '../ui/kit.jsx'
 import { handleKey } from '../commands.js'
+import { initMenu, menuOwnsKey } from './menu.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
 import { onLibraryChanged, isTauri, inboxCount, onInboxChanged } from '../api.js'
 
@@ -61,9 +62,11 @@ export function App() {
 
   useEffect(() => { refreshLibs(); return onLibraryChanged(() => refreshLibs()) }, [])
   useEffect(() => { initDevices() }, [])
+  useEffect(() => { initMenu() }, [])
 
   useEffect(() => {
     const onKey = e => {
+      if (menuOwnsKey(e)) return // macOS: the native menu item handles it (shell/menu.js), once
       if (handleKey(e)) return
       const mod = e.metaKey || e.ctrlKey
       if (!mod) { if (e.key === 'Escape' && get().overlay) { closeOverlay(); e.preventDefault() } return }
