@@ -549,3 +549,78 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 - Calibre 的 `annotations` 里非 EPUB 格式（PDF 等）的标注不迁移，只计数。
 - 合并进一个已有书库时，不会和已有的书做内容去重：同一本书如果已经导入过，迁移后会出现两份。
 - 报告界面最多显示 50 条跳过或警告、30 条不一致。完整内容在 `.bookshelf/reports/`。
+
+## Slice 7 — 活动中心、更新与崩溃报告脚手架、修补（2026-12-22）
+
+分支 `m2/activity-polish`（基于 `m2/integrate`）。
+
+### 待 William 确认
+
+- **D16 自动更新**：需要你生成 minisign 密钥对、把私钥放进 CI secret、提供更新清单地址（推荐 GitHub Releases 的 `latest.json`）。步骤和 JSON 格式见 [DECISIONS-FOR-WILLIAM D16](DECISIONS-FOR-WILLIAM.md)。没配置之前，更新功能完全不启用。
+- **D17 崩溃报告后端**：现在只存本机、不上传。可选的后端（GlitchTip、自托管 Sentry）见 D17。
+
+### 完成了什么
+
+- **F-210 活动中心**
+  - Rust 任务登记表 `app/src-tauri/src/jobs.rs`，用适配层接入现有任务，没有重写各模块。接入的任务有：导入、Calibre 迁移、全文索引、待整理检查、联网查询元数据、导入后联网补全。
+  - 每个任务记录状态、进度、开始和结束时间、错误列表和摘要，持久化到 `<数据目录>/activity.json`，最多保留 200 条。重启时，正在运行的任务会标记为“已中断”。
+  - 支持的操作：
+    - 取消：导入、迁移、全文索引、联网补全；
+    - 重试：导入和迁移的失败项（新增 `bs_library::Shelf::retry_failed`），也能继续已中断的任务；全文索引和待整理检查重新运行；
+    - 查看错误：导入和迁移从数据库读出逐项错误；
+    - 打开迁移报告：`MigratePanel` 新增 `report` 参数。
+  - 界面：工具栏的“活动”按钮显示进行中的任务数，点开是任务面板，可以清除已结束的记录。首页也有入口。
+  - 完成提示：耗时 ≥5 秒的任务结束时，如果所在页面自己没有提示，会弹应用内 toast。系统通知默认关闭，在 设置 › 通用 打开；只在窗口不在前台时发送，bench 运行时不发。
+  - 没有“封面生成”任务：封面是 `cover://` 按需生成的，没有后台批量任务，所以不进活动中心。
+- **F-211 更新与崩溃报告（脚手架）**
+  - 自动更新：接入了 `tauri-plugin-updater`。公钥和地址来自 `tauri.conf.json` 的 `plugins.updater`，或构建时的环境变量 `BS_UPDATER_PUBKEY` / `BS_UPDATER_ENDPOINT`（支持 `{{channel}}`）。两者都没有时，插件不注册。
+  - 设置 › 高级 › 更新：当前版本、检查更新、下载并重启、通道（稳定版/测试版）、自动检查开关（没配置时不可用）。
+  - 崩溃报告默认关闭。打开后：
+    - Rust panic hook 和前端 `error` / `unhandledrejection` 写入 `<数据目录>/crash-reports/`，最多保留 50 份，每个会话最多记录 20 个 JS 错误；
+    - 默认保存去敏版本：home 目录替换为 `~`，书名号和引号里的内容、绝对路径、电子书文件名都替换掉；原文另存为 `.private.json`，只有用户对单份报告勾选“包含书名与路径”时才显示；
+    - 设置页可以查看、复制、删除单份或全部报告，也可以打开报告文件夹；
+    - 不上传任何内容。
+  - App 偏好存在 `app/src-tauri/src/prefs.rs`（`<数据目录>/app-prefs.json`），包括界面语言、系统通知、崩溃报告、更新通道和自动检查。
+- **修补**
+  - 首页全部换成真实数据：
+    - 读书统计来自 userdata 新增的 `read_log`（按分钟记录）和 `finished` 表，包括最近 7 天每日阅读分钟、连续阅读天数、今年读完和累计读完；
+    - 书单和智能书架来自真实列表；
+    - 待整理显示真实数量；
+    - 新增活动入口。
+  - 排序跟随界面语言：
+    - Rust 端新增 `bs_calibre::sort::sort_locale`，中文用拼音，zh-TW 和 zh-HK 用笔画；切换语言后，后台用新的 collator 重建排名，不重新加载书库；
+    - JS 端新增 `collate()`（`Intl.Collator(uiLocale())`），用于书库分组和 mock。
+  - 列表视图在窄宽度下用容器查询依次隐藏低优先级的列：标签 → 丛书 → 评分 → 添加日期 → 进度。格式列一直保留，不再被截断。
+  - RTL：`reader.css` 中的面板、弹层和工具栏改用逻辑属性，阿拉伯语下目录面板在右侧。翻页边缘、进度条和双页排版跟随书的方向，保持物理方向。`app.css` 同样改了。
+  - 笔记页的章节标签：
+    - 合并 TOC 标签里的换行和多余空格；
+    - 旧数据中以中文存下的兜底标签“第 N 节”，改为按界面语言显示；
+    - 章节为空时不显示空的分组标题；
+    - 排序的平局判断只取标签里的第一个数字（以前会把所有数字拼起来，例如 “第 3 章 · 1984” 被当成 31984）。
+  - 文件夹书库中 MOBI/AZW3 的书名改从 MOBI 头和 EXTH 读取（以前用的是文件名）。
+  - 仓库根目录加了 GPL-3.0 `LICENSE`；各处 license 字段本来就是 `GPL-3.0-or-later`。
+- 英文文案放在 `app/src/i18n/incoming/activity.en.json`（77 条）。`node scripts/i18n.mjs --check` 显示英文覆盖率 100%。
+
+### 测试与测量
+
+- `cargo test`（app）：13 个测试通过，新增的有：`jobs::notification_text`、`crash::scrubs_paths_titles_and_files`、`userdata::reading_stats`（时区和连续天数）。
+- `bs-calibre`：`sort` 4 个测试通过（新增 `ui_language_picks_collation`），`folder` 6 个通过（新增 `mobi_title_from_header`）。
+- `bs-library`：新增 `retry_failed_items` 测试，通过。
+- `pnpm tauri build --no-bundle` 和 `vite build` 都通过。
+- `bench/run.py --profile smoke --only app-startup,app-library,app-search`（窗口不可见）：
+  - 首屏封面 p95 383ms（PASS）；
+  - 即时搜索 p95 28ms（PASS）；
+  - 启动时不加载 PDFium（PASS）；
+  - app-library 的迁移阶段 7/7 通过（500 本，5.96s，覆盖率 100%，再跑 62ms 全部未变），迁移现在经过任务登记表；
+  - 本机没有语料，app-library 的导入阶段跳过。
+- `bench/shots.py --i18n --langs ar`（用合成书库 `bench/tmp/ci-lib`）：
+  - 10 个场景截图正常。阿拉伯语下工具栏的活动按钮、首页统计卡片、列表窄宽度列隐藏、设置页都按 RTL 排列；
+  - reader 场景超时，因为合成书库里没有真实的 EPUB 文件，与本次改动无关。
+
+### 已知限制 / 未做
+
+- 阿拉伯语等语言里，新文案在翻译完成之前会显示中文原文（incoming 英文合并进 en.json 后显示英文）。
+- 系统通知、更新下载安装、崩溃报告的 panic 路径都没有在真实窗口里手动验证过（按规定不打开窗口）；只有单元测试和编译检查。
+- 联网查询元数据（单本）记入活动中心，但不提供重试，因为它要从对话框发起。
+- 任务的错误文本来自各模块，目前是中文，界面上经过 `tErr` 显示。
+- `read_log` 只记录以后的阅读，首页统计从这个版本开始累积，不会回填。

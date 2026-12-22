@@ -264,15 +264,15 @@
 .lib{container-type:inline-size;container-name:lib}
 .lib .row>div:nth-child(8){text-overflow:clip}
 @container lib (max-width:900px){
-  .lib .cols{grid-template-columns:40px minmax(150px,2.2fr) minmax(90px,1fr) minmax(90px,1fr) 84px 96px minmax(84px,auto) 76px}
+  .lib .cols{grid-template-columns:40px minmax(150px,2.2fr) minmax(90px,1fr) minmax(90px,1fr) 84px 96px minmax(84px,auto) 84px}
   .lib .cols>:nth-child(5){display:none}
 }
 @container lib (max-width:780px){
-  .lib .cols{grid-template-columns:40px minmax(140px,2.2fr) minmax(90px,1fr) 84px 96px minmax(84px,auto) 72px}
+  .lib .cols{grid-template-columns:40px minmax(140px,2.2fr) minmax(90px,1fr) 84px 96px minmax(84px,auto) 84px}
   .lib .cols>:nth-child(4){display:none}
 }
 @container lib (max-width:660px){
-  .lib .cols{grid-template-columns:40px minmax(130px,2fr) minmax(80px,1fr) 92px minmax(80px,auto) 68px}
+  .lib .cols{grid-template-columns:40px minmax(130px,2fr) minmax(80px,1fr) 92px minmax(80px,auto) 84px}
   .lib .cols>:nth-child(6){display:none}
 }
 @container lib (max-width:560px){
