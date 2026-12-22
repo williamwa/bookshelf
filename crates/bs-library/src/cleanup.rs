@@ -127,27 +127,35 @@ pub fn clean_text(s: &str) -> String {
     }
 }
 
-fn rule_whitespace(b: &BookInput, out: &mut Vec<Sugg>) {
+/// Returns the book as it would be with these suggestions applied, so the
+/// next rule in the pipeline builds on it (accepting both applies cleanly).
+fn rule_whitespace(b: &BookInput, out: &mut Vec<Sugg>) -> BookInput {
+    let mut n = b.clone();
     let t = clean_text(&b.title);
     if t != b.title && !t.is_empty() {
         out.push(sugg("whitespace", "title", json!(b.title), json!(t), 0.95));
+        n.title = t;
     }
-    let a: Vec<String> = b.authors.iter().map(|x| clean_text(x)).collect();
+    let a: Vec<String> = b.authors.iter().map(|x| clean_text(x)).filter(|x| !x.is_empty()).collect();
     if a != b.authors {
         out.push(sugg("whitespace", "authors", json!(b.authors), json!(a), 0.95));
+        n.authors = a;
     }
     if !b.series.is_empty() {
         let s: Vec<(String, f64)> = b.series.iter().map(|(n, i)| (clean_text(n), *i)).collect();
         if s != b.series {
             out.push(sugg("whitespace", "series", series_json(&b.series), series_json(&s), 0.95));
+            n.series = s;
         }
     }
     if let Some(p) = &b.publisher {
         let c = clean_text(p);
         if &c != p {
             out.push(sugg("whitespace", "publisher", json!(p), json!(c), 0.95));
+            n.publisher = Some(c);
         }
     }
+    n
 }
 
 pub(crate) fn series_json(s: &[(String, f64)]) -> Value {
@@ -331,7 +339,7 @@ pub fn fix_author(a: &str) -> Vec<String> {
         .collect()
 }
 
-fn rule_author_order(b: &BookInput, out: &mut Vec<Sugg>) {
+fn rule_author_order(b: &BookInput, out: &mut Vec<Sugg>) -> BookInput {
     let mut fixed: Vec<String> = Vec::new();
     for a in &b.authors {
         for x in fix_author(a) {
@@ -345,7 +353,9 @@ fn rule_author_order(b: &BookInput, out: &mut Vec<Sugg>) {
         let mut s = sugg("author_order", "authors", json!(b.authors), json!(fixed), if split { 0.75 } else { 0.85 });
         s.note = Some(if split { "split".into() } else { "order".into() });
         out.push(s);
+        return BookInput { authors: fixed, ..b.clone() };
     }
+    b.clone()
 }
 
 // ------------------------------------------------------------------ file names
@@ -534,13 +544,26 @@ fn rule_weak(b: &BookInput, has_title_fix: bool, has_author_fix: bool, out: &mut
     out.push(Sugg { rule: "weak", field: None, old: json!(why), new: Value::Null, confidence: 0.4, note: Some(why.join(",")) });
 }
 
+/// Order in which accepted suggestions are applied (pipeline order).
+pub fn stage(rule: &str) -> u8 {
+    match rule {
+        "filename" => 0,
+        "whitespace" => 1,
+        "author_order" => 2,
+        "casing" => 3,
+        "language" => 4,
+        _ => 5,
+    }
+}
+
 /// Every per-book rule (not duplicates — see [`find_duplicates`]).
 pub fn book_rules(b: &BookInput) -> Vec<Sugg> {
     let mut out = Vec::new();
     rule_filename(b, &mut out);
-    rule_whitespace(b, &mut out);
-    rule_casing(b, &mut out);
-    rule_author_order(b, &mut out);
+    // pipeline: each rule's `old` is the previous rule's `new`
+    let b1 = rule_whitespace(b, &mut out);
+    let b2 = rule_author_order(&b1, &mut out);
+    rule_casing(&b2, &mut out);
     rule_language(b, &mut out);
     let tf = out.iter().any(|s| s.rule == "filename" && s.field == Some("title"));
     let af = out.iter().any(|s| s.field == Some("authors") && s.rule == "filename");

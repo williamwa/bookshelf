@@ -176,7 +176,7 @@ CREATE TABLE field_lock(
 -- duplicates, broken files, online lookups. Nothing here is applied until the
 -- user accepts it; rejected rows stay so the same suggestion never resurfaces.
 CREATE TABLE suggestion(
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, -- ids are never reused: the UI may hold stale ones
   book_id INTEGER REFERENCES book(id) ON DELETE CASCADE,  -- NULL: a failed import item
   kind TEXT NOT NULL CHECK(kind IN ('metadata','duplicate','broken','weak')),
   rule TEXT NOT NULL,                  -- 'filename' | 'casing' | 'author_order' | 'whitespace' | 'language' | 'duplicate' | 'broken' | 'weak' | 'online'

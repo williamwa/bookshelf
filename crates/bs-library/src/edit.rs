@@ -191,13 +191,13 @@ pub(crate) fn set_field(tx: &Transaction, id: i64, field: &str, v: &Value, devic
 
 // ------------------------------------------------------------------ log
 
-fn next_grp(tx: &Transaction) -> Result<i64> {
+pub(crate) fn next_grp(tx: &Transaction) -> Result<i64> {
     // a new action invalidates the redo stack
     tx.execute("DELETE FROM edit_log WHERE undone=1", [])?;
     Ok(tx.query_row("SELECT coalesce(max(grp), 0) + 1 FROM edit_log", [], |r| r.get(0))?)
 }
 
-fn log(tx: &Transaction, grp: i64, op: &str, book: i64, field: Option<&str>, before: &Value, after: &Value, state: &str) -> Result<()> {
+pub(crate) fn log(tx: &Transaction, grp: i64, op: &str, book: i64, field: Option<&str>, before: &Value, after: &Value, state: &str) -> Result<()> {
     tx.execute(
         "INSERT INTO edit_log(grp, ts, op, book_id, field, before, after, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![grp, now_ms(), op, book, field, before.to_string(), after.to_string(), state],
@@ -205,7 +205,7 @@ fn log(tx: &Transaction, grp: i64, op: &str, book: i64, field: Option<&str>, bef
     Ok(())
 }
 
-fn touch(tx: &Transaction, id: i64, now: i64) -> Result<()> {
+pub(crate) fn touch(tx: &Transaction, id: i64, now: i64) -> Result<()> {
     tx.execute("UPDATE book SET modified_at=?1, updated_at=?1 WHERE id=?2", params![now, id])?;
     Ok(())
 }
@@ -227,7 +227,7 @@ pub struct History {
 }
 
 impl Library {
-    fn write_opf(&self, ids: &[i64]) {
+    pub(crate) fn write_opf(&self, ids: &[i64]) {
         for &id in ids {
             let c = self.conn();
             let Ok(b) = read_book(&c, id) else { continue };
@@ -427,6 +427,7 @@ impl Library {
         let now = now_ms();
         let mut moves: Vec<(String, String)> = Vec::new();
         let mut renames: Vec<i64> = Vec::new();
+        let mut post: Vec<crate::merge::Post> = Vec::new(); // merge/cover file work (slice 5)
         {
             let mut c = self.conn();
             let tx = c.transaction()?;
@@ -461,6 +462,7 @@ impl Library {
                         tx.execute("UPDATE edit_log SET state='pending' WHERE id=?", [log_id])?;
                         renames.push(log_id);
                     }
+                    "add_file" | "cover" => post.push(crate::merge::replay_row(&tx, &op, book, &from, &to, undo)?),
                     _ => {}
                 }
             }
@@ -476,6 +478,7 @@ impl Library {
         for id in renames {
             finish_rename(self, id)?;
         }
+        crate::merge::finish(self, &post)?;
         self.write_opf(&info.books);
         Ok(Some(info))
     }
