@@ -16,6 +16,7 @@ import { t, tn, fmtNum } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
 import { ImportPanel } from '../screens/library/ImportPanel.jsx'
+import { MigratePanel } from '../screens/library/MigratePanel.jsx'
 import { BookPage } from '../screens/book/BookPage.jsx'
 import { Reader } from '../screens/reader/Reader.jsx'
 import { Home } from '../screens/home/Home.jsx'
@@ -38,7 +39,7 @@ const SCREENS = {
   reader: { Main: Reader, full: true },
   onboarding: { Main: Onboarding, full: true },
 }
-const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, export: ExportDialog, contextmenu: ContextMenu }
+const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: ImportPanel, migrate: MigratePanel, export: ExportDialog, contextmenu: ContextMenu }
 
 const libFilters = () => ({
   all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),

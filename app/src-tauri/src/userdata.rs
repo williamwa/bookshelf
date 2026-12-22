@@ -293,6 +293,33 @@ impl Store {
         Ok(a)
     }
 
+    /// Carry a book's reading data to another key (Calibre → Bookshelf
+    /// migration). Data already at the target wins: progress/status fill
+    /// only empty fields, annotations with the same id are kept. Returns
+    /// the number of annotations copied.
+    pub fn copy_book(&self, from_lib: &str, from_book: &str, to: &BookRef) -> R<usize> {
+        let c = self.db.lock().unwrap();
+        let src = c
+            .query_row("SELECT cfi, fraction, status, opened, updated FROM books WHERE lib=?1 AND book=?2", params![from_lib, from_book], |r| reading_of(r, 0))
+            .optional()
+            .map_err(e)?;
+        let Some(src) = src else { return Ok(0) };
+        Self::touch_book(&c, to)?;
+        c.execute(
+            "UPDATE books SET cfi=COALESCE(cfi, ?3), fraction=COALESCE(fraction, ?4), status=COALESCE(status, ?5), opened=COALESCE(opened, ?6), updated=COALESCE(updated, ?7)
+             WHERE lib=?1 AND book=?2",
+            params![to.lib, to.book, src.cfi, src.fraction, src.status, src.opened, src.updated],
+        )
+        .map_err(e)?;
+        let n = c
+            .execute(
+                &format!("INSERT OR IGNORE INTO anns(lib, book, {ANN_COLS}) SELECT ?3, ?4, {ANN_COLS} FROM anns WHERE lib=?1 AND book=?2"),
+                params![from_lib, from_book, to.lib, to.book],
+            )
+            .map_err(e)?;
+        Ok(n)
+    }
+
     pub fn delete(&self, lib: &str, book: &str, id: &str) -> R<bool> {
         let c = self.db.lock().unwrap();
         Ok(c.execute("DELETE FROM anns WHERE lib=?1 AND book=?2 AND id=?3", params![lib, book, id]).map_err(e)? > 0)

@@ -1,0 +1,16 @@
+/* Calibre → Bookshelf migration panel (MigratePanel.jsx); layout reuses .lib-imp from library.css */
+.lib-imp.mig .pad{padding:14px 18px}
+.mig-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.mig-stat{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.mig-stat b{font:600 18px var(--serif);font-variant-numeric:tabular-nums}
+.mig-stat span{font-size:12px;color:var(--text-2)}
+.mig-stat.warn{border-color:#D9A43A;background:#D9A43A1A}
+.mig-notes{margin:0 0 10px;padding-inline-start:18px;font-size:13px;line-height:1.7}
+.mig-notes .warn,.mig-notes.warn{color:#B07A12}
+.lib-imp.mig h4{margin:12px 0 4px;font-size:13px}
+.mig-cov{font:600 15px var(--serif);color:var(--accent)}
+.mig-cov.bad{color:#C0392B}
+.mig-raw{white-space:pre-wrap;font:12px/1.6 var(--mono, ui-monospace, monospace);margin:0}
+.mig-list{display:flex;flex-direction:column;gap:6px;padding:12px 18px}
+.mig-list .btn{justify-content:flex-start;gap:8px;max-width:100%}
+.mig-list .btn .muted{font-size:12px;min-width:0}

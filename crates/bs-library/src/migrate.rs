@@ -1602,16 +1602,9 @@ impl Library {
                 .optional()?
                 .unwrap_or(false);
             drop(c);
-            let on_disk = std::fs::read_dir(self.root().join(BOOKS))
-                .map(|rd| {
-                    rd.flatten().any(|e| {
-                        e.file_name()
-                            .to_string_lossy()
-                            .starts_with(&format!("{s} "))
-                    })
-                })
-                .unwrap_or(false);
-            if !used && !on_disk {
+            // (no scan of books/ here: O(n) per book. A stray dir with the
+            // same short id is caught by the exact-path check in migrate_new.)
+            if !used {
                 return Ok((b.uuid.clone(), s));
             }
         }
@@ -1656,8 +1649,12 @@ impl Library {
             fsx::write_atomic(&stage.join("cover.jpg"), jpg)?;
         }
         // 3) identity + names
-        let (uuid, short) = self.identity_for(b)?;
-        let dir = sanitize::book_dir(&short, &b.title);
+        let (mut uuid, mut short) = self.identity_for(b)?;
+        let mut dir = sanitize::book_dir(&short, &b.title);
+        if self.root().join(BOOKS).join(&dir).exists() {
+            (uuid, short) = self.fresh_id()?;
+            dir = sanitize::book_dir(&short, &b.title);
+        }
         let names: Vec<String> = b.authors.iter().map(|a| a.0.clone()).collect();
         let stem = sanitize::book_file_stem(&b.title, &names);
         let mut fnames: Vec<String> = Vec::new();
