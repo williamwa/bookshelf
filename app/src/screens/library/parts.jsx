@@ -3,7 +3,8 @@ import { memo, useEffect, useState, useSyncExternalStore } from 'react'
 import { bookDetail, coverUrl, onLibraryChanged, readingMeta, useReadingVersion } from '../../api.js'
 import { hash } from '../../mock.js'
 import { GenCover, Icon, wip, MOD, isMac } from '../../ui/kit.jsx'
-import { nav } from '../../store.js'
+import { nav, get } from '../../store.js'
+import { canEdit, startEdit, trashBooks } from './edit.js'
 import { t, tn } from '../../i18n.js'
 
 // ---- rows seen by the library view (id → {id,title,authors,cover,v}); lets the inspector paint instantly ----
@@ -144,17 +145,19 @@ export function ReadingCell({ id }) {
 /** Context-menu items for a book (W4 ContextMenu contract: {label, icon?, kbd?, run} | {sep:true}). */
 export function bookMenu(row, n = 1) {
   const multi = n > 1
+  const own = canEdit()
+  const ids = () => { const sel = get().selection; return multi && sel.includes(row.id) ? sel : [row.id] }
   return [
     { label: multi ? tn('打开（共选中 {n} 本）', n) : t('打开'), icon: 'book', kbd: '↵', run: () => nav('book', { id: row.id, title: row.title }) },
     { label: t('阅读'), icon: 'read', kbd: 'Space', run: () => nav('reader', { id: row.id, title: row.title }) },
     { sep: true },
     { label: multi ? tn('发送 {n} 本到设备', n) : t('发送到设备'), icon: 'dev', kbd: MOD + '⇧D', run: () => wip(t('发送到设备')) },
-    { label: multi ? tn('批量编辑 {n} 本', n) : t('编辑元数据'), icon: 'edit', kbd: 'F2', run: () => wip(t('编辑元数据')) },
+    { label: multi ? tn('批量编辑 {n} 本', n) : t('编辑元数据'), icon: 'edit', kbd: 'F2', run: () => startEdit(ids()) },
     { label: t('转换格式'), icon: 'sync', run: () => wip(t('转换格式')) },
     { label: t('加入书单…'), icon: 'list', kbd: MOD + 'L', run: () => wip(t('加入书单')) },
     { sep: true },
     { label: isMac ? t('在 Finder 中显示') : t('在文件夹中显示'), icon: 'folder', run: () => wip(isMac ? t('在 Finder 中显示') : t('在文件夹中显示')) },
     { sep: true },
-    { label: multi ? tn('删除 {n} 本', n) : t('删除'), icon: 'trash', kbd: '⌫', run: () => wip(t('删除')) },
+    { label: multi ? tn('删除 {n} 本', n) : t('删除'), icon: 'trash', kbd: '⌫', danger: true, disabled: !own, run: () => trashBooks(ids()) },
   ]
 }

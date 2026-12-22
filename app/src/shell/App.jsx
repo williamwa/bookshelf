@@ -42,7 +42,7 @@ const OVERLAYS = { palette: CommandPalette, shortcuts: Shortcuts, import: Import
 
 const libFilters = () => ({
   all: t('全部'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'),
-  authors: t('作者|plural'), series: t('丛书'), tags: t('标签'),
+  authors: t('作者|plural'), series: t('丛书'), tags: t('标签'), trash: t('废纸篓'),
 })
 
 export function App() {
@@ -122,6 +122,7 @@ const shelfName = k => [...shelves, ...smartShelves].find(s => s.id === k)?.name
 
 function Sidebar({ route }) {
   const total = useStore(s => s.libTotal)
+  const own = useStore(s => s.lib?.kind === 'bookshelf')
   const on = (name, params) => route.name === name && Object.entries(params).every(([k, v]) => route.params[k] === v)
   const Item = ({ icon, label, name, params = {}, n, badge, dot, match = params }) =>
     <div className={'nav' + (on(name, match) ? ' on' : '')}
@@ -151,6 +152,7 @@ function Sidebar({ route }) {
     {devices.length > 0 && <h6>{t('设备')}</h6>}
     {devices.map(d => <Item key={d.id} icon={d.kind === 'email' ? 'mail' : 'dev'} label={d.name} name="devices" params={{ id: d.id }} dot={d.connected && d.kind === 'usb'} />)}
     <div style={{ height: 12 }} />
+    {own && <Item icon="trash" label={t('废纸篓')} name="library" params={{ filter: 'trash' }} />}
     <Item icon="gear" label={t('设置')} name="settings" params={{ tab: 'general' }} match={{}} />
   </nav>
 }

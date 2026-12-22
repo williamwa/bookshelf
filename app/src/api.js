@@ -344,12 +344,33 @@ export function onImportProgress(cb) {
 /** Editable metadata: {id, uuid, title, title_sort, authors:[[name, sort]], series:[[name, idx]], tags, languages,
  *  identifiers:[[scheme, value]], publisher, pubdate, description, rating, files:[{format, name, size, sha256, role}], path, ...} */
 export async function shelfBook(id) { return isTauri ? invoke('shelf_book', { id }) : null }
-/** Update fields (see shelf_update in bookshelf.rs). Returns undo group or null if nothing changed. Never renames files. */
+/** Update fields `{title, title_sort, authors:[name], author_sort, series:[{name, index}], tags, languages,
+ *  identifiers:{scheme: value}, publisher, pubdate, description, rating:0-10}`. Returns undo group or null
+ *  if nothing changed. Never renames files. */
 export async function shelfUpdate(id, fields) { return isTauri ? invoke('shelf_update', { id, fields }) : null }
+/** Inspector save: fields as shelfUpdate plus optional new cover (absolute image path). One undo group. */
+export async function shelfEdit(id, fields, cover = null) { return isTauri ? invoke('shelf_edit', { id, fields, cover }) : null }
+/** Batch edit: `{set:{field: value}, add_tags:[], remove_tags:[], series:{name, start, step}}` over ids
+ *  (series index increments in ids order). One undo group, all-or-nothing. */
+export async function shelfBatch(ids, edit) { return isTauri ? invoke('shelf_batch', { ids, edit }) : null }
+/** Native confirm sheet (OK/Cancel with custom labels) → boolean. `window.confirm` is replaced by the dialog
+ *  plugin with an async version, so `if (!confirm(..))` never blocks; use this instead. */
+export async function askConfirm(message, { title = '', ok = t('好'), cancel = t('取消'), warning = false } = {}) {
+  if (!isTauri) return window.confirm(message)
+  const { ask } = await import('@tauri-apps/plugin-dialog')
+  return ask(message, { title, kind: warning ? 'warning' : 'info', okLabel: ok, cancelLabel: cancel })
+}
+/** Native picker for a cover image → path or null. */
+export async function pickCoverImage() {
+  if (!isTauri) return null
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const r = await open({ multiple: false, title: t('选择封面图片'), filters: [{ name: t('图片'), extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }] })
+  return Array.isArray(r) ? r[0] ?? null : r
+}
 /** Move books to the trash (undoable). */
 export async function shelfTrash(ids) { return isTauri ? invoke('shelf_trash', { ids }) : null }
 export async function shelfRestore(ids) { return isTauri ? invoke('shelf_restore', { ids }) : null }
-/** [{id, title, deleted_at}] */
+/** [{id, title, authors:[], deleted_at, formats:[], size}], newest first */
 export async function shelfTrashList() { return isTauri ? invoke('shelf_trash_list') : [] }
 /** Permanently delete the trash. Returns the number of books removed. */
 export async function shelfTrashEmpty() { return isTauri ? invoke('shelf_trash_empty') : 0 }

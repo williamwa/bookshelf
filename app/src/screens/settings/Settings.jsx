@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useStore, set, get, nav } from '../../store.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { devices, HL_COLORS } from '../../mock.js'
-import { isTauri, libWindow, shelfTidy, shelfTrashList, shelfTrashEmpty, shelfRestore } from '../../api.js'
+import { isTauri, libWindow, shelfTidy, shelfTrashList, askConfirm, shelfTrashEmpty, shelfRestore } from '../../api.js'
 import { switchLib, addLib, removeLib, openLibMenu, createLib } from '../../shell/libraries.js'
 import { t, tn, langOptions, setLang, langMeta } from '../../i18n.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
@@ -352,7 +352,7 @@ function ShelfTools() {
     catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
   }
   const empty = async () => {
-    if (!confirm(t('永久删除废纸篓中的 {n} 本书？此操作不能撤销。', { n: trash.length }))) return
+    if (!await askConfirm(t('永久删除废纸篓中的 {n} 本书？此操作不能撤销。', { n: trash.length }), { ok: t('清空废纸篓'), warning: true })) return
     try { const n = await shelfTrashEmpty(); toast(t('已永久删除 {n} 本书', { n })); load() } catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
   }
   const restoreAll = async () => {

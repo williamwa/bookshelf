@@ -1,17 +1,30 @@
 // Library inspector (W1): single book details / batch edit (UI.md §5.3) / library summary.
 import { useEffect, useMemo, useState } from 'react'
-import { useStore, set, nav, openOverlay } from '../../store.js'
-import { libWindow, readingMeta, readingGet, readingList, setReadingStatus, useReadingVersion } from '../../api.js'
+import { useStore, set, get, nav, openOverlay } from '../../store.js'
+import { libWindow, readingMeta, readingGet, readingList, setReadingStatus, useReadingVersion, shelfUpdate } from '../../api.js'
 import { HL_COLORS } from '../../mock.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rowById, rememberRows, useDetails, useLibEpoch, Stars, STATUS_T, fmtSize, ago, year, sanitize, bookMenu, authorsText } from './parts.jsx'
 import { t, tn, fmtNum } from '../../i18n.js'
+import { EditForm } from './EditForm.jsx'
+import { BatchForm, AddTag, addTags, removeTags, setRating } from './BatchEdit.jsx'
+import { readOnlyReason, startEdit, doneToast, fail, refreshHistory } from './edit.js'
 import './library.css'
 
 export function LibraryInspector() {
   const selection = useStore(s => s.selection)
+  const editing = useStore(s => s.editing)
+  const editable = useStore(s => s.lib?.kind === 'bookshelf')
+  const libId = useStore(s => s.lib?.id)
+  useEffect(() => { refreshHistory() }, [libId])
+  // leave edit mode when the selection moves away from the book being edited
+  useEffect(() => {
+    const e = get().editing
+    if (e != null && !(e === 'batch' ? selection.length > 1 : selection.length === 1 && selection[0] === e)) set({ editing: null })
+  }, [selection])
   let body
-  if (selection.length === 1) body = <Single id={selection[0]} key={selection[0]} />
+  if (selection.length === 1 && editable && editing === selection[0]) body = <EditForm id={selection[0]} key={'ed' + selection[0]} />
+  else if (selection.length === 1) body = <Single id={selection[0]} key={selection[0]} />
   else if (selection.length > 1) body = <Multi ids={selection} />
   else body = <Summary />
   return <div className="lib-insp">{body}</div>
@@ -49,9 +62,11 @@ function Single({ id }) {
       () => toast(next ? t('已标为「{status}」', { status: STATUS_T[k] }) : t('已清除阅读状态'), { icon: 'done', undo: () => setReadingStatus(id, prev) }),
       e => toast(t('保存失败：{err}', { err: String(e) })))
   }
-  const editTitle = e => {
-    const nv = e.currentTarget.textContent.trim()
-    if (nv && nv !== title) { e.currentTarget.textContent = title; wip(t('编辑书名（写回 Calibre）')) }
+  const editable = useStore(s => s.lib?.kind === 'bookshelf')
+  const rate = k => {
+    if (!editable) return toast(readOnlyReason(), { ms: 6000 })
+    const r = k * 2 === (d?.rating || 0) ? 0 : k * 2
+    shelfUpdate(id, { rating: r }).then(grp => grp != null && doneToast(r ? t('已评为 {n} 星', { n: k }) : t('已清除评分'), grp), e => fail(e, t('评分')))
   }
   if (!row && d === undefined) return <div className="insp-in"><div className="hero"><div className="lib-cv" style={{ width: 104, height: 156 }} />
     <div style={{ flex: 1 }}><div className="ph-line" style={{ width: '80%', height: 14 }} /><div className="ph-line" style={{ width: '50%' }} /></div></div></div>
@@ -62,17 +77,17 @@ function Single({ id }) {
         <Cover id={id} title={title} authors={authors.join(' & ')} cover={cover} v={v} w={104} eager />
       </div>
       <div style={{ minWidth: 0 }}>
-        <h2 contentEditable suppressContentEditableWarning spellCheck={false} title={t('点击编辑书名')} onBlur={editTitle}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } if (e.key === 'Escape') { e.currentTarget.textContent = title; e.currentTarget.blur() } }}>{title}</h2>
+        <h2 title={editable ? t('双击编辑（F2）') : undefined} onDoubleClick={editable ? () => startEdit([id]) : undefined}>{title}</h2>
         <div>{authors.length ? authors.map((a, k) => <span key={a + k}>{k > 0 && <span className="muted"> & </span>}<span className="link" onClick={() => searchFor(a)}>{a}</span></span>)
           : <span className="muted">{t('未知作者')}</span>} <span className="link">›</span></div>
         {d?.series && <div className="link sm" onClick={() => searchFor(d.series)}>{t('{series} · 第 {n} 本', { series: d.series, n: d.series_index ?? '?' })} ›</div>}
-        <div className="rate" title={t('按 1–5 评分')}><Stars rating={d?.rating} size={14} onPick={() => wip(t('评分'))} /></div>
+        <div className="rate" title={t('按 1–5 评分')}><Stars rating={d?.rating} size={14} onPick={editable ? rate : undefined} /></div>
       </div>
     </div>
 
     <div className="actions">
       <button className="btn primary" onClick={() => nav('reader', ref)}><Icon name="book" />{m.progress > 0 && m.progress < 100 ? t('继续阅读 {pct}%', { pct: m.progress }) : t('阅读')}</button>
+      {editable && <button className="btn" title={t('编辑元数据') + ' (F2)'} onClick={() => startEdit([id])}><Icon name="edit" />{t('编辑')}</button>}
       <button className="btn" onClick={() => wip(t('发送到 Kindle'))}><Icon name="dev" />{t('发送到 Kindle')}</button>
       <button className="btn" title={t('更多')} onClick={e => { const b = e.currentTarget.getBoundingClientRect(); openOverlay('contextmenu', { x: b.left, y: b.bottom + 4, items: bookMenu(ref, 1) }) }}><Icon name="more" /></button>
     </div>
@@ -84,7 +99,7 @@ function Single({ id }) {
       <div className="field"><label>{t('标签')}</label><div className="v">
         {(d?.tags || []).map(tg => <span key={tg} className="tag" onClick={() => searchFor(tg)}>{tg}</span>)}
         <span className="tag ai" title={t('AI 建议，点击采纳（开发中）')} onClick={() => wip(t('AI 标签建议'))}>✦ {t('建议')}</span>
-        <span className="tag add" onClick={() => wip(t('编辑标签'))}>+</span>
+        {editable && <span className="tag add" title={t('编辑标签')} onClick={() => startEdit([id])}>+</span>}
       </div></div>
       <div className="field"><label>{t('出版')}</label><div className="v">{[d?.publisher, year(d?.pubdate)].filter(Boolean).join(' · ') || <span className="muted">—</span>}</div></div>
       {d?.languages?.length > 0 && <div className="field"><label>{t('语言')}</label><div className="v">{d.languages.join(', ')}</div></div>}
@@ -114,7 +129,9 @@ function Single({ id }) {
       title={t('在阅读器中打开')} onClick={() => nav('reader', { ...ref, cfi: a.cfi })}>{a.text}</div>)
       : <p className="muted sm">{rd || !nHl ? t('还没有笔记。在阅读器中选中文字即可高亮。') : '…'}</p>}
     {hls.length > 3 && <span className="link sm" onClick={() => nav('book', ref)}>{tn('还有 {n} 条', hls.length - 3)} ›</span>}
-    <p className="muted xs">{d?.demo ? t('示例数据（浏览器预览）') : t('Calibre 书库 · 只读')}</p>
+    {d?.demo ? <p className="muted xs">{t('示例数据（浏览器预览）')}</p>
+      : editable ? <p className="muted xs">{t('Bookshelf 书库 · 按 F2 编辑元数据')}</p>
+      : <p className="ed-ro" title={readOnlyReason()}>{readOnlyReason()}</p>}
   </div>
 }
 
@@ -123,6 +140,8 @@ const MAXD = 50
 const MAXSET = 200  // batch status goes one call per book (no batch API yet)
 function Multi({ ids }) {
   const det = useDetails(ids, MAXD)
+  const editable = useStore(s => s.lib?.kind === 'bookshelf')
+  const editing = useStore(s => s.editing)
   const [open, setOpen] = useState(null)
   const bs = ids.slice(0, MAXD).map(id => det.get(id)).filter(Boolean)
   const n = ids.length, k = bs.length
@@ -158,14 +177,15 @@ function Multi({ ids }) {
     <div className="fields">
       <div className="field"><label>{t('作者')}</label><div className="v">{mv("a", authors, v => v || '—')}</div></div>
       <div className="field"><label>{t('丛书')}</label><div className="v">{mv("s", series, v => v || <span className="muted">—</span>)}
-        {' '}<span className="link sm" onClick={() => wip(t('设置丛书并自动编号'))}>{t('设置并自动编号')}</span></div></div>
+        {editable && <>{' '}<span className="link sm" onClick={() => { set({ editing: 'batch' }); setTimeout(() => document.getElementById('bt-series')?.focus(), 0) }}>{t('设置并自动编号')}</span></>}</div></div>
       <div className="field"><label>{t('标签')}</label><div className="v">
         {[...tagCount.entries()].sort((a, b) => b[1] - a[1]).map(([tg, c]) => <span key={tg} className={'tag' + (c < k ? ' part' : '')}
-          title={c < k ? t('{c}/{k} 本有此标签，点击应用到全部', { c, k }) : t('全部 {k} 本都有', { k })} onClick={() => c < k && wip(t('标签应用到全部'))}>
-          {tg}{c < k && <small>{c}/{k}</small>}<span className="x" onClick={e => { e.stopPropagation(); wip(t('从全部移除标签')) }}>×</span></span>)}
-        <span className="tag add" onClick={() => wip(t('添加标签到全部'))}>+ {t('添加到全部')}</span>
+          title={c < k ? t('{c}/{k} 本有此标签，点击应用到全部', { c, k }) : t('全部 {k} 本都有', { k })} onClick={() => c < k && editable && addTags(ids, [tg])}>
+          {tg}{c < k && <small>{c}/{k}</small>}{editable && <span className="x" title={t('从全部移除')} onClick={e => { e.stopPropagation(); removeTags(ids, [tg]) }}>×</span>}</span>)}
+        {editable && <AddTag ids={ids} />}
       </div></div>
-      <div className="field"><label>{t('评分')}</label><div className="v">{mv("r", ratings, v => <Stars rating={v * 2} />)}</div></div>
+      <div className="field"><label>{t('评分')}</label><div className="v">{mv("r", ratings, v => <Stars rating={v * 2} />)}
+        {editable && <div title={t('点击为全部设置评分')}><Stars rating={0} size={13} onPick={k => setRating(ids, k)} /></div>}</div></div>
       <div className="field"><label>{t('格式')}</label><div className="v">{[...fmtCount.entries()].map(([f, c]) => <span key={f} className="fmtc"><span className="fmt">{f}</span><span className="muted">×{c}</span></span>)}</div></div>
       <div className="field"><label>{t('状态')}</label><div className="v"><div className="stbtns">{Object.entries(STATUS_T).map(([st, label]) => <button key={st} onClick={() => mark(st)}>{label}</button>)}</div></div></div>
     </div>
@@ -174,7 +194,8 @@ function Multi({ ids }) {
       <button className="btn" onClick={() => wip(t('加入书单'))}><Icon name="list" />{t('加入书单')}</button>
       <button className="btn" onClick={() => openOverlay('palette')}>{t('更多命令')} <kbd>{MOD}K</kbd></button>
     </div>
-    <p className="muted sm">{t('修改立即生效，可用 {key} 撤销。虚线标签表示只有部分书有。', { key: MOD + 'Z' })}{n > MAXD ? t('统计基于前 {n} 本。', { n: MAXD }) : ''}</p>
+    {editable ? <BatchForm ids={ids} focus={editing === 'batch'} /> : <p className="ed-ro">{readOnlyReason()}</p>}
+    <p className="muted sm">{editable ? t('修改立即生效，可用 {key} 撤销。虚线标签表示只有部分书有。', { key: MOD + 'Z' }) : ''}{n > MAXD ? t('统计基于前 {n} 本。', { n: MAXD }) : ''}</p>
     <button className="btn ghost" onClick={() => set({ selection: [] })}>{t('取消选择')}</button>
   </div>
 }

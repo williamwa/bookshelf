@@ -9,12 +9,15 @@ import { books as mockBooks, shelves, smartShelves } from '../../mock.js'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
 import { t, tn } from '../../i18n.js'
+import { TrashView } from './TrashView.jsx'
+import { trashBooks, startEdit, canEdit } from './edit.js'
+import { setRating } from './BatchEdit.jsx'
 import './library.css'
 
 const PAGE = 240
 const PAD = 20
 const LIST_ROW = 32, THEAD = 30
-const titles = () => ({ all: t('书库'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'), authors: t('作者|plural'), series: t('丛书'), tags: t('标签') })
+const titles = () => ({ trash: t('废纸篓'), all: t('书库'), inbox: t('待整理'), reading: t('在读'), want: t('想读'), done: t('读完'), authors: t('作者|plural'), series: t('丛书'), tags: t('标签') })
 const REAL_SORTS = new Set(['added', 'title', 'author', 'pubdate'])
 const STATUS = new Set(['want', 'reading', 'done'])
 const sorts = () => [['added', t('最近添加')], ['title', t('书名')], ['author', t('作者')], ['pubdate', t('出版日期')], ['rating', t('评分')], ['progress', t('阅读进度')]]
@@ -28,6 +31,7 @@ let searchStatus = null
 export function LibraryView({ params }) {
   const filter = params?.filter || 'all'
   if (filter === 'authors' || filter === 'series' || filter === 'tags') return <Browse kind={filter} />
+  if (filter === 'trash') return <TrashView />
   return <Library filter={filter} />
 }
 
@@ -248,9 +252,9 @@ function Library({ filter }) {
     else if (e.key === ' ' && fi >= 0) { e.preventDefault(); openBook(fi, true) }
     else if (e.key === 'Escape' && !get().overlay && selection.length) { setSel([]) }
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(lib.allLoaded().map(r => r.id)) }
-    else if (/^[1-5]$/.test(e.key) && !mod && selection.length) wip(t('评分'))
-    else if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) wip(t('移到回收站'))
-    else if (e.key === 'F2' && selection.length) wip(t('编辑元数据'))
+    else if ((/^[1-5]$/.test(e.key) || (e.key === '0' && canEdit())) && !mod && !e.altKey && selection.length) { if (canEdit()) setRating(selection, +e.key); else wip(t('评分')) }
+    else if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) { e.preventDefault(); trashBooks(selection) }
+    else if (e.key === 'F2' && selection.length) { e.preventDefault(); startEdit(selection) }
     else if (e.key.length === 1 && !mod && !e.altKey && e.key !== ' ') {
       document.querySelector('.titlebar .search input')?.focus() // typing in the library = search (UI.md §8 #4)
     }
