@@ -1,0 +1,7 @@
+# Bookshelf supplement to the OpenCC character tables (same format: key<TAB>value).
+# Licence: GPL-3.0-or-later (part of Bookshelf).
+# 著/着: OpenCC does not fold 著 because 著 is also a valid simplified character
+# (著作). Titles such as 活著 (Taiwan/HK editions of 活着) would otherwise never
+# match. Folding both sides to 着 costs a little precision (著作 queries also
+# hit 着作), which is acceptable for instant search.
+著	着

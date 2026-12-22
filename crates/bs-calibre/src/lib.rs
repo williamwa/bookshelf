@@ -700,18 +700,10 @@ pub fn prefetch(path: &Path, parts: usize) {
     });
 }
 
-/// Case folding used for both haystack and query. Lowercase is enough for
-/// Latin; CJK has no case. (Full-width/half-width and Traditional/Simplified
-/// folding is an M1 item.)
-pub fn fold(s: &str) -> String {
-    if s.is_ascii() {
-        s.to_ascii_lowercase()
-    } else {
-        s.to_lowercase()
-    }
-}
+pub use fold::fold;
 
 pub mod attach;
+pub mod fold;
 pub mod folder;
 pub mod sort;
 

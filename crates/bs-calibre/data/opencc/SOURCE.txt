@@ -1,0 +1,9 @@
+Vendored from OpenCC (Open Chinese Convert), https://github.com/BYVoid/OpenCC
+Licence: Apache License 2.0 (copy in LICENSE next to this file). Unmodified.
+Fetched 2026-12-22 from branch master at commit ec6a0947a51c946bfa3daac25015bf91fba94cf1:
+  data/dictionary/TSCharacters.txt  sha256 9ff46a7d30e5765375eb13d33f2b03a34d298913caf2b120380679f33ae1642d
+  data/dictionary/STCharacters.txt  sha256 12db6e837e7c68a3055360aa7cb49e80e23e0ea4704fdce78a7ccda3730b4016
+  LICENSE                           sha256 b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308
+Used by crates/bs-calibre/src/fold.rs (character-level Traditional -> Simplified
+folding for search). Only the two character tables are vendored; phrase tables
+(TSPhrases, TWPhrases, ...) are deliberately not used.
