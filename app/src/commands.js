@@ -5,6 +5,7 @@ import { get, set, nav, goBack, goFwd, openOverlay } from './store.js'
 import { toast, wip, MOD } from './ui/kit.jsx'
 import { devices } from './mock.js'
 import { switchLib, addLib, KIND } from './shell/libraries.js'
+import { listMenu } from './screens/library/shelves.js'
 import { t, tn } from './i18n.js'
 
 const M = MOD // '⌘' on mac, 'Ctrl+' elsewhere
@@ -71,14 +72,14 @@ export function getCommands() {
     { id: 'book.edit', title: t('编辑元数据'), group: G.book, icon: 'edit', keys: M + 'E', when: hasSel, run: () => wip(selN() > 1 ? t('批量编辑') : t('编辑元数据')) },
     { id: 'book.fetch', title: t('补全元数据（联网）'), group: G.book, icon: 'sparkle', when: hasSel, run: () => wip(t('联网补全元数据')) },
     { id: 'book.done', title: t('标为读完'), group: G.book, icon: 'done', keys: M + '⇧R', when: hasSel, run: markDone },
-    { id: 'book.shelf', title: t('加入书单…'), group: G.book, icon: 'list', keys: M + 'L', when: hasSel, run: () => wip(t('加入书单')) },
+    { id: 'book.shelf', title: t('加入书单…'), group: G.book, icon: 'list', keys: M + 'L', when: hasSel, run: () => listMenu(get().selection) },
     { id: 'book.reveal', title: t('在访达中显示'), group: G.book, icon: 'folder', when: oneSel, run: () => wip(t('在访达中显示')) },
     { id: 'book.trash', title: t('移到回收站'), group: G.book, icon: 'trash', keys: '⌫', when: hasSel, run: trashSelected },
 
     // ---- 书库 ----
     { id: 'lib.import', title: t('导入书籍…'), group: G.lib, icon: 'import', keys: M + 'O', run: () => openOverlay('import') },
     { id: 'lib.export', title: t('导出全部笔记…'), group: G.lib, icon: 'export', run: () => openOverlay('export', { scope: 'all' }) },
-    { id: 'lib.smart', title: t('保存当前搜索为智能书架'), group: G.lib, icon: 'smart', when: s => !!s.query, run: () => wip(t('智能书架')) },
+    { id: 'lib.smart', title: t('保存当前搜索为智能书架'), group: G.lib, icon: 'smart', when: s => !!s.query, run: () => openOverlay('shelf', { kind: 'smart', query: get().query.trim() }) },
     { id: 'lib.add', title: t('添加书库（Calibre 书库或电子书文件夹）…'), group: G.lib, icon: 'plus', run: () => addLib() },
     { id: 'lib.manage', title: t('管理书库…'), group: G.lib, icon: 'gear', run: () => nav('settings', { tab: 'library' }) },
     { id: 'lib.migrate', title: t('重新运行迁移向导…'), group: G.lib, icon: 'sync', run: () => nav('onboarding') },
@@ -130,7 +131,7 @@ export function handleKey(e) {
     if (k === 'i' && !e.altKey && !e.shiftKey && oneSel(s)) { e.preventDefault(); openBookPage(); return true }
     if (e.shiftKey && !e.altKey && e.code === 'KeyR' && hasSel(s)) { e.preventDefault(); markDone(); return true }
     if (e.shiftKey && !e.altKey && e.code === 'KeyD' && hasSel(s)) { e.preventDefault(); sendSelected(); return true }
-    if (k === 'l' && !e.shiftKey && !e.altKey && hasSel(s) && !inEditable(e.target)) { e.preventDefault(); wip(t('加入书单')); return true }
+    if (k === 'l' && !e.shiftKey && !e.altKey && hasSel(s) && !inEditable(e.target)) { e.preventDefault(); listMenu(get().selection); return true }
     if (k === 'e' && !e.shiftKey && !e.altKey && hasSel(s) && !inEditable(e.target)) { e.preventDefault(); wip(selN() > 1 ? t('批量编辑') : t('编辑元数据')); return true }
   } catch (err) { console.warn('handleKey', err) }
   return false

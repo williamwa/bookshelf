@@ -227,6 +227,7 @@ function mockNotesList() {
  *  Query syntax (author: title: tag: series: publisher: isbn: format: rating:>=4, "phrase", -neg) is parsed in Rust. */
 export async function libWindowFiltered({ sort = 'added', query = '', offset = 0, limit = 240, filter = null }) {
   const status = ['want', 'reading', 'done'].includes(filter) ? filter : null
+  const shelf = /^shelf:\d+$/.test(filter || '') ? filter : null   // F-207: shelves filter in lib_window
   if (!isTauri) {
     const { parseQuery, mockMatch } = await import('./screens/library/query.js')
     const cs = parseQuery(query)
@@ -236,7 +237,7 @@ export async function libWindowFiltered({ sort = 'added', query = '', offset = 0
     const rows = all.rows.filter(r => (!status || readingMeta(r.id).status === status) && mockMatch(byId.get(r.id), cs))
     return { total: rows.length, offset, rust_ms: 0, rows: rows.slice(offset, offset + limit) }
   }
-  return invoke('lib_window', { sort, query, offset, limit, filter: status })
+  return invoke('lib_window', { sort, query, offset, limit, filter: status || shelf })
 }
 // ---------------------------------------------------------------- reader prefs (slice 5 — reader)
 // Typography/theme/layout: a global set + optional per-book override (Rust: reader-prefs.json in the data dir).
