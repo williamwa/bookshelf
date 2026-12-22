@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { libWindow, readingList, notesList, useReadingVersion, onLibraryChanged } from '../../api.js'
 import { nav, useStore, openOverlay, set, get } from '../../store.js'
 import { Icon } from '../../ui/kit.jsx'
-import { t, lang } from '../../i18n.js'
+import { t, tn, lang } from '../../i18n.js'
 import { shelves, smartShelves, HL_COLORS } from '../../mock.js'
 import { toNote, openNote } from '../notes/Notes.jsx'
 import { Cover, ago } from '../settings/controls.jsx'
@@ -63,7 +63,7 @@ export function Home() {
     <header className="hm-hero">
       <div>
         <h1>{greet()}</h1>
-        <p>{dateStr}{total != null && <> · {t('书库 {n} 本', { n: total.toLocaleString() })}</>}{rl && reading.length > 0 && <> · {t('在读 {n} 本', { n: reading.length })}</>}</p>
+        <p>{dateStr}{total != null && <> · {tn('书库 {n} 本', total)}</>}{rl && reading.length > 0 && <> · {tn('在读 {n} 本', reading.length)}</>}</p>
       </div>
       <div className="hm-quick">
         <button className="btn" onClick={() => openOverlay('import')}><Icon name="import" />{t('导入书籍')}</button>
@@ -115,7 +115,7 @@ function ContinueCard({ b, big }) {
       <div className="a">{b.authors || t('佚名')}</div>
       <div className="sp" />
       <div className="prog"><span className="ctl-bar"><i style={{ width: p + '%' }} /></span><b>{p}%</b></div>
-      <div className="meta">{b.m.lastRead === 0 ? t('今天读过') : b.m.lastRead != null ? t('{n} 天前读过', { n: b.m.lastRead }) : ''}</div>
+      <div className="meta">{b.m.lastRead === 0 ? t('今天读过') : b.m.lastRead != null ? tn('{n} 天前读过', b.m.lastRead) : ''}</div>
       {big && <button className="btn primary" onClick={e => { e.stopPropagation(); open() }}>▶ {t('继续阅读')}</button>}
     </div>
   </div>

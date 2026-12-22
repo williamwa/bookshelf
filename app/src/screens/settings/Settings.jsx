@@ -5,7 +5,7 @@ import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { devices, HL_COLORS } from '../../mock.js'
 import { isTauri, libWindow } from '../../api.js'
 import { switchLib, addLib, removeLib, openLibMenu } from '../../shell/libraries.js'
-import { t, LANGS, setLang } from '../../i18n.js'
+import { t, tn, LANGS, setLang } from '../../i18n.js'
 import { Toggle, Seg, Select, Row, Pill, useLocal } from './controls.jsx'
 import './settings.css'
 
@@ -104,7 +104,7 @@ function Library() {
       <div className="body">
         <div className="t"><b>{lib?.name || t('书库')}</b><Pill kind="acc">{lib?.kind === 'folder' ? t('文件夹 · 只读') : t('只读附加')}</Pill>{!isTauri && <Pill kind="mute">{t('浏览器预览 · 示例数据')}</Pill>}</div>
         <div className="sub"><span className="st-path sm">{lib?.path}</span></div>
-        <div className="sub">{total != null ? t('{n} 本书', { n: total.toLocaleString() }) : t('正在读取…')} · {lib?.kind === 'folder'
+        <div className="sub">{total != null ? tn('{n} 本书', total) : t('正在读取…')} · {lib?.kind === 'folder'
           ? t('扫描文件夹中的 EPUB/PDF/MOBI 等文件，同名不同格式合并为一本；文件变化会自动刷新')
           : t('打开时直接读取 metadata.db，书库变化会自动刷新')}</div>
         <div className="ro"><Icon name="done" size={14} />{lib?.kind === 'folder'

@@ -8,7 +8,7 @@ import { shelves, smartShelves, devices } from '../mock.js'
 import { handleKey } from '../commands.js'
 import { refreshLibs, openLibMenu, KIND } from './libraries.js'
 import { onLibraryChanged } from '../api.js'
-import { t } from '../i18n.js'
+import { t, tn } from '../i18n.js'
 import { LibraryView } from '../screens/library/LibraryView.jsx'
 import { LibraryInspector } from '../screens/library/Inspector.jsx'
 import { ImportPanel } from '../screens/library/ImportPanel.jsx'
@@ -163,7 +163,7 @@ function LibSwitcher() {
 function StatusBar() {
   const total = useStore(s => s.libTotal), sel = useStore(s => s.selection.length), status = useStore(s => s.status)
   return <footer className="status">
-    <span>{total != null ? t('{n} 本书', { n: total.toLocaleString() }) : t('加载中…')}{sel > 1 ? ' · ' + t('已选 {n}', { n: sel }) : ''}</span>
+    <span>{total != null ? tn('{n} 本书', total) : t('加载中…')}{sel > 1 ? ' · ' + t('已选 {n}', { n: sel }) : ''}</span>
     <span>{status}</span>
     <span className="sp" />
     <LibLabel />

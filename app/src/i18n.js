@@ -1,38 +1,94 @@
 // UI strings. Simplified Chinese is the source language: the Chinese text itself is the key.
-//   t('首页')                     → 'Home' (en) / '首頁' (zh-TW)
+//   t('首页')                     → 'Home' (en) / '首頁' (zh-TW) / 'ホーム' (ja)
 //   t('已选 {n} 本', { n: 3 })     → placeholders in {braces}
 //   t('添加|date')                → same Chinese, different English ('Added' vs 'Add'): '|ctx' is dropped when untranslated
-// Rules: call t() at render time (not at module load), with a plain '…' string literal
-// so scripts/i18n.mjs can extract keys. Missing translations fall back to Chinese.
+//   tn('{n} 本书', count)          → plural-aware: the locale JSON value may be {one, few, many, other…}
+//                                   (categories from Intl.PluralRules); {n} is formatted for the UI locale
+// Rules: call t()/tn() at render time (not at module load), with a plain '…' string literal
+// so scripts/i18n.mjs can extract keys. Lookup: current language → its fallback (en) → Chinese source.
+// Languages live in i18n/locales.js; dates/numbers should go through fmtNum/fmtDate/uiLocale below.
 import { get, set } from './store.js'
+import { LOCALES, SOURCE, byCode, pluralCategory, matchLocale } from './i18n/locales.js'
 
-const LOADERS = { en: () => import('./i18n/en.json'), 'zh-TW': () => import('./i18n/zh-TW.json') }
-export const LANGS = [['zh', '简体中文'], ['zh-TW', '繁體中文'], ['en', 'English']]
-let dict = null
+const LOADERS = import.meta.glob('./i18n/*.json')
+const loader = code => LOADERS[`./i18n/${code}.json`]
+/** [[code, nativeName]] for every language with a dictionary (plus the source). */
+export const LANGS = LOCALES.filter(l => l.code === SOURCE || loader(l.code)).map(l => [l.code, l.name])
+
+let dicts = [] // [{ code, d }] in lookup order (current, fallback); the source is implicit
+let meta = null
 const CTX = /\|[a-z-]+$/
 
+function lookup(s) {
+  for (const { code, d } of dicts) { const v = d[s]; if (v != null && v !== '') return [v, code] }
+  return [s.replace(CTX, ''), SOURCE]
+}
+const fill = (r, vars) => vars ? r.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : r
+const pick = (v, code, n) => typeof v === 'string' ? v : (v[pluralCategory(code, n)] ?? v.other ?? Object.values(v)[0])
+
 export function t(s, vars) {
-  let r = (dict && dict[s]) || s.replace(CTX, '')
-  if (vars) r = r.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m))
-  return r
+  const [v, code] = lookup(s)
+  return fill(typeof v === 'string' ? v : pick(v, code, Number(String(vars?.n ?? '').replace(/[^\d.-]/g, '')) || 0), vars)
 }
 
-/** Current language code ('zh' | 'zh-TW' | 'en'). */
+/** Plural-aware t(): `n` picks the form and is passed as {n}, formatted for the UI locale. */
+export function tn(s, n, vars) {
+  const [v, code] = lookup(s)
+  return fill(pick(v, code, Number(n) || 0), { ...vars, n: fmtNum(n) })
+}
+
+/** Current language code ('zh' | 'en' | 'ja' | … — see i18n/locales.js). */
 export const lang = () => get().lang
+const cur = () => byCode[get().lang] || byCode[SOURCE]
+/** BCP 47 tag for Intl / toLocale*String in the current UI language. */
+export const uiLocale = () => cur().intl
+export const isRTL = () => cur().dir === 'rtl'
+/** `_meta` of the current dictionary ({status, reviewed}) — null for the source language. */
+export const langMeta = () => meta
+export const fmtNum = (n, o) => typeof n === 'number' ? n.toLocaleString(uiLocale(), o) : n
+/** Date | ms | ISO string → localized date (`o` = Intl.DateTimeFormat options). */
+export function fmtDate(d, o = { year: 'numeric', month: 'short', day: 'numeric' }) {
+  const x = d instanceof Date ? d : new Date(d)
+  return isNaN(x) ? '' : x.toLocaleDateString(uiLocale(), o)
+}
 
-async function load(l) { dict = LOADERS[l] ? (await LOADERS[l]()).default : null }
+async function load(code) {
+  const l = byCode[code], out = []
+  meta = null
+  for (const c of [code, l?.fallback].filter(Boolean)) {
+    const f = loader(c)
+    if (!f) continue
+    try {
+      const d = (await f()).default
+      if (c === code) meta = d._meta || null
+      out.push({ code: c, d })
+    } catch (e) { console.warn('i18n: failed to load', c, e) }
+  }
+  dicts = out
+}
 
-/** Call once before the first render. */
+function applyDoc(code) {
+  const l = byCode[code] || byCode[SOURCE], h = document.documentElement
+  h.lang = l.html
+  h.dir = l.dir
+  for (const k of ['ui', 'serif']) l.font?.[k] ? h.style.setProperty('--' + k, l.font[k]) : h.style.removeProperty('--' + k)
+}
+
+/** Call once before the first render. First run: pick from navigator.languages. */
 export async function initI18n() {
-  const l = (LOADERS[get().lang] || get().lang === 'zh') ? get().lang : 'zh'
-  try { await load(l) } catch { dict = null }
-  document.documentElement.lang = l === 'en' ? 'en' : l === 'zh-TW' ? 'zh-Hant' : 'zh-Hans'
+  let l = get().lang
+  if (!byCode[l]) {
+    l = matchLocale(navigator.languages?.length ? navigator.languages : [navigator.language]) || 'en'
+    set({ lang: l })
+  }
+  await load(l)
+  applyDoc(l)
 }
 
 /** Switch language; the app shell is keyed on `lang`, so every screen re-renders. */
 export async function setLang(l) {
   await load(l)
-  document.documentElement.lang = l === 'en' ? 'en' : l === 'zh-TW' ? 'zh-Hant' : 'zh-Hans'
+  applyDoc(l)
   set({ lang: l })
 }
 

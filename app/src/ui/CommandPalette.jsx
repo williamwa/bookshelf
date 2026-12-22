@@ -6,7 +6,7 @@ import { libWindow, coverUrl, readingMeta, notesList, useReadingVersion } from '
 import { HL_COLORS, genCover, hash } from '../mock.js'
 import { availableCommands } from '../commands.js'
 import { Icon, toast, wip, MOD } from './kit.jsx'
-import { t } from '../i18n.js'
+import { t, tn } from '../i18n.js'
 import './palette.css'
 
 const RECENT_KEY = 'bs-palette-recent'
@@ -152,7 +152,7 @@ export function CommandPalette({ prefix = '' }) {
     // ---- "#" tags (demo list) ----
     if (mode === 'tag') {
       DEMO_TAGS.filter(([tag]) => !text || tag.toLowerCase().includes(text.toLowerCase())).forEach(([tag, n]) =>
-        add(t('标签'), { key: 't:' + tag, visual: <span className="tg">#</span>, title: tag, q: text, sub: t('{n} 本', { n: n.toLocaleString() }), run: () => goLibraryQuery(tag) }))
+        add(t('标签'), { key: 't:' + tag, visual: <span className="tg">#</span>, title: tag, q: text, sub: tn('{n} 本', n), run: () => goLibraryQuery(tag) }))
       return out
     }
 
@@ -179,7 +179,7 @@ export function CommandPalette({ prefix = '' }) {
       const pick = selN ? bookCmds.slice(0, 6) : []
       const general = ['go.home', 'go.library', 'go.notes', 'lib.import', 'view.wall', 'view.list', 'help.shortcuts', 'go.settings']
         .map(id => cs.find(c => c.id === id)).filter(Boolean)
-      pick.forEach(c => add(selN > 1 ? t('命令 · 作用于 {n} 本', { n: selN }) : t('命令 · 作用于所选'), cmdItem(c)))
+      pick.forEach(c => add(selN > 1 ? tn('命令 · 作用于 {n} 本', selN) : t('命令 · 作用于所选'), cmdItem(c)))
       general.forEach(c => add(t('建议'), cmdItem(c)))
       return out
     }
@@ -192,7 +192,7 @@ export function CommandPalette({ prefix = '' }) {
     ;[...authors].slice(0, 3).forEach(([a]) =>
       add(t('作者 / 丛书'), { key: 'a:' + a, visual: <span className="av" style={{ background: avatarBg(a) }}>{a.slice(0, 1)}</span>, title: a, q: text, sub: t('作者'), run: () => goLibraryQuery(a) }))
     DEMO_TAGS.filter(([tag]) => tag.toLowerCase().includes(tl)).slice(0, 2).forEach(([tag, n]) =>
-      add(t('作者 / 丛书'), { key: 't:' + tag, visual: <span className="tg">#</span>, title: tag, q: text, sub: t('标签 · {n} 本', { n }), run: () => goLibraryQuery(tag) }))
+      add(t('作者 / 丛书'), { key: 't:' + tag, visual: <span className="tg">#</span>, title: tag, q: text, sub: tn('标签 · {n} 本', n), run: () => goLibraryQuery(tag) }))
     const seen = new Set()
     const ns = allNotes.filter(n => {
       const hit = (n.text + ' ' + n.note + ' ' + n.bookTitle).toLowerCase().includes(tl)
@@ -206,7 +206,7 @@ export function CommandPalette({ prefix = '' }) {
     add(t('全文'), { key: 'fts', icon: 'toc', title: t('在所有书的正文中搜索 “{q}”', { q: text }), sub: t('↵ 展开'), run: () => wip(t('全文搜索')) })
     if (text.length > 8) add(t('全文'), { key: 'ai', cls: 'ai', icon: 'sparkle', title: t('用 AI 理解这句话'), run: () => wip(t('AI 理解查询')) })
     availableCommands(st).filter(c => (c.title + ' ' + c.group).toLowerCase().includes(tl)).slice(0, 5)
-      .forEach(c => add(selN > 1 ? t('命令 · 作用于 {n} 本', { n: selN }) : t('命令'), cmdItem(c)))
+      .forEach(c => add(selN > 1 ? tn('命令 · 作用于 {n} 本', selN) : t('命令'), cmdItem(c)))
     return out
   }, [mode, text, rows, actBook, selN, allNotes])
 
@@ -257,7 +257,7 @@ export function CommandPalette({ prefix = '' }) {
           onChange={e => setRaw(e.target.value)} onKeyDown={onKey}
           role="combobox" aria-expanded="true" aria-controls="pal-res" aria-activedescendant={items[idx] ? 'pal-' + idx : undefined} />
         {loading && <span className="spin" />}
-        {selN > 1 && !actBook && <span className="ctx">{t('作用于 {n} 本', { n: selN })}</span>}
+        {selN > 1 && !actBook && <span className="ctx">{tn('作用于 {n} 本', selN)}</span>}
       </div>
       <div className="res" ref={listRef} id="pal-res" role="listbox">
         {actBook && <div className="back"><Icon name="back" size={14} /><span>{t('操作')}</span><b>《{actBook.title}》</b></div>}

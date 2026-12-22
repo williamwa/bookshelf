@@ -6,7 +6,7 @@ import { Icon, toast } from '../../ui/kit.jsx'
 import { HL_COLORS, hash } from '../../mock.js'
 import { notesList, annPut, annDel, useReadingVersion, onLibraryChanged } from '../../api.js'
 import { Cover, Seg, ago } from '../settings/controls.jsx'
-import { t, lang } from '../../i18n.js'
+import { t, tn, lang } from '../../i18n.js'
 import './notes.css'
 
 const colorNames = () => ({ yellow: t('黄'), green: t('绿'), blue: t('蓝'), pink: t('粉'), purple: t('紫') })
@@ -102,7 +102,7 @@ export function Notes() {
   const patch = (id, f) => setLive(l => l && l.flatMap(x => x.id === id ? f(x) : [x]))
   const del = n => {
     patch(n.id, () => [])
-    annDel(target(n), n.id).then(() => toast(t('已删除 {n} 条笔记', { n: 1 }), {
+    annDel(target(n), n.id).then(() => toast(tn('已删除 {n} 条笔记', 1), {
       icon: 'trash', undo: () => annPut(target(n), n.ann).catch(fail),
     }), e => { fail(e); setLive(l => l && [...l, n]) })
   }
@@ -173,10 +173,10 @@ export function Notes() {
               {view === 'book' ? <div className="nt-gh">
                 <Cover row={{ id: g.first.bookId, title: g.first.bookTitle, authors: g.first.author, cover: false }} width={34} />
                 <div className="tt"><b onClick={() => openBook(g.first)}>{g.first.bookTitle}</b>
-                  <span>{[g.first.author, g.first.bookId == null && g.first.libName, t('{n} 条', { n: g.items.length })].filter(Boolean).join(' · ')}</span></div>
+                  <span>{[g.first.author, g.first.bookId == null && g.first.libName, tn('{n} 条', g.items.length)].filter(Boolean).join(' · ')}</span></div>
                 <button className="btn ghost" onClick={() => g.first.bookId != null ? nav('reader', { id: g.first.bookId, title: g.first.bookTitle }) : openNote(g.first)}><Icon name="book" />{t('阅读')}</button>
                 <button className="btn ghost" onClick={() => openOverlay('export', { scope: 'book', bookKey: g.key, bookId: g.first.bookId, title: g.first.bookTitle, all, notes: items })}><Icon name="export" />{t('导出')}</button>
-              </div> : <div className="nt-gh time"><b>{monthLabel(g.key)}</b><span>{t('{n} 条', { n: g.items.length })}</span></div>}
+              </div> : <div className="nt-gh time"><b>{monthLabel(g.key)}</b><span>{tn('{n} 条', g.items.length)}</span></div>}
 
               {g.items.map((n, i) => {
                 const showChap = view === 'book' && (i === 0 || g.items[i - 1].chapter !== n.chapter)

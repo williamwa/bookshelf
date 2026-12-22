@@ -5,7 +5,7 @@ import { libWindow, readingMeta, readingGet, readingList, setReadingStatus, useR
 import { HL_COLORS } from '../../mock.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rowById, rememberRows, useDetails, useLibEpoch, Stars, STATUS_T, fmtSize, ago, year, sanitize, bookMenu, authorsText } from './parts.jsx'
-import { t } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import './library.css'
 
 export function LibraryInspector() {
@@ -96,7 +96,7 @@ function Single({ id }) {
         {ids.map(([k, x]) => <div key={k} className="ident"><span className="muted">{k.toUpperCase()}</span> <code>{x}</code></div>)}</div></div>}
       {(m.progress > 0 || m.lastRead != null) && <div className="field"><label>{t('进度')}</label><div className="v">
         {m.progress > 0 && <><span className="pbar"><i style={{ width: m.progress + '%' }} /></span>{m.progress}%</>}
-        {m.lastRead != null && <span className="muted">{m.progress > 0 ? ' · ' : ''}{m.lastRead === 0 ? t('今天读过') : t('{n} 天前读过', { n: m.lastRead })}</span>}
+        {m.lastRead != null && <span className="muted">{m.progress > 0 ? ' · ' : ''}{m.lastRead === 0 ? t('今天读过') : tn('{n} 天前读过', m.lastRead)}</span>}
       </div></div>}
       <div className="field"><label>{t('设备')}</label><div className="v"><span className="muted">{t('不在设备上')}</span></div></div>
       <div className="field"><label>{t('添加|date')}</label><div className="v">{ago(d?.timestamp) || '—'}{d?.timestamp && <span className="muted"> · {String(d.timestamp).slice(0, 10)}</span>}</div></div>
@@ -113,7 +113,7 @@ function Single({ id }) {
     {hls.length ? hls.slice(0, 3).map(a => <div key={a.id} className="note click" style={{ borderColor: HL_COLORS[a.color] || HL_COLORS.yellow }}
       title={t('在阅读器中打开')} onClick={() => nav('reader', { ...ref, cfi: a.cfi })}>{a.text}</div>)
       : <p className="muted sm">{rd || !nHl ? t('还没有笔记。在阅读器中选中文字即可高亮。') : '…'}</p>}
-    {hls.length > 3 && <span className="link sm" onClick={() => nav('book', ref)}>{t('还有 {n} 条', { n: hls.length - 3 })} ›</span>}
+    {hls.length > 3 && <span className="link sm" onClick={() => nav('book', ref)}>{tn('还有 {n} 条', hls.length - 3)} ›</span>}
     <p className="muted xs">{d?.demo ? t('示例数据（浏览器预览）') : t('Calibre 书库 · 只读')}</p>
   </div>
 }
@@ -139,16 +139,16 @@ function Multi({ ids }) {
     : <><span className="multi link" onClick={() => setOpen(open === name ? null : name)}>{t('多个值（{n}）', { n: d.length })}{open === name ? '▴' : '▾'}</span>
       {open === name && <div className="distr">{d.slice(0, 8).map(([val, c]) => <div key={String(val)}><span>{val === '' ? t('（无）') : render(val)}</span><span className="muted">×{c}</span></div>)}</div>}</>
   const mark = st => {
-    if (n > MAXSET) return toast(t('一次最多为 {n} 本设置阅读状态', { n: MAXSET }))
+    if (n > MAXSET) return toast(tn('一次最多为 {n} 本设置阅读状态', MAXSET))
     const prev = ids.map(id => [id, readingMeta(id).status || null])
     Promise.all(ids.map(id => setReadingStatus(id, st))).then(
-      () => toast(t('已将 {n} 本标为「{status}」', { n, status: STATUS_T[st] }), { icon: 'done', undo: () => Promise.all(prev.map(([id, s0]) => setReadingStatus(id, s0))) }),
+      () => toast(tn('已将 {n} 本标为「{status}」', n, { status: STATUS_T[st] }), { icon: 'done', undo: () => Promise.all(prev.map(([id, s0]) => setReadingStatus(id, s0))) }),
       e => toast(t('保存失败：{err}', { err: String(e) })))
   }
 
   return <div className="insp-in">
     <div className="sec-t" style={{ marginTop: 0 }}>{t('批量编辑')}</div>
-    <h2>{t('已选择 {n} 本', { n: n.toLocaleString() })}</h2>
+    <h2>{tn('已选择 {n} 本', n)}</h2>
     <div className="stack">{ids.slice(0, 4).map((id, j) => {
       const r = rowById.get(id), d = det.get(id)
       return <div key={id} className="cv" style={{ left: j * 44, top: j * 4, transform: `rotate(${(j - 1.5) * 3}deg)`, zIndex: 10 - j }}>

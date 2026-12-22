@@ -3,7 +3,7 @@
 import { get, set, nav, openOverlay } from '../store.js'
 import { libraries, libraryAdd, librarySwitch, libraryRemove, pickFolder } from '../api.js'
 import { toast } from '../ui/kit.jsx'
-import { t, tErr } from '../i18n.js'
+import { t, tn, tErr } from '../i18n.js'
 
 // Getters so `KIND[kind]` is translated at read time (not frozen at import).
 export const KIND = {
@@ -27,7 +27,7 @@ async function whenLoaded(epoch, name) {
     const r = await libraries().catch(() => null)
     if (!r) continue
     if (r.error) { set({ status: '' }); toast(t('无法打开「{name}」：{error}', { name, error: r.error }), { icon: 'x', ms: 6000 }); return }
-    if (r.books != null) { set({ status: '', libTotal: r.books }); toast(t('已切换到「{name}」· {n} 本书', { name, n: r.books.toLocaleString() }), { icon: 'lib' }); return }
+    if (r.books != null) { set({ status: '', libTotal: r.books }); toast(tn('已切换到「{name}」· {n} 本书', r.books, { name }), { icon: 'lib' }); return }
   }
 }
 

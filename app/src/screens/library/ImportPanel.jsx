@@ -6,7 +6,7 @@ import { closeOverlay } from '../../store.js'
 import { shelves, hash } from '../../mock.js'
 import { Icon, wip, toast } from '../../ui/kit.jsx'
 import { rowById } from './parts.jsx'
-import { t } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import './library.css'
 
 const SUPPORTED = new Set(['EPUB', 'PDF', 'MOBI', 'AZW3', 'AZW', 'TXT', 'CBZ', 'CBR', 'FB2', 'DOCX', 'ZIP', 'KEPUB', 'DJVU', 'RTF', 'HTML', 'HTM'])
@@ -68,7 +68,7 @@ export function ImportPanel({ files }) {
     <div className="dialog lib-imp" role="dialog" aria-label={t('导入')}>
       {txt ? <TxtPreview item={txt} onClose={() => setTxt(null)} /> : <>
         <header>
-          <b>{t('导入 {n} 个文件', { n: names.length.toLocaleString() })}</b>
+          <b>{tn('导入 {n} 个文件', names.length)}</b>
           {!real && <span className="demo-tag">{t('示例')}</span>}
           <span className="sp" />
           <button className="icon-btn" title={t('关闭 (Esc)')} onClick={closeOverlay}><Icon name="x" /></button>

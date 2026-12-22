@@ -49,21 +49,48 @@
  "{name} 未连接": "{name} is not connected",
  "{name}浏览需要后端返回{name}字段（lib_window 尚未提供），当前为示例数据": "Browsing {name} needs the backend to return the {name} field (not yet provided by lib_window); showing demo data",
  "{name}（{n}）": "{name} ({n})",
- "{n} 个标签": "{n} tags",
- "{n} 位作者": "{n} authors",
- "{n} 天前": "{n} days ago",
- "{n} 天前读过": "Read {n} days ago",
- "{n} 套丛书": "{n} series",
+ "{n} 个标签": {
+  "one": "{n} tag",
+  "other": "{n} tags"
+ },
+ "{n} 位作者": {
+  "one": "{n} author",
+  "other": "{n} authors"
+ },
+ "{n} 天前": {
+  "one": "{n} day ago",
+  "other": "{n} days ago"
+ },
+ "{n} 天前读过": {
+  "one": "Read {n} day ago",
+  "other": "Read {n} days ago"
+ },
+ "{n} 套丛书": {
+  "one": "{n} series",
+  "other": "{n} series"
+ },
  "{n} 已翻译": "{n} converted",
  "{n} 无法翻译": "{n} can't be converted",
- "{n} 本": "{n} books",
+ "{n} 本": {
+  "one": "{n} book",
+  "other": "{n} books"
+ },
  "{n} 本 · {size} GB": "{n} books · {size} GB",
- "{n} 本 · 只读附加": "{n} books · Attached read-only",
+ "{n} 本 · 只读附加": {
+  "one": "{n} book · Attached read-only",
+  "other": "{n} books · Attached read-only"
+ },
  "{n} 本 · 用时 {s} 秒": "{n} books · {s} s",
- "{n} 本书": "{n} books",
+ "{n} 本书": {
+  "one": "{n} book",
+  "other": "{n} books"
+ },
  "{n} 本书 · 约 {size} GB · 最近使用：{last}": "{n} books · about {size} GB · Last used: {last}",
  "{n} 本书的书目已就绪，其中 {m} 本带文件 · Calibre 书库未做任何改动": "{n} book records ready, {m} with files · Calibre library unchanged",
- "{n} 条": "{n} items",
+ "{n} 条": {
+  "one": "{n} item",
+  "other": "{n} items"
+ },
  "{n} 条 · {books} 本书": "{n} items · {books} books",
  "{n} 条 · {books} 本书 · {chars} 字符": "{n} items · {books} books · {chars} characters",
  "{n} 自动匹配": "{n} auto-matched",
@@ -86,7 +113,10 @@
  "「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍": "“Inbox” needs the import flow and metadata checks (M3); showing all books for now",
  "〔词典释义会显示在这里：读音、词性、释义与例句。〕": "[Dictionary entry will appear here: pronunciation, part of speech, definitions, and examples.]",
  "一个安静、快速的书房。先把你的书搬进来。": "A quiet, fast reading room. Let's bring your books in first.",
- "一次最多为 {n} 本设置阅读状态": "You can set reading status for at most {n} books at a time",
+ "一次最多为 {n} 本设置阅读状态": {
+  "one": "You can set reading status for at most {n} book at a time",
+  "other": "You can set reading status for at most {n} books at a time"
+ },
  "上一页": "Previous page",
  "上传到 myatoms": "Upload to myatoms",
  "上次体检：今天 09:12 · 无问题": "Last check: today 09:12 · No issues",
@@ -129,7 +159,10 @@
  "书单：{name}": "Shelf: {name}",
  "书名": "Title",
  "书库": "Library",
- "书库 {n} 本": "{n} books in library",
+ "书库 {n} 本": {
+  "one": "{n} book in library",
+  "other": "{n} books in library"
+ },
  "书库中只有 EPUB / TXT 时，发送前自动转换为 {fmt}": "When the library only has EPUB / TXT, convert to {fmt} before sending",
  "书库位置 移动": "library location move",
  "书库体检": "Library health check",
@@ -177,7 +210,10 @@
  "位置 {n} / {total}": "Location {n} of {total}",
  "体检": "health check",
  "佚名": "Unknown author",
- "作用于 {n} 本": "For {n} books",
+ "作用于 {n} 本": {
+  "one": "For {n} book",
+  "other": "For {n} books"
+ },
  "作者": "Author",
  "作者 / 丛书": "Authors / Series",
  "作者 · 最近添加的书": "Authors · recently added books",
@@ -253,7 +289,10 @@
  "列表 {key}": "List {key}",
  "刚刚": "Just now",
  "删除": "Delete",
- "删除 {n} 本": "Delete {n} books",
+ "删除 {n} 本": {
+  "one": "Delete {n} book",
+  "other": "Delete {n} books"
+ },
  "删除书签": "Delete bookmark",
  "删除前确认": "Confirm before deleting",
  "删除广告行（检测到 {n} 处）": "Remove ad lines ({n} found)",
@@ -288,8 +327,14 @@
  "原样": "As is",
  "双击阅读": "Double-click to read",
  "发件邮箱": "Sender email",
- "发现 {n} 组可能重复的书": "Found {n} groups of possible duplicates",
- "发送 {n} 本到设备": "Send {n} books to device",
+ "发现 {n} 组可能重复的书": {
+  "one": "Found {n} group of possible duplicates",
+  "other": "Found {n} groups of possible duplicates"
+ },
+ "发送 {n} 本到设备": {
+  "one": "Send {n} book to device",
+  "other": "Send {n} books to device"
+ },
  "发送书籍…": "Send books…",
  "发送书籍到设备": "Send books to device",
  "发送到 Kindle": "Send to Kindle",
@@ -336,7 +381,10 @@
  "启动时打开": "Open on launch",
  "启用 AI 功能": "Enable AI features",
  "命令": "Commands",
- "命令 · 作用于 {n} 本": "Commands · for {n} books",
+ "命令 · 作用于 {n} 本": {
+  "one": "Commands · for {n} book",
+  "other": "Commands · for {n} books"
+ },
  "命令 · 作用于所选": "Commands · for selection",
  "命令模式": "Command mode",
  "命令面板": "Command palette",
@@ -359,7 +407,10 @@
  "在电脑上读过的位置，下次插入时同步给设备": "Positions read on this computer are synced to the device next time it’s connected",
  "在访达中显示": "Show in Finder",
  "在读": "Reading",
- "在读 {n} 本": "{n} in progress",
+ "在读 {n} 本": {
+  "one": "{n} in progress",
+  "other": "{n} in progress"
+ },
  "在读 {pct}%": "Reading · {pct}%",
  "在阅读器中打开": "Open in reader",
  "在阅读器中选中文字即可高亮；插入 Kindle 会自动回收你的笔记。": "Select text in the reader to highlight it. Connect a Kindle to import your notes automatically.",
@@ -395,7 +446,10 @@
  "密码保存在系统钥匙串中": "The password is stored in the system keychain",
  "对齐": "Alignment",
  "导入": "Import",
- "导入 {n} 个文件": "Import {n} files",
+ "导入 {n} 个文件": {
+  "one": "Import {n} file",
+  "other": "Import {n} files"
+ },
  "导入 {n} 本": "Import {n} books",
  "导入书库": "Import to library",
  "导入书籍": "Import books",
@@ -429,20 +483,41 @@
  "左对齐": "Left",
  "已从列表移除（文件未改动）": "Removed from list (files untouched)",
  "已保存在本机": "Saved on this computer",
- "已切换到「{name}」· {n} 本书": "Switched to “{name}” · {n} books",
- "已删除 {n} 条笔记": "Deleted {n} note",
+ "已切换到「{name}」· {n} 本书": {
+  "one": "Switched to “{name}” · {n} book",
+  "other": "Switched to “{name}” · {n} books"
+ },
+ "已删除 {n} 条笔记": {
+  "one": "Deleted {n} note",
+  "other": "Deleted {n} notes"
+ },
  "已删除高亮": "Highlight deleted",
  "已加入发送队列：《{title}》（演示）": "Queued “{title}” for sending (demo)",
  "已匹配": "Matched",
  "已回收 {notes} 条新笔记、{books} 本书的阅读进度（示例）": "Collected {notes} new notes and reading progress for {books} books (demo)",
- "已复制 {n} 条笔记（{fmt}）": "Copied {n} notes ({fmt})",
+ "已复制 {n} 条笔记（{fmt}）": {
+  "one": "Copied {n} note ({fmt})",
+  "other": "Copied {n} notes ({fmt})"
+ },
  "已复制书名": "Title copied",
  "已复制到剪贴板": "Copied to clipboard",
  "已复制（附出处）": "Copied (with citation)",
- "已导出 {n} 条笔记：{path}": "Exported {n} notes to {path}",
- "已将 {n} 本书加入发送队列 → {device}（演示）": "Queued {n} books for {device} (demo)",
- "已将 {n} 本标为「{status}」": "Marked {n} books as \"{status}\"",
- "已将 {n} 本标为读完（演示）": "Marked {n} as finished (demo)",
+ "已导出 {n} 条笔记：{path}": {
+  "one": "Exported {n} note to {path}",
+  "other": "Exported {n} notes to {path}"
+ },
+ "已将 {n} 本书加入发送队列 → {device}（演示）": {
+  "one": "Queued {n} book for {device} (demo)",
+  "other": "Queued {n} books for {device} (demo)"
+ },
+ "已将 {n} 本标为「{status}」": {
+  "one": "Marked {n} book as \"{status}\"",
+  "other": "Marked {n} books as \"{status}\""
+ },
+ "已将 {n} 本标为读完（演示）": {
+  "one": "Marked {n} book as finished (demo)",
+  "other": "Marked {n} books as finished (demo)"
+ },
  "已应用分章规则 · {n} 章（示例）": "Chapter rule applied · {n} chapters (demo)",
  "已开启 · 迁移完成后在后台上传（演示）": "On · uploads in the background after migration (demo)",
  "已恢复默认界面设置": "Interface settings restored to defaults",
@@ -460,7 +535,10 @@
  "已送达": "Delivered",
  "已选 {libs} 个书库 · {n} 本书 · {size} GB": "{libs} libraries selected · {n} books · {size} GB",
  "已选 {n}": "{n} selected",
- "已选择 {n} 本": "{n} books selected",
+ "已选择 {n} 本": {
+  "one": "{n} book selected",
+  "other": "{n} books selected"
+ },
  "已配置": "Configured",
  "布局": "Layout",
  "帧率、虚拟滚动窗口与查询耗时": "Frame rate, virtual scroll window and query timings",
@@ -510,7 +588,10 @@
  "打开日志": "Open log",
  "打开时直接读取 metadata.db，书库变化会自动刷新": "Reads metadata.db directly; refreshes automatically when the library changes",
  "打开设置 →": "Open Settings →",
- "打开（共选中 {n} 本）": "Open ({n} selected)",
+ "打开（共选中 {n} 本）": {
+  "one": "Open ({n} selected)",
+  "other": "Open ({n} selected)"
+ },
  "扩展选择": "Extend selection",
  "扫描文件夹中的 EPUB/PDF/MOBI 等文件，同名不同格式合并为一本；文件变化会自动刷新": "Scans the folder for EPUB, PDF, MOBI and other files; formats with the same name are merged into one book. Refreshes automatically when files change",
  "扫描版，无文本层（不能全文搜索）": "Scanned, no text layer (not full-text searchable)",
@@ -519,10 +600,16 @@
  "批注已删除": "Note removed",
  "批注已添加（示例书不保存）": "Note added (not saved for the sample book)",
  "批量编辑": "Batch edit",
- "批量编辑 {n} 本": "Batch edit {n} books",
+ "批量编辑 {n} 本": {
+  "one": "Edit {n} book",
+  "other": "Batch edit {n} books"
+ },
  "找不到文件夹 {path}": "Folder not found: {path}",
  "找不到这本书": "Book not found",
- "找到 {n} 个 Calibre 书库（读取自 Calibre 设置，未扫描磁盘）": "Found {n} Calibre libraries (read from Calibre settings; disk not scanned)",
+ "找到 {n} 个 Calibre 书库（读取自 Calibre 设置，未扫描磁盘）": {
+  "one": "Found {n} Calibre library (read from Calibre settings; disk not scanned)",
+  "other": "Found {n} Calibre libraries (read from Calibre settings; disk not scanned)"
+ },
  "把书拖到侧栏的设备上即可发送": "Drag books onto the device in the sidebar to send them",
  "把书拖到这里": "Drop books here",
  "把发件邮箱 {email} 加入亚马逊的「已认可的发件人电子邮箱列表」，否则邮件会被拒收。单个附件不超过 50 MB。": "Add the sender address {email} to Amazon’s Approved Personal Document E-mail List, or emails will be rejected. Each attachment must be under 50 MB.",
@@ -665,24 +752,36 @@
  "本构建中书库路径由环境变量 BS_LIB 指定；文件夹选择器开发中": "In this build the library path is set by the BS_LIB environment variable; a folder picker is in progress",
  "本构建只附加一个书库（当前附加的那个）；合并多个书库仍在开发中，后续步骤中其余书库为演示。": "This build attaches only one library (the currently attached one); merging multiple libraries is still in progress, so the others are demo only in the following steps.",
  "本构建通过环境变量 {var} 指定要附加的 Calibre 书库目录（含 metadata.db）。": "In this build, the {var} environment variable sets the Calibre library folder (containing metadata.db) to attach.",
- "本章剩 {n} 分钟": "{n} min left in chapter",
+ "本章剩 {n} 分钟": {
+  "one": "{n} min left in chapter",
+  "other": "{n} min left in chapter"
+ },
  "朱砂": "Cinnabar",
  "来源/书库名": "Source/Library name",
  "来源（按优先级）": "Sources (by priority)",
  "来源：全部": "Source: All",
  "松手导入": "Release to import",
- "松手导入 {n} 个文件": "Release to import {n} files",
+ "松手导入 {n} 个文件": {
+  "one": "Release to import {n} file",
+  "other": "Release to import {n} files"
+ },
  "枚举：在读/想读/搁置": "Enum: Reading/Want to read/On hold",
  "查看作者：{name}": "Show author: {name}",
  "查看全部": "View all",
- "查看全部 {n} 条": "View all {n}",
+ "查看全部 {n} 条": {
+  "one": "View {n}",
+  "other": "View all {n}"
+ },
  "查看待发送": "View pending",
  "查看迁移报告": "View migration report",
  "查词": "Look up",
  "标为读完": "Mark as finished",
  "标注高亮颜色": "Mark highlight colors",
  "标签": "Tags",
- "标签 · {n} 本": "Tag · {n} books",
+ "标签 · {n} 本": {
+  "one": "Tag · {n} book",
+  "other": "Tag · {n} books"
+ },
  "标签应用到全部": "Apply tag to all",
  "标签（前缀 genre/）": "Tags (prefix genre/)",
  "标签（无前缀）": "Tags (no prefix)",
@@ -896,7 +995,10 @@
  "解决设备书库中封面显示为灰色或缺失的问题": "Fixes covers that appear gray or missing in the device library",
  "解释": "Explain",
  "设备": "Devices",
- "设备上 {n} 本": "{n} books on device",
+ "设备上 {n} 本": {
+  "one": "{n} book on device",
+  "other": "{n} books on device"
+ },
  "设备上的书": "Books on device",
  "设备上的书 {n}": "On device {n}",
  "设备上还没有书": "No books on this device yet",
@@ -947,7 +1049,10 @@
  "返回": "Back",
  "返回笔记": "Back to notes",
  "返回（Esc）": "Back (Esc)",
- "还有 {n} 条": "{n} more",
+ "还有 {n} 条": {
+  "one": "{n} more",
+  "other": "{n} more"
+ },
  "还没有在读的书": "Nothing in progress yet",
  "还没有笔记": "No notes yet",
  "还没有笔记 · 在阅读器中选中文字即可高亮": "No notes yet · select text in the reader to highlight it",
