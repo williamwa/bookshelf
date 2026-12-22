@@ -10,3 +10,4 @@ dist/
 /app/src-tauri/gen/
 /bench/results/*
 !/bench/results/m0-reference/
+__pycache__/

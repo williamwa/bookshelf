@@ -1,18 +1,46 @@
 import { createRoot } from 'react-dom/client'
 import { invoke } from '@tauri-apps/api/core'
-import { Wall } from './Wall.jsx'
-import { runHighlightBench } from './reader.js'
 
-const cfg = await invoke('bench_config')
+// Bench modes (driven by bench/run.py via BS_BENCH_*) keep the original M0 code paths untouched.
+// Don't import api.js/mock.js here: bench paths must not pay for the new UI's modules.
+const isTauri = !!window.__TAURI_INTERNALS__
+const cfg = isTauri ? await invoke('bench_config') : { mode: '' }
 window.__cfg = cfg
-window.blog = m => invoke('bench_log', { msg: String(m) }).catch(() => {})
+window.blog = m => isTauri ? invoke('bench_log', { msg: String(m) }).catch(() => {}) : console.log(m)
 addEventListener('error', e => blog('error: ' + (e.error?.stack ?? e.message)))
 addEventListener('unhandledrejection', e => blog('unhandled: ' + (e.reason?.stack ?? e.reason)))
 
+const root = createRoot(document.getElementById('root'))
 if (cfg.mode === 'hl-write' || cfg.mode === 'hl-verify') {
+  const { runHighlightBench } = await import('./reader.js')
   runHighlightBench(cfg).catch(async e => {
     await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
   })
+} else if (cfg.mode === 'userdata') {
+  const { runUdProbe } = await import('./udProbe.js')
+  runUdProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
+} else if (cfg.mode === 'ui-reader') {
+  // the real UI, driven by a probe (bench/run.py --only app-reader-ui)
+  const { initI18n } = await import('./i18n.js')
+  await initI18n()
+  const { App } = await import('./shell/App.jsx')
+  root.render(<App />)
+  const { runReaderProbe } = await import('./udProbe.js')
+  runReaderProbe(cfg).catch(async e => {
+    await invoke('bench_report', { report: { bench: cfg.mode, fatal: String(e?.stack ?? e) }, exit: true })
+  })
+} else if (cfg.mode) {
+  await import('./app.css')
+  const { Wall } = await import('./Wall.jsx')
+  root.render(<Wall cfg={cfg} />)
 } else {
-  createRoot(document.getElementById('root')).render(<Wall cfg={cfg} />)
+  const { initI18n } = await import('./i18n.js')
+  await initI18n()
+  const { App } = await import('./shell/App.jsx')
+  const { useStore } = await import('./store.js')
+  // keyed on language: switching remounts the shell so every t() re-evaluates
+  const Root = () => <App key={useStore(s => s.lang)} />
+  root.render(<Root />)
 }

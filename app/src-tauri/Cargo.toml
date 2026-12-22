@@ -14,6 +14,9 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rayon.workspace = true
+rusqlite.workspace = true
 bs-calibre = { path = "../../crates/bs-calibre" }
+bs-pdf = { path = "../../crates/bs-pdf" }
 tauri = { version = "2", features = [] }
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+tauri-plugin-dialog = "2"

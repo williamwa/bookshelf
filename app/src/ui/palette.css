@@ -1,0 +1,72 @@
+/* W4: command palette, shortcuts sheet, context menu. Ported from design/library.html "命令面板". */
+[data-theme=dark] .overlay.pal-ov,[data-theme=dark] .overlay.sc-ov{background:rgba(0,0,0,.5)}
+
+/* ---------- 命令面板 ---------- */
+.palette{width:620px;max-width:92vw;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.25);overflow:hidden;animation:pop .14s var(--ease);display:flex;flex-direction:column;max-height:76vh}
+.palette .in{display:flex;align-items:center;gap:10px;padding:0 16px;height:52px;border-bottom:1px solid var(--line);flex:none;color:var(--text-3)}
+.palette .in input{flex:1;border:0;outline:0;background:none;font-size:16px;color:var(--text);min-width:0}
+.palette .in input::placeholder{color:var(--text-3)}
+.palette .ctx{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--accent-soft);color:var(--accent);white-space:nowrap;font-weight:500}
+.palette .mode{font:600 11px var(--ui);padding:2px 7px;border-radius:5px;background:var(--bg-side);color:var(--text-2);border:1px solid var(--line)}
+.palette .res{max-height:420px;overflow:auto;padding:6px;flex:1 1 auto;min-height:0}
+.palette .grp{font-size:11px;font-weight:600;color:var(--text-3);padding:8px 10px 4px;display:flex;justify-content:space-between}
+.palette .it{display:flex;align-items:center;gap:10px;padding:0 10px;height:38px;border-radius:7px;cursor:pointer;color:var(--text)}
+.palette .it.on{background:var(--accent-soft)}
+.palette .it>.i{color:var(--text-3)}
+.palette .it.on>.i{color:var(--accent)}
+.palette .it .sub{color:var(--text-3);font-size:12px;margin-left:auto;white-space:nowrap;display:flex;align-items:center;gap:6px;padding-left:10px}
+.palette .it .ttl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.palette .it .ttl mark{background:none;color:var(--accent);font-weight:600}
+.palette .it .hint{display:none;color:var(--text-3);font-size:11.5px}
+.palette .it.on .hint{display:inline}
+.palette .it.ai{color:var(--accent)}
+.palette .it.ai>.i{color:var(--accent)}
+.palette .it.quote .ttl{font-family:var(--serif)}
+.palette .mini{width:18px;height:26px;border-radius:2px;flex:none;object-fit:cover;box-shadow:0 0 0 1px rgba(0,0,0,.06);filter:brightness(var(--cover-dim))}
+.palette .hl{width:4px;height:22px;border-radius:2px;flex:none}
+.palette .av{width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff}
+.palette .tg{width:22px;height:22px;border-radius:6px;flex:none;display:grid;place-items:center;background:var(--bg-side);color:var(--text-2);font-weight:600}
+.palette .empty{padding:28px 20px;text-align:center;color:var(--text-3)}
+.palette .empty b{display:block;color:var(--text-2);font-weight:500;margin-bottom:4px}
+.palette .skel{height:38px;border-radius:7px;margin:0 0 2px;background:linear-gradient(90deg,var(--bg-side),var(--line),var(--bg-side));background-size:200% 100%;animation:pal-sh 1.1s linear infinite;opacity:.5}
+@keyframes pal-sh{to{background-position:-200% 0}}
+.palette .foot{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--line);color:var(--text-3);font-size:11.5px;flex:none;align-items:center}
+.palette .foot kbd{margin-right:4px}
+.palette .foot .sp{flex:1}
+.palette .back{display:flex;align-items:center;gap:8px;padding:8px 10px 6px;color:var(--text-2);font-size:12px}
+.palette .back b{color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- 快捷键一览 ---------- */
+.shortcuts{width:820px;max-width:94vw;padding:0;max-height:80vh;display:flex;flex-direction:column}
+.shortcuts .hd{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.shortcuts .hd h2{margin:0;font:600 18px var(--serif)}
+.shortcuts .hd .sp{flex:1}
+.shortcuts .hd input{height:28px;width:200px;border:1px solid var(--line-2);border-radius:7px;background:var(--bg);padding:0 10px;outline:0}
+.shortcuts .hd input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.shortcuts .body{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 28px;padding:14px 20px 18px;overflow:auto}
+.shortcuts h4{margin:8px 0 6px;font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;display:flex;align-items:center;gap:6px}
+.shortcuts .k{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+.shortcuts .k:last-child{border-bottom:0}
+.shortcuts .k span{flex:1;color:var(--text-2)}
+.shortcuts .k .keys{display:flex;gap:3px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.shortcuts .ft{padding:10px 20px;border-top:1px solid var(--line);color:var(--text-3);font-size:11.5px;display:flex;gap:6px;align-items:center}
+@media (max-width:760px){.shortcuts .body{grid-template-columns:1fr}}
+
+/* ---------- 右键菜单 ---------- */
+.ctxm-catch{position:fixed;inset:0;z-index:40}
+.ctxm{position:fixed;min-width:210px;max-width:320px;padding:5px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 32px rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.08);z-index:41;animation:ctxm-in .1s var(--ease);outline:0;font-size:12.5px;max-height:calc(100vh - 16px);overflow:auto}
+@keyframes ctxm-in{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
+.ctxm .mi{display:flex;align-items:center;gap:9px;height:28px;padding:0 9px;border-radius:5px;cursor:default;color:var(--text);white-space:nowrap}
+.ctxm .mi .i{color:var(--text-2);width:15px;height:15px}
+.ctxm .mi .lbl{flex:1;overflow:hidden;text-overflow:ellipsis}
+.ctxm .mi .kb{color:var(--text-3);font-size:11.5px;margin-left:18px}
+.ctxm .mi.on{background:var(--accent);color:var(--accent-text)}
+.ctxm .mi.on .i,.ctxm .mi.on .kb{color:var(--accent-text)}
+.ctxm .mi.danger{color:#C53030}
+.ctxm .mi.danger .i{color:#C53030}
+[data-theme=dark] .ctxm .mi.danger,[data-theme=dark] .ctxm .mi.danger .i{color:#FC8181}
+.ctxm .mi.danger.on{background:#C53030;color:#fff}
+.ctxm .mi.danger.on .i{color:#fff}
+.ctxm .mi.dis{opacity:.4}
+.ctxm .sep{height:1px;background:var(--line);margin:4px 6px}
+.ctxm .hdr{padding:4px 9px 3px;font-size:11px;color:var(--text-3);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

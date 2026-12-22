@@ -124,9 +124,9 @@ jobs:
         continue-on-error: true
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a -s "-screen 0 1920x1080x24" python -I bench/run.py --profile smoke --only app-startup,app-search,app-hl,app-scroll
+            xvfb-run -a -s "-screen 0 1920x1080x24" python -I bench/run.py --profile smoke --only app-startup,app-search,app-hl,app-scroll,app-reload,app-userdata
           else
-            python -I bench/run.py --profile smoke --only app-startup,app-search,app-hl,app-scroll
+            python -I bench/run.py --profile smoke --only app-startup,app-search,app-hl,app-scroll,app-reload,app-userdata
           fi
 
       - uses: actions/upload-artifact@v4

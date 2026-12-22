@@ -54,3 +54,66 @@ pub fn text(doc: &PdfDocument) -> Result<String> {
     }
     Ok(s)
 }
+
+static GLOBAL: std::sync::OnceLock<Option<Pdfium>> = std::sync::OnceLock::new();
+
+/// Process-wide PDFium (bound once; `thread_safe` serialises calls). `None`
+/// when the shared library isn't available: callers fall back gracefully.
+pub fn global() -> Option<&'static Pdfium> {
+    GLOBAL
+        .get_or_init(|| {
+            let mut dirs = vec![default_lib_dir()];
+            if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+                dirs.insert(0, exe_dir.join("../Frameworks"));
+                dirs.insert(0, exe_dir);
+            }
+            dirs.iter().find_map(|d| load(d).ok()).or_else(|| {
+                eprintln!("[pdf] PDFium not found (looked in {dirs:?}); PDF covers/metadata disabled");
+                None
+            })
+        })
+        .as_ref()
+}
+
+/// Document info dictionary fields worth showing; junk values are dropped.
+#[derive(Debug, Default, Clone)]
+pub struct Info {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub created: Option<String>,
+}
+
+fn clean(v: Option<String>) -> Option<String> {
+    let v: String = v?.chars().filter(|c| !c.is_control()).collect();
+    let v = v.trim().to_string();
+    let l = v.to_lowercase();
+    let junk = v.is_empty()
+        || l == "untitled"
+        || l == "unknown"
+        || l.contains("http") || l.contains("www.") || l.contains("微信") || l.contains("公众号")
+        || l.starts_with("microsoft word")
+        || l.starts_with("microsoft powerpoint")
+        || [".doc", ".docx", ".pdf", ".indd", ".tex", ".dvi", ".qxd", ".ps"].iter().any(|e| l.ends_with(e));
+    (!junk).then_some(v)
+}
+
+pub fn info(p: &Pdfium, path: &Path) -> Result<Info> {
+    let doc = p.load_pdf_from_file(path, None).map_err(|e| anyhow::anyhow!("{}: {e:?}", path.display()))?;
+    let m = doc.metadata();
+    let get = |t| clean(m.get(t).map(|x| x.value().to_string()));
+    Ok(Info {
+        title: get(PdfDocumentMetadataTagType::Title),
+        author: get(PdfDocumentMetadataTagType::Author),
+        subject: get(PdfDocumentMetadataTagType::Subject),
+        keywords: get(PdfDocumentMetadataTagType::Keywords),
+        created: get(PdfDocumentMetadataTagType::CreationDate),
+    })
+}
+
+/// Page-1 cover of the PDF at `path`, `w` px wide, as JPEG.
+pub fn cover_file(p: &Pdfium, path: &Path, w: i32) -> Result<Vec<u8>> {
+    let doc = p.load_pdf_from_file(path, None).map_err(|e| anyhow::anyhow!("{}: {e:?}", path.display()))?;
+    cover_jpeg(&doc, w)
+}
