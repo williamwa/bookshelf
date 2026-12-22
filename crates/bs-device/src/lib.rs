@@ -810,6 +810,28 @@ mod tests {
         assert!(epub_identifiers(&t.path().join("missing.epub")).is_empty());
     }
 
+    /// Kobo send path end to end: bs-epubout's Kepub carries our book uuid, so the copy on the device matches back by uuid.
+    #[test]
+    fn kepub_roundtrip_matches_by_uuid() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("KOBOeReader");
+        kobo_tree(&root);
+        let d = probe(&root).unwrap();
+        let src = t.path().join("src.epub");
+        epub(&src, "三体", "刘慈欣", "orig-uuid");
+        let out = t.path().join("out.kepub.epub");
+        let meta = bs_epubout::OutMeta { title: "三体".into(), authors: vec!["刘慈欣".into()], uuid: Some("lib-uuid-42".into()), ..Default::default() };
+        bs_epubout::prepare(&src, &out, &meta, None, &bs_epubout::Options { kepub: true }).unwrap();
+        let rel = target_rel(d.kind, "三体", &["刘慈欣".into()], "kepub.epub", "lib-uuid-42", |_| false);
+        send_file(&d, &out, &rel).unwrap();
+        let books = list_books(&d, &mut MetaCache::default()).unwrap();
+        assert_eq!(books.len(), 1);
+        assert_eq!(books[0].fmt, "KEPUB");
+        assert!(books[0].idents.iter().any(|i| i == "lib-uuid-42"), "{:?}", books[0].idents);
+        let m = crate::matcher::Matcher::new([crate::matcher::LibBook { id: 7, uuid: "lib-uuid-42".into(), title: "别的书名".into(), authors: vec![], isbn: vec![] }]);
+        assert_eq!(m.find(&books[0].idents, &[], &books[0].title, &books[0].authors), Some((7, "uuid")));
+    }
+
     #[test]
     fn ebook_convert_lookup_does_not_panic() {
         let _ = find_ebook_convert();

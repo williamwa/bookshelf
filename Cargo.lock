@@ -477,6 +477,7 @@ name = "bs-device"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "bs-epubout",
  "bs-library",
  "libc",
  "rusqlite",

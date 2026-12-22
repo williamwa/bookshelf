@@ -15,3 +15,6 @@ bs-library = { path = "../bs-library" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 libc = "0.2"
 tempfile = "3"
+
+[dev-dependencies]
+bs-epubout = { path = "../bs-epubout" }
