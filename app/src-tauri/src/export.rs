@@ -25,7 +25,7 @@ fn current_lib(st: &AppState) -> Option<String> {
 pub async fn notes_export(state: St<'_>, format: String, keys: Vec<NoteKey>, options: notes::Options) -> Result<String, String> {
     let st = state.inner().clone();
     blocking(move || {
-        let ex = notes::exporter(&format).ok_or_else(|| format!("不支持的导出格式 {format}"))?;
+        let ex = notes::exporter(&format).ok_or_else(|| format!("E:EXPORT_FORMAT_UNSUPPORTED|{}", serde_json::json!({"fmt": format})))?;
         let want: HashMap<(&str, &str, &str), usize> = keys.iter().enumerate().map(|(i, k)| ((k.lib.as_str(), k.book.as_str(), k.id.as_str()), i)).collect();
         let libs: HashSet<&str> = keys.iter().map(|k| k.lib.as_str()).collect();
         let cur = current_lib(&st);

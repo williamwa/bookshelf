@@ -5,9 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { nav, openOverlay } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { inboxList, inboxAccept, inboxAcceptRule, inboxReject, inboxScan, onInboxChanged, onLibraryChanged, shelfUndo, isNotShelf } from '../../api.js'
-import { t, tn, tErr } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import { FIELD, RULE, DUP_WHY, BROKEN_WHY, fmtVal } from './common.js'
 import './inbox.css'
+import { errMsg } from '../../errors.js'
 
 const SECTIONS = () => [['metadata', t('元数据建议'), 'edit'], ['duplicate', t('可能重复'), 'list'], ['broken', t('文件问题'), 'x'], ['weak', t('信息不足'), 'smart']]
 const RULE_ORDER = ['filename', 'whitespace', 'author_order', 'casing', 'language', 'online']
@@ -20,7 +21,7 @@ export function Inbox() {
 
   const run = async (p, done) => {
     setBusy(true)
-    try { const r = await p; done?.(r) } catch (e) { toast(tErr(e), { icon: 'x', ms: 6000 }) } finally { setBusy(false); load() }
+    try { const r = await p; done?.(r) } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) } finally { setBusy(false); load() }
   }
   const reported = r => {
     if (!r) return
@@ -46,7 +47,7 @@ export function Inbox() {
 
   if (err) return <div className="ibx"><div className="ibx-empty">{isNotShelf(err) ? <>
     <Icon name="inbox" size={28} /><b>{t('待整理只适用于 Bookshelf 书库')}</b><p className="muted">{t('Calibre 书库和普通文件夹是只读的；新建或切换到 Bookshelf 书库后，这里会列出需要整理的书。')}</p>
-  </> : tErr(err)}</div></div>
+  </> : errMsg(err)}</div></div>
   if (!list) return <div className="ibx"><div className="ibx-empty muted">{t('加载中…')}</div></div>
 
   const sections = SECTIONS()

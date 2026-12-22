@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react'
 import { closeOverlay, openOverlay } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { onlineLookup, onlineCover, onlineApply, locksSet, shelfUndo, coverUrl } from '../../api.js'
-import { t, tn, tErr } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import { FIELD, fmtVal, isEmpty, same } from './common.js'
 import './inbox.css'
+import { errMsg } from '../../errors.js'
 
 const ROWS = ['title', 'authors', 'publisher', 'pubdate', 'languages', 'tags', 'identifiers', 'description']
 const SRC = { openlibrary: 'Open Library', google: 'Google Books' }
@@ -21,7 +22,7 @@ function errText([src, msg]) {
     ? t('Google Books 的免费额度已用完。可在“设置 › 元数据”里填写自己的 API Key。')
     : t('{source} 请求太频繁，请稍后再试', { source: name })
   if (/403/.test(msg)) return t('{source} 拒绝了请求（请检查 API Key）', { source: name })
-  return t('{source} 无法访问：{error}', { source: name, error: msg })
+  return t('{source} 无法访问：{error}', { source: name, error: errMsg(msg) })
 }
 
 export function OnlineDialog({ id }) {
@@ -50,7 +51,7 @@ export function OnlineDialog({ id }) {
     }
   }, [cand]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggleLock = async f => { try { setLocks(await locksSet(id, f, !locks.includes(f))) } catch (e) { toast(tErr(e), { icon: 'x' }) } }
+  const toggleLock = async f => { try { setLocks(await locksSet(id, f, !locks.includes(f))) } catch (e) { toast(errMsg(e), { icon: 'x' }) } }
   const apply = async () => {
     const fields = {}
     for (const f of ROWS) if (on[f] && !locks.includes(f) && cand.fields[f] !== undefined) fields[f] = cand.fields[f]
@@ -80,7 +81,7 @@ export function OnlineDialog({ id }) {
         <button className="btn" disabled={busy}><Icon name="search" />{t('搜索')}</button>
       </form>}
       <p className="ibx-privacy muted sm">{t('只向 Open Library 和 Google Books 发送 ISBN、书名和作者，不发送任何个人信息。')}</p>
-      {err && <div className="ibx-err">{tErr(err)}</div>}
+      {err && <div className="ibx-err">{errMsg(err)}</div>}
       {data?.errors?.map((x, i) => <div key={i} className="ibx-warn">{errText(x)}</div>)}
       <div className="ibx-dlg-body ibx-on">
         <div className="ibx-cands">

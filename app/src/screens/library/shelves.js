@@ -11,38 +11,8 @@ import { isTauri, onLibraryChanged } from '../../api.js'
 import * as mock from '../../mock.js'
 import { toast } from '../../ui/kit.jsx'
 import { get, openOverlay } from '../../store.js'
-import { t, tn, tErr } from '../../i18n.js'
-
-// ---------------------------------------------------------------- backend errors (shelves / query / full-text)
-const ERR = [
-  [/^书架不存在$/, () => t('书架不存在')],
-  [/^书单没有查询条件$/, () => t('书单没有查询条件')],
-  [/^名称不能为空$/, () => t('名称不能为空')],
-  [/^未知的书架类型：(.*)$/, m => t('未知的书架类型：{kind}', { kind: m[1] })],
-  [/^智能书架不能手动添加或移除书籍$/, () => t('智能书架不能手动添加或移除书籍')],
-  [/^没有打开的书库$/, () => t('没有打开的书库')],
-  [/^OR 后面缺少条件$/, () => t('OR 后面缺少条件')],
-  [/^NOT 后面缺少条件$/, () => t('NOT 后面缺少条件')],
-  [/^多余的右括号“\)”$/, () => t('多余的右括号“)”')],
-  [/^缺少右括号“\)”$/, () => t('缺少右括号“)”')],
-  [/^缺少条件$/, () => t('缺少条件')],
-  [/^无法识别的日期：(.*)$/, m => t('无法识别的日期：{value}', { value: m[1] })],
-  [/^未知的阅读状态：(.*)$/, m => t('未知的阅读状态：{value}', { value: m[1] })],
-  [/^无法识别的评分范围：(.*)$/, m => t('无法识别的评分范围：{value}', { value: m[1] })],
-  [/^cover: 只接受 true 或 false$/, () => t('cover: 只接受 true 或 false')],
-  [/^全文索引正在更新，请先停止$/, () => t('全文索引正在更新，请先停止')],
-  [/^全文索引正在更新$/, () => t('全文索引正在更新')],
-  [/^PDFium 不可用$/, () => t('PDFium 不可用')],
-  [/^打开全文索引失败：([\s\S]*)$/, m => t('打开全文索引失败：{error}', { error: m[1] })],
-  [/^打开全文索引失败$/, () => t('打开全文索引失败')],
-  [/^删除全文索引失败：([\s\S]*)$/, m => t('删除全文索引失败：{error}', { error: m[1] })],
-]
-/** Translate a shelves / query / full-text backend error (else the generic tErr). */
-export function shelfErr(e) {
-  const s = String(e?.message ?? e)
-  for (const [re, f] of ERR) { const m = s.match(re); if (m) return f(m) }
-  return tErr(e)
-}
+import { t, tn } from '../../i18n.js'
+import { errMsg } from '../../errors.js'
 
 // ---------------------------------------------------------------- shelves API
 const call = (cmd, args) => invoke(cmd, args)
@@ -99,7 +69,7 @@ export function refreshShelves() {
     list = v; err = null; emit(); return list
   }, e => {
     if (p !== loading) return list
-    list = []; err = shelfErr(e); emit(); return list
+    list = []; err = errMsg(e); emit(); return list
   })
   return p
 }
@@ -126,13 +96,13 @@ export async function addToList(shelf, ids) {
   try {
     const n = await shelvesAdd(shelf.id, ids)
     toast(n ? tn('已加入「{name}」：{n} 本', n, { name: shelfLabel(shelf) }) : t('这些书已在「{name}」中', { name: shelfLabel(shelf) }), { icon: 'list' })
-  } catch (e) { toast(t('加入书单失败：{error}', { error: shelfErr(e) }), { icon: 'x' }) }
+  } catch (e) { toast(t('加入书单失败：{error}', { error: errMsg(e) }), { icon: 'x' }) }
 }
 export async function removeFromList(shelf, ids) {
   try {
     const n = await shelvesRemove(shelf.id, ids)
     toast(tn('已从「{name}」移除 {n} 本', n, { name: shelfLabel(shelf) }), { icon: 'list' })
-  } catch (e) { toast(t('移除失败：{error}', { error: shelfErr(e) }), { icon: 'x' }) }
+  } catch (e) { toast(t('移除失败：{error}', { error: errMsg(e) }), { icon: 'x' }) }
 }
 
 // ---------------------------------------------------------------- pointer drag of books

@@ -39,10 +39,10 @@ pub async fn convert_start(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, 
     let st: Arc<AppState> = state.inner().clone();
     let target = target.trim().to_ascii_uppercase();
     if !cv::TARGETS.contains(&target.as_str()) {
-        return Err(format!("不支持转换为 {target}"));
+        return Err(format!("E:CONVERT_TARGET_UNSUPPORTED|{}", serde_json::json!({"fmt": target})));
     }
     if ids.is_empty() {
-        return Err("没有选中的书".into());
+        return Err("E:NO_SELECTION".into());
     }
     let shelf = bookshelf::active(&st)?;
     let exe = if target == "KEPUB" { None } else { Some(blocking(|| cv::find().ok_or_else(|| "CALIBRE_MISSING".to_string())).await?) };
@@ -62,7 +62,7 @@ pub async fn convert_start(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, 
                 break;
             }
             let Ok(r) = lib.ids.binary_search(id) else {
-                errors.push(format!("#{id}: 书已不在书库中"));
+                errors.push(format!("#{id}: E:BOOK_GONE"));
                 continue;
             };
             let title = lib.title.get(r).to_string();
@@ -71,9 +71,9 @@ pub async fn convert_start(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, 
                 let files = lib.format_files(r).map_err(|e| e.to_string())?;
                 let fmts: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect();
                 if fmts.iter().any(|f| f.eq_ignore_ascii_case(&target)) {
-                    return Err(format!("已有 {target} 格式"));
+                    return Err(format!("E:FORMAT_EXISTS|{}", serde_json::json!({"fmt": target})));
                 }
-                let src = cv::pick_source(&fmts, &target).ok_or_else(|| if target == "KEPUB" { "KEPUB 需要 EPUB 格式".to_string() } else { format!("没有可转换的格式（有 {}）", fmts.join(", ")) })?;
+                let src = cv::pick_source(&fmts, &target).ok_or_else(|| if target == "KEPUB" { "E:KEPUB_NEEDS_EPUB".to_string() } else { format!("E:NO_CONVERTIBLE|{}", serde_json::json!({"fmts": fmts.join(", ")})) })?;
                 let (_, p, _) = files.iter().find(|f| f.0 == src).unwrap();
                 let p = hardening::library_file(&lib, p)?;
                 let dst = tmp.join(format!("{id}.{}", cv::extension(&target)));

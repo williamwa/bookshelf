@@ -5,6 +5,7 @@ import { toast } from '../../ui/kit.jsx'
 import { shelfDoctor, shelfDoctorFix, shelfRebuildDb, askConfirm } from '../../api.js'
 import { t, tn } from '../../i18n.js'
 import { Row } from './controls.jsx'
+import { errMsg } from '../../errors.js'
 
 const KEY = 'bs-doctor-last'
 
@@ -39,7 +40,7 @@ export function DoctorRows() {
       setSel(new Set(r.issues.filter(i => i.fix && !ASK.has(i.fix)).map(i => i.id)))
       const l = { at: Date.now(), n: r.issues.filter(i => i.severity !== 'info').length, all: r.issues.length, deep }
       localStorage.setItem(KEY, JSON.stringify(l)); setLast(l)
-    } catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
+    } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) }
     setBusy('')
   }
   const fix = async () => {
@@ -47,7 +48,7 @@ export function DoctorRows() {
     try {
       const r = await shelfDoctorFix([...sel], !!rep?.deep)
       toast(r.failed ? t('已修复 {n} 项，{m} 项失败', { n: r.fixed, m: r.failed }) : tn('已修复 {n} 项', r.fixed), { icon: r.failed ? 'x' : 'done', ms: 5000 })
-    } catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
+    } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) }
     setBusy('')
     run(!!rep?.deep)
   }
@@ -58,7 +59,7 @@ export function DoctorRows() {
       const r = await shelfRebuildDb()
       toast(t('已重建：{n} 本书，废纸篓 {m} 本', { n: r.books, m: r.trashed }), { icon: 'done', ms: 6000 })
       setRep(null)
-    } catch (e) { toast(String(e), { icon: 'x', ms: 8000 }) }
+    } catch (e) { toast(errMsg(e), { icon: 'x', ms: 8000 }) }
     setBusy('')
   }
   const toggle = id => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })

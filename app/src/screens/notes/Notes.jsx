@@ -8,6 +8,7 @@ import { notesList, annPut, annDel, useReadingVersion, onLibraryChanged } from '
 import { Cover, Seg, ago } from '../settings/controls.jsx'
 import { t, tn, fmtDate } from '../../i18n.js'
 import './notes.css'
+import { errMsg } from '../../errors.js'
 
 const colorNames = () => ({ yellow: t('黄'), green: t('绿'), blue: t('蓝'), pink: t('粉'), purple: t('紫') })
 const sourceName = s => s === 'kindle' ? t('Kindle 回收') : s === 'kobo' ? t('Kobo 回收') : t('阅读器')
@@ -64,7 +65,7 @@ export function Notes() {
       if (!alive) return
       const list = (rows || []).filter(r => r.kind == null || r.kind === 'hl').map(toNote)
       cache[all] = list; setLive(list); setErr(null)
-    }).catch(e => { console.warn('notesList', e); if (alive) setErr(String(e?.message || e)) })
+    }).catch(e => { console.warn('notesList', e); if (alive) setErr(errMsg(e)) })
     return () => { alive = false }
   }, [all, ver, libTick])
 
@@ -97,7 +98,7 @@ export function Notes() {
   })()
 
   const target = n => ({ lib: n.lib, book: n.book })
-  const fail = e => { console.warn('notes', e); toast(t('操作失败：{err}', { err: String(e?.message || e) })) }
+  const fail = e => { console.warn('notes', e); toast(t('操作失败：{err}', { err: errMsg(e) })) }
   // optimistic local update; the store bumps useReadingVersion afterwards and the list refetches
   const patch = (id, f) => setLive(l => l && l.flatMap(x => x.id === id ? f(x) : [x]))
   const del = n => {

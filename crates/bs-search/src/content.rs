@@ -310,7 +310,7 @@ impl ContentIndex {
     /// Extraction runs on `threads` threads; commits every ~200 books or
     /// 20 s. Cancelling commits what is done and returns.
     pub fn update(&self, docs: &[DocSrc], o: UpdateOpts) -> Result<UpdateStats> {
-        anyhow::ensure!(!self.writing.swap(true, Ordering::SeqCst), "全文索引正在更新");
+        anyhow::ensure!(!self.writing.swap(true, Ordering::SeqCst), "E:FTS_BUSY");
         struct Reset<'a>(&'a AtomicBool);
         impl Drop for Reset<'_> {
             fn drop(&mut self) {
@@ -598,7 +598,7 @@ fn cap(mut v: Vec<String>) -> Vec<String> {
 /// Text sections of one book (see module docs).
 pub fn extract(d: &DocSrc, pdf: Option<&PdfHook>) -> Result<Vec<String>> {
     let len = std::fs::metadata(&d.path).with_context(|| format!("{}", d.path.display()))?.len();
-    anyhow::ensure!(len <= MAX_FILE, "文件过大");
+    anyhow::ensure!(len <= MAX_FILE, "E:FILE_TOO_BIG");
     let fmt = d.format.to_ascii_uppercase();
     let v = match fmt.as_str() {
         "EPUB" | "KEPUB" => text::epub_sections(&d.path)?,
@@ -618,9 +618,9 @@ pub fn extract(d: &DocSrc, pdf: Option<&PdfHook>) -> Result<Vec<String>> {
         }
         "PDF" => match pdf {
             Some(h) => h(&d.path)?,
-            None => anyhow::bail!("PDF 文本提取不可用"),
+            None => anyhow::bail!("E:PDF_TEXT_UNAVAILABLE"),
         },
-        f => anyhow::bail!("不支持的格式：{f}"),
+        f => anyhow::bail!("E:FORMAT_UNSUPPORTED|{}", serde_json::json!({"fmt": f})),
     };
     Ok(cap(v))
 }

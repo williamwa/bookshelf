@@ -6,9 +6,10 @@ import { closeOverlay, openOverlay, get, set, useStore } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { shelfMigratePreview, shelfMigrateStart, shelfMigrateReport, shelfImportCancel, onImportProgress, onMigrateDone, pickCalibre } from '../../api.js'
 import { createLib, switchLib } from '../../shell/libraries.js'
-import { t, tErr } from '../../i18n.js'
+import { t } from '../../i18n.js'
 import './library.css'
 import './migrate.css'
+import { errMsg } from '../../errors.js'
 
 const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB'
 const pct = x => (Math.floor(x * 100) / 100).toFixed(2) + '%'
@@ -21,7 +22,7 @@ function watchJob(job) {
   const un2 = onMigrateDone(d => {
     if (d.job !== job) return
     un1(); un2(); set({ status: '' })
-    if (!d.ok) { toast(t('迁移失败：{error}', { error: d.error }), { icon: 'x', ms: 8000 }); return }
+    if (!d.ok) { toast(t('迁移失败：{error}', { error: errMsg(d.error) }), { icon: 'x', ms: 8000 }); return }
     const r = d.report.report
     if (r.state === 'cancelled') toast(t('已暂停迁移，下次可以继续'), { ms: 6000 })
     else toast(t('迁移完成：新增 {n}，更新 {u}，字段覆盖率 {p}', { n: r.new, u: r.updated, p: pct(r.coverage.percent) }), { icon: 'done', ms: 8000 })
@@ -48,7 +49,7 @@ export function MigratePanel({ source: initial, report }) {
   // opened from the activity centre (F-210): show that job's saved report
   useEffect(() => {
     if (report == null || !writable) return
-    shelfMigrateReport(report).then(r => { if (r) setDone({ ok: true, report: r }) }).catch(e => toast(tErr(e), { icon: 'x' }))
+    shelfMigrateReport(report).then(r => { if (r) setDone({ ok: true, report: r }) }).catch(e => toast(errMsg(e), { icon: 'x' }))
   }, [report, writable])
   const pick = async () => { const p = await pickCalibre(); if (p) setSource(p) }
   const start = async () => {
@@ -60,7 +61,7 @@ export function MigratePanel({ source: initial, report }) {
   }
   const lastReport = async () => {
     try { const r = await shelfMigrateReport(null); if (r) setDone({ ok: true, report: r }); else toast(t('这个书库还没有迁移记录')) }
-    catch (e) { toast(tErr(e), { icon: 'x' }) }
+    catch (e) { toast(errMsg(e), { icon: 'x' }) }
   }
 
   let body
@@ -119,7 +120,7 @@ function Stat({ label, n, warn }) {
 
 function PreviewView({ pv, err, busy, start, source, setSource }) {
   if (err) return <>
-    <div className="lib-imp-body pad err">{tErr(err)}</div>
+    <div className="lib-imp-body pad err">{errMsg(err)}</div>
     <footer><span className="sp" /><button className="btn" onClick={() => setSource(null)}>{t('换一个书库')}</button></footer>
   </>
   if (busy || !pv) return <div className="lib-imp-body pad muted">{t('正在读取 Calibre 书库（只读）…')}</div>
@@ -183,7 +184,7 @@ function Progress({ p, onCancel }) {
 function Report({ d }) {
   const [raw, setRaw] = useState(false)
   if (!d.ok) return <>
-    <div className="lib-imp-body pad err">{t('迁移失败：{error}', { error: d.error })}</div>
+    <div className="lib-imp-body pad err">{t('迁移失败：{error}', { error: errMsg(d.error) })}</div>
     <footer><span className="sp" /><button className="btn primary" onClick={closeOverlay}>{t('关闭')}</button></footer>
   </>
   const { report: r, summary, merged } = d.report

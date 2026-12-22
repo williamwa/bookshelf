@@ -6,10 +6,8 @@ import { Icon, toast } from '../ui/kit.jsx'
 import { isTauri } from '../api.js'
 import './shelves.css'
 import { t, fmtNum } from '../i18n.js'
-import {
-  useShelves, refreshShelves, shelfLabel, shelvesError, shelvesPreview, shelvesCreate, shelvesUpdate, shelvesDelete,
-  shelvesOrder, getShelves, useFtsProgress, shelfErr,
-} from '../screens/library/shelves.js'
+import { useShelves, refreshShelves, shelfLabel, shelvesError, shelvesPreview, shelvesCreate, shelvesUpdate, shelvesDelete, shelvesOrder, getShelves, useFtsProgress } from '../screens/library/shelves.js'
+import { errMsg } from '../errors.js'
 
 export function ShelvesSection({ route }) {
   const list = useShelves()
@@ -19,7 +17,7 @@ export function ShelvesSection({ route }) {
   const manual = list.filter(s => s.kind === 'manual'), smart = list.filter(s => s.kind === 'smart')
   const err = shelvesError()
   const Row = ({ s }) =>
-    <div className={'nav' + (cur === 'shelf:' + s.id ? ' on' : '')} title={s.error ? t('查询有误：{error}', { error: shelfErr(s.error) }) : s.query || undefined}
+    <div className={'nav' + (cur === 'shelf:' + s.id ? ' on' : '')} title={s.error ? t('查询有误：{error}', { error: errMsg(s.error) }) : s.query || undefined}
       data-shelf-drop={s.kind === 'manual' ? s.id : undefined}
       onClick={() => nav('library', { filter: 'shelf:' + s.id })}
       onContextMenu={e => { e.preventDefault(); shelfMenu(s, e) }}>
@@ -35,7 +33,7 @@ export function ShelvesSection({ route }) {
     {isTauri && !manual.length && !err && <div className="side-hint">{t('点 + 新建书单，再把书拖到书单上')}</div>}
     <Head label={t('智能书架')} kind="smart" />
     {smart.map(s => <Row key={s.id} s={s} />)}
-    {err && <div className="side-hint" title={err}>{t('书架不可用')}</div>}
+    {err && <div className="side-hint" title={errMsg(err)}>{t('书架不可用')}</div>}
     <div className={'nav' + (cur === 'content' ? ' on' : '')} onClick={() => nav('library', { filter: 'content' })}>
       <Icon name="search" /><span>{t('全文搜索')}</span>
       {prog && <span className="n" title={t('正在建立全文索引')}>{prog.total ? Math.floor(prog.done * 100 / prog.total) + '%' : '…'}</span>}
@@ -48,7 +46,7 @@ function shelfMenu(s, e) {
   const move = d => {
     const ids = getShelves().map(x => x.id), a = ids.indexOf(s.id), b = ids.indexOf(all[i + d].id)
     ;[ids[a], ids[b]] = [ids[b], ids[a]]
-    shelvesOrder(ids).catch(err => toast(shelfErr(err), { icon: 'x' }))
+    shelvesOrder(ids).catch(err => toast(errMsg(err), { icon: 'x' }))
   }
   openOverlay('contextmenu', {
     x: e.clientX, y: e.clientY, items: [
@@ -66,7 +64,7 @@ function shelfMenu(s, e) {
 async function del(s) {
   if (!confirm(t('删除「{name}」？书籍本身不会被删除。', { name: shelfLabel(s) }))) return
   try { await shelvesDelete(s.id); toast(t('已删除「{name}」', { name: shelfLabel(s) }), { icon: 'trash' }) }
-  catch (e) { toast(t('删除失败：{error}', { error: shelfErr(e) }), { icon: 'x' }) }
+  catch (e) { toast(t('删除失败：{error}', { error: errMsg(e) }), { icon: 'x' }) }
 }
 
 /** Migrated smart shelf: the Calibre original and what the conversion dropped or approximated. */
@@ -94,7 +92,7 @@ export function ShelfEditor({ shelf, kind: kind0, query: q0, then }) {
   useEffect(() => {
     if (kind !== 'smart' || !isTauri) return
     let live = true
-    const h = setTimeout(() => shelvesPreview(query).then(r => live && setPv(r), e => live && setPv({ count: null, error: shelfErr(e) })), 200)
+    const h = setTimeout(() => shelvesPreview(query).then(r => live && setPv(r), e => live && setPv({ count: null, error: errMsg(e) })), 200)
     return () => { live = false; clearTimeout(h) }
   }, [kind, query])
   const ok = name.trim() && (kind === 'manual' || query.trim()) && !(pv?.error) && !busy
@@ -113,7 +111,7 @@ export function ShelfEditor({ shelf, kind: kind0, query: q0, then }) {
         if (then && s) then(s)
         else if (s) nav('library', { filter: 'shelf:' + s.id })
       }
-    } catch (e) { toast(shelfErr(e), { icon: 'x' }); setBusy(false) }
+    } catch (e) { toast(errMsg(e), { icon: 'x' }); setBusy(false) }
   }
   const onKey = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() } }
   return <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) closeOverlay() }}>
@@ -126,7 +124,7 @@ export function ShelfEditor({ shelf, kind: kind0, query: q0, then }) {
           <textarea rows={3} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKey} spellCheck={false}
             placeholder={'tag:科幻 AND rating:>=4 AND NOT status:done'} /></label>
         <div className={'shelf-pv' + (pv?.error ? ' err' : '')}>
-          {!isTauri ? t('预览仅在桌面应用中可用') : pv == null ? t('计算中…') : pv.error ? t('查询有误：{error}', { error: shelfErr(pv.error) }) : t('匹配 {n} 本书', { n: fmtNum(pv.count) })}
+          {!isTauri ? t('预览仅在桌面应用中可用') : pv == null ? t('计算中…') : pv.error ? t('查询有误：{error}', { error: errMsg(pv.error) }) : t('匹配 {n} 本书', { n: fmtNum(pv.count) })}
         </div>
         {shelf?.calibre && <CalibreNote c={shelf.calibre} query={query} onReset={() => setQuery(shelf.calibre.converted)} />}
         <details className="shelf-help"><summary>{t('查询语法')}</summary>

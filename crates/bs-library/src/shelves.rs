@@ -121,13 +121,13 @@ fn seed(c: &Connection, device: &str) -> Result<()> {
 fn live(c: &Connection, id: i64) -> Result<String> {
     match c.query_row("SELECT kind FROM shelf WHERE id=?1 AND deleted=0", [id], |r| r.get::<_, String>(0)).optional()? {
         Some(k) => Ok(k),
-        None => bail!("书架不存在"),
+        None => bail!("E:SHELF_NOT_FOUND"),
     }
 }
 
 fn manual(c: &Connection, id: i64) -> Result<()> {
     if live(c, id)? != "manual" {
-        bail!("智能书架不能手动添加或移除书籍");
+        bail!("E:SMART_SHELF_FIXED");
     }
     Ok(())
 }
@@ -174,10 +174,10 @@ impl Library {
     pub fn shelf_create(&self, name: &str, kind: &str, query: Option<&str>) -> Result<i64> {
         let name = name.trim();
         if name.is_empty() {
-            bail!("名称不能为空");
+            bail!("E:NAME_EMPTY");
         }
         if !matches!(kind, "manual" | "smart") {
-            bail!("未知的书架类型：{kind}");
+            bail!("E:SHELF_KIND_UNKNOWN|{}", serde_json::json!({"kind": kind}));
         }
         let c = self.conn();
         let pos: i64 = c.query_row("SELECT COALESCE(MAX(position), -1) + 1 FROM shelf WHERE deleted=0", [], |r| r.get(0))?;
@@ -196,13 +196,13 @@ impl Library {
         if let Some(n) = name {
             let n = n.trim();
             if n.is_empty() {
-                bail!("名称不能为空");
+                bail!("E:NAME_EMPTY");
             }
             c.execute("UPDATE shelf SET name=?2 WHERE id=?1", params![id, n])?;
         }
         if let Some(q) = query {
             if kind != "smart" {
-                bail!("书单没有查询条件");
+                bail!("E:SHELF_NO_QUERY");
             }
             c.execute("UPDATE shelf SET query=?2 WHERE id=?1", params![id, q.trim()])?;
         }

@@ -8,6 +8,7 @@ import { fromBook, validate, diff } from './editModel.js'
 import { stopEdit, doneToast, fail } from './edit.js'
 import { t } from '../../i18n.js'
 import './edit.css'
+import { errMsg } from '../../errors.js'
 
 /** Translated validation messages (codes from editModel.validate / validateBatch). */
 export const errText = code => ({
@@ -57,7 +58,7 @@ export function EditForm({ id }) {
   useEffect(() => {
     let alive = true
     shelfBook(id).then(b => { if (!alive) return; if (!b) { setErr(t('读取失败')); return } const o = fromBook(b); setOrig(o); setF(structuredClone(o)) },
-      e => alive && setErr(String(e?.message ?? e)))
+      e => alive && setErr(errMsg(e)))
     return () => { alive = false }
   }, [id])
   useEffect(() => { if (f) root.current?.querySelector('input')?.focus() }, [!!f]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,7 +85,7 @@ export function EditForm({ id }) {
       stopEdit()
       if (grp == null) toast(t('没有修改'))
       else doneToast(t('已保存「{title}」', { title: f.title.trim() }), grp)
-    } catch (e) { setErr(String(e?.message ?? e)); fail(e, t('保存')) } finally { setBusy(false) }
+    } catch (e) { setErr(errMsg(e)); fail(e, t('保存')) } finally { setBusy(false) }
   }
   const onKey = e => {
     if (e.nativeEvent.isComposing) return   // IME: Enter / Esc belong to the candidate window
@@ -94,7 +95,7 @@ export function EditForm({ id }) {
     else if (e.key === 'Enter' && (mod || e.target.tagName === 'INPUT')) { e.preventDefault(); save() }
   }
   const pick = async () => {
-    try { const p = await pickCoverImage(); if (p) setCover(p) } catch (e) { toast(String(e)) }
+    try { const p = await pickCoverImage(); if (p) setCover(p) } catch (e) { toast(errMsg(e)) }
   }
   const row = rowById.get(id)
 

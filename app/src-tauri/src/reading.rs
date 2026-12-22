@@ -21,7 +21,7 @@ pub struct Key {
 }
 
 fn current_lib_id(st: &AppState) -> Result<String, String> {
-    st.active.lock().unwrap().entry.as_ref().map(|e| e.id.clone()).filter(|s| !s.is_empty()).ok_or_else(|| "没有打开的书库".to_string())
+    st.active.lock().unwrap().entry.as_ref().map(|e| e.id.clone()).filter(|s| !s.is_empty()).ok_or_else(|| "E:NO_LIBRARY".to_string())
 }
 
 /// `(lib id, index)` of the active library; waits for the index.
@@ -111,7 +111,7 @@ fn resolve(st: &AppState, id: Option<i64>, key: Option<Key>) -> Result<BookRef, 
     match (id, key) {
         (Some(id), _) => book_ref(st, id),
         (None, Some(k)) => Ok(BookRef { lib: k.lib, book: k.book, bid: 0, title: String::new(), authors: String::new() }),
-        _ => Err("缺少书籍".into()),
+        _ => Err("E:NO_BOOK".into()),
     }
 }
 
@@ -124,7 +124,7 @@ pub async fn ann_put(state: St<'_>, id: Option<i64>, key: Option<Key>, ann: Ann)
         let by_key = id.is_none();
         let mut b = resolve(&st, id, key)?;
         if by_key {
-            let row = st.ud().books_any(&b.lib, &b.book)?.ok_or("这本书没有阅读数据")?;
+            let row = st.ud().books_any(&b.lib, &b.book)?.ok_or("E:NO_READING_DATA")?;
             b = row;
         }
         st.ud().put(&b, ann)
@@ -208,12 +208,12 @@ pub async fn save_text(state: St<'_>, path: String, text: String) -> Result<(), 
     tauri::async_runtime::spawn_blocking(move || {
         let p = std::path::PathBuf::from(&path);
         if !p.is_absolute() {
-            return Err(format!("{path}: 需要绝对路径"));
+            return Err(format!("E:PATH_NOT_ABSOLUTE|{}", serde_json::json!({"path": path})));
         }
         // never write into a library (they are read-only to Bookshelf)
-        let dir = p.parent().and_then(|d| d.canonicalize().ok()).ok_or_else(|| format!("{path}: 目录不存在"))?;
+        let dir = p.parent().and_then(|d| d.canonicalize().ok()).ok_or_else(|| format!("E:DIR_MISSING|{}", serde_json::json!({"path": path})))?;
         if st.registry.lock().unwrap().libs.iter().any(|e| dir.starts_with(&e.path)) {
-            return Err("不能写入书库文件夹，请换一个位置".into());
+            return Err("E:NO_WRITE_IN_LIBRARY".into());
         }
         std::fs::write(&p, text).map_err(|e| format!("{path}: {e}"))
     })

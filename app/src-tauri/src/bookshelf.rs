@@ -129,7 +129,7 @@ pub(crate) fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
 /// The active library if it is a Bookshelf library. Calibre libraries and
 /// folders are read-only: the error tells the UI to offer creating one.
 pub(crate) fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
-    let entry = st.active.lock().unwrap().entry.clone().ok_or("没有打开的书库")?;
+    let entry = st.active.lock().unwrap().entry.clone().ok_or("E:NO_LIBRARY")?;
     if entry.kind != "bookshelf" {
         return Err(format!("NOT_BOOKSHELF:{}", entry.kind));
     }
@@ -150,7 +150,7 @@ pub async fn shelf_create(state: St<'_>, path: String) -> Result<LibEntry, Strin
     blocking(move || {
         let root = expand_home(&path);
         if root.join("metadata.db").exists() {
-            return Err("这是一个 Calibre 书库，请选择一个空文件夹".into());
+            return Err("E:IS_CALIBRE_LIBRARY".into());
         }
         drop(Shelf::create(&root, Options::default()).map_err(e)?);
         let mut entry = detect(&root)?;

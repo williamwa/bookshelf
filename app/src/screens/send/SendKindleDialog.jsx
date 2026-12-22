@@ -9,8 +9,9 @@ import { t, tn } from '../../i18n.js'
 import { Check } from '../settings/controls.jsx'
 import { watchJob, setPanel } from '../activity/activity.js'
 import { readOnlyReason } from '../library/edit.js'
-import { sendErr, openConvert, fmtMB } from './send.js'
+import { openConvert, fmtMB } from './send.js'
 import './send.css'
+import { errMsg } from '../../errors.js'
 
 const PREFERRED = ['EPUB', 'PDF', 'DOCX', 'DOC', 'RTF', 'TXT', 'HTML', 'HTM', 'PNG', 'JPG', 'JPEG', 'GIF', 'BMP'] // = bs_send::kindle::PREFERRED
 const OLD = ['MOBI', 'AZW', 'AZW3', 'AZW4', 'PRC']
@@ -29,7 +30,7 @@ export function plan(b, max) {
 export function SendKindleDialog({ ids = [] }) {
   const [cfg, setCfg] = useState(null), [books, setBooks] = useState(null), [to, setTo] = useState([]), [busy, setBusy] = useState(false)
   useEffect(() => {
-    kindleConfigGet().then(c => { setCfg(c); setTo(c.addresses) }, e => toast(sendErr(e), { icon: 'x' }))
+    kindleConfigGet().then(c => { setCfg(c); setTo(c.addresses) }, e => toast(errMsg(e), { icon: 'x' }))
     Promise.all(ids.map(id => bookDetail(id).catch(() => null))).then(setBooks)
   }, [ids.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -53,7 +54,7 @@ export function SendKindleDialog({ ids = [] }) {
       const id = await kindleSend(ok.map(r => r.id), to)
       watchJob(id); closeOverlay()
       toast(tn('正在发送 {n} 本书到 Kindle…', ok.length), { icon: 'mail', action: { label: t('查看'), run: () => setPanel(true) } })
-    } catch (e) { toast(sendErr(e), { icon: 'x', ms: 6000 }); setBusy(false) }
+    } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }); setBusy(false) }
   }
 
   return <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) closeOverlay() }}>

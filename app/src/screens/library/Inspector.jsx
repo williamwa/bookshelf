@@ -12,6 +12,7 @@ import { readOnlyReason, startEdit, doneToast, fail, refreshHistory } from './ed
 import { openKindle } from '../send/send.js'
 import { sendAt } from '../devices/devices.js'
 import './library.css'
+import { errMsg } from '../../errors.js'
 
 export function LibraryInspector() {
   const selection = useStore(s => s.selection)
@@ -62,7 +63,7 @@ function Single({ id }) {
     const prev = status || null, next = k === status ? null : k
     setReadingStatus(id, next).then(
       () => toast(next ? t('已标为「{status}」', { status: STATUS_T[k] }) : t('已清除阅读状态'), { icon: 'done', undo: () => setReadingStatus(id, prev) }),
-      e => toast(t('保存失败：{err}', { err: String(e) })))
+      e => toast(t('保存失败：{err}', { err: errMsg(e) })))
   }
   const editable = useStore(s => s.lib?.kind === 'bookshelf')
   const rate = k => {
@@ -165,7 +166,7 @@ function Multi({ ids }) {
     const prev = ids.map(id => [id, readingMeta(id).status || null])
     Promise.all(ids.map(id => setReadingStatus(id, st))).then(
       () => toast(tn('已将 {n} 本标为「{status}」', n, { status: STATUS_T[st] }), { icon: 'done', undo: () => Promise.all(prev.map(([id, s0]) => setReadingStatus(id, s0))) }),
-      e => toast(t('保存失败：{err}', { err: String(e) })))
+      e => toast(t('保存失败：{err}', { err: errMsg(e) })))
   }
 
   return <div className="insp-in">

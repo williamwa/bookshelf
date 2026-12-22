@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { openOverlay } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
-import { t, tn, tErr, fmtNum, fmtDate, uiLocale } from '../../i18n.js'
+import { t, tn, fmtNum, fmtDate, uiLocale } from '../../i18n.js'
 import { useJobs, useRunning, usePanel, setPanel, initActivity, kindLabel, kindIcon, stateLabel, canRetry, cancelJob, retryJob, jobErrors, clearJobs } from './activity.js'
 import './activity.css'
+import { errMsg } from '../../errors.js'
 
 export function ActivityButton() {
   const n = useRunning(), open = usePanel()
@@ -31,7 +32,7 @@ export function ActivityPanel() {
   const finished = jobs.filter(j => j.state !== 'running').length
   return <div className="act-panel" ref={ref} role="dialog" aria-label={t('活动')}>
     <header><b>{t('活动')}</b><span className="sp" />
-      {finished > 0 && <button className="btn ghost sm" onClick={() => clearJobs().catch(e => toast(tErr(e), { icon: 'x' }))}>{t('清除已结束')}</button>}
+      {finished > 0 && <button className="btn ghost sm" onClick={() => clearJobs().catch(e => toast(errMsg(e), { icon: 'x' }))}>{t('清除已结束')}</button>}
     </header>
     <div className="act-list">
       {jobs.length ? jobs.map(j => <JobRow key={j.id} j={j} />)
@@ -52,7 +53,7 @@ function JobRow({ j }) {
     jobErrors(j.id).then(v => { if (!dead) setErrs(v) }).catch(() => {})
     return () => { dead = true }
   }, [open, j.id, j.failed, j.ext])
-  const act = f => async () => { setBusy(true); try { await f() } catch (e) { toast(tErr(e), { icon: 'x', ms: 6000 }) } finally { setBusy(false) } }
+  const act = f => async () => { setBusy(true); try { await f() } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) } finally { setBusy(false) } }
   const list = errs || j.errors || []
   return <div className={'act-job ' + j.state}>
     <div className="act-ic"><Icon name={kindIcon(j.kind)} /></div>
@@ -71,8 +72,8 @@ function JobRow({ j }) {
       </div>}
       {!run && <Summary j={j} />}
       {open && <div className="act-errs">
-        {j.error && <div className="act-err main">{j.error}</div>}
-        {list.map((x, i) => <div key={i} className="act-err">{x}</div>)}
+        {j.error && <div className="act-err main">{errMsg(j.error)}</div>}
+        {list.map((x, i) => <div key={i} className="act-err">{errMsg(x)}</div>)}
         {j.failed > list.length && <div className="act-err more">{tn('另有 {n} 项', j.failed - list.length)}</div>}
       </div>}
       <div className="act-acts">

@@ -6,18 +6,13 @@ import { get, set, nav } from '../../store.js'
 import { shelfTrash, shelfRestore, shelfUndo, shelfRedo, shelfHistory, onLibraryChanged, isNotShelf } from '../../api.js'
 import { toast } from '../../ui/kit.jsx'
 import { t, tn } from '../../i18n.js'
+import { errMsg, readOnlyReason } from '../../errors.js'
 
 export const canEdit = (s = get()) => s.lib?.kind === 'bookshelf'
-/** Why this library can't be edited (shown in the inspector and in toasts). */
-export function readOnlyReason(kind = get().lib?.kind) {
-  if (kind === 'calibre') return t('Calibre 书库只读：Bookshelf 不写入 Calibre 的数据库。要编辑元数据，请把书迁移到 Bookshelf 书库。')
-  if (kind === 'folder') return t('文件夹书库只读：元数据来自文件本身。要编辑元数据，请把书导入 Bookshelf 书库。')
-  return t('这个书库只读。')
-}
-const errText = e => String(e?.message ?? e)
+export { readOnlyReason }
 export function fail(e, what) {
   if (isNotShelf(e)) return toast(readOnlyReason(), { ms: 6000 })
-  toast(t('{what}失败：{err}', { what, err: errText(e) }), { ms: 6000 })
+  toast(t('{what}失败：{err}', { what, err: errMsg(e) }), { ms: 6000 })
 }
 
 // ---- undo history mirror ----

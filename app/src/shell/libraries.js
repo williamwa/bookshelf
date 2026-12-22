@@ -3,7 +3,8 @@
 import { get, set, nav, openOverlay } from '../store.js'
 import { libraries, libraryAdd, librarySwitch, libraryRemove, pickFolder, shelfCreate, pickNewLibFolder } from '../api.js'
 import { toast } from '../ui/kit.jsx'
-import { t, tn, tErr } from '../i18n.js'
+import { t, tn } from '../i18n.js'
+import { errMsg } from '../errors.js'
 
 // Getters so `KIND[kind]` is translated at read time (not frozen at import).
 export const KIND = {
@@ -22,7 +23,7 @@ export async function createLib(path) {
     await switchLib(e.id)
     toast(t('已新建 Bookshelf 书库「{name}」，把书拖进窗口即可导入', { name: e.name }), { icon: 'done', ms: 5000 })
     return e
-  } catch (err) { toast(t('无法新建书库：{err}', { err: tErr(err) }), { icon: 'x', ms: 6000 }) }
+  } catch (err) { toast(t('无法新建书库：{err}', { err: errMsg(err) }), { icon: 'x', ms: 6000 }) }
 }
 
 export async function refreshLibs() {
@@ -40,7 +41,7 @@ async function whenLoaded(epoch, name) {
     if (get().libEpoch !== epoch) return
     const r = await libraries().catch(() => null)
     if (!r) continue
-    if (r.error) { set({ status: '' }); toast(t('无法打开「{name}」：{error}', { name, error: r.error }), { icon: 'x', ms: 6000 }); return }
+    if (r.error) { set({ status: '' }); toast(t('无法打开「{name}」：{error}', { name, error: errMsg(r.error) }), { icon: 'x', ms: 6000 }); return }
     if (r.books != null) { set({ status: '', libTotal: r.books }); toast(tn('已切换到「{name}」· {n} 本书', r.books, { name }), { icon: 'lib' }); return }
   }
 }
@@ -55,7 +56,7 @@ export async function switchLib(id) {
     set({ lib: e, libEpoch: epoch, libTotal: null, selection: [], query: '', back: [], fwd: [], status: t('正在打开「{name}」…', { name: e.name }) })
     if (r.name === 'book' || r.name === 'reader') nav('library', { filter: 'all' })
     whenLoaded(epoch, e.name)
-  } catch (err) { toast(t('无法切换：{err}', { err: tErr(err) }), { icon: 'x', ms: 6000 }) }
+  } catch (err) { toast(t('无法切换：{err}', { err: errMsg(err) }), { icon: 'x', ms: 6000 }) }
 }
 
 /** Ask for a folder (native picker), register it, switch to it. */
@@ -67,12 +68,12 @@ export async function addLib(path) {
     await refreshLibs()
     await switchLib(e.id)
     return e
-  } catch (err) { toast(t('无法添加书库：{err}', { err: tErr(err) }), { icon: 'x', ms: 6000 }) }
+  } catch (err) { toast(t('无法添加书库：{err}', { err: errMsg(err) }), { icon: 'x', ms: 6000 }) }
 }
 
 export async function removeLib(id) {
   try { await libraryRemove(id); await refreshLibs(); toast(t('已从列表移除（文件未改动）')) }
-  catch (err) { toast(tErr(err), { icon: 'x', ms: 5000 }) }
+  catch (err) { toast(errMsg(err), { icon: 'x', ms: 5000 }) }
 }
 
 /** Dropdown under the sidebar switcher. */

@@ -6,7 +6,7 @@ import { useStore, set, get, nav, openOverlay } from '../../store.js'
 import { libWindow, libWindowFiltered, onLibraryChanged, isTauri, coverUrl, useReadingVersion, pickImport } from '../../api.js'
 import { parseQuery, removeClause, hasSyntax, highlightTerm } from './query.js'
 import { books as mockBooks } from '../../mock.js'
-import { useShelves, shelfOfFilter, shelfLabel, onShelvesChanged, bookDrag, shelvesReorder, shelfErr } from './shelves.js'
+import { useShelves, shelfOfFilter, shelfLabel, onShelvesChanged, bookDrag, shelvesReorder } from './shelves.js'
 import { ContentSearch } from './ContentSearch.jsx'
 import { Icon, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rememberRows, SIZES, Hl, Stars, ago, getDetail, peekDetail, phColor, bookMenu, ReadingCell } from './parts.jsx'
@@ -17,6 +17,7 @@ import { setRating } from './BatchEdit.jsx'
 import './library.css'
 import { sendAt } from '../devices/devices.js'
 import { Inbox } from '../inbox/Inbox.jsx'
+import { errMsg } from '../../errors.js'
 
 const PAGE = 240
 const PAD = 20
@@ -73,7 +74,7 @@ function useLibrary(sort, query, status) {
       bump()
     }, e => {
       st.inflight.delete(k)
-      if (gen === st.gen) { st.err = String(e?.message || e); bump() }
+      if (gen === st.gen) { st.err = errMsg(e); bump() }
     })
   }, [sort, query, status])
 
@@ -396,7 +397,7 @@ function filterNotice(filter, shelf) {
   if (filter === 'all') return null
   if (filter === 'inbox') return t('「待整理」需要导入流程与元数据检查（M3），当前显示全部书籍')
   if (STATUS.has(filter)) return null   // reading status filters run in lib_window
-  if (shelf?.error) return t('查询有误：{error}', { error: shelfErr(shelf.error) })
+  if (shelf?.error) return t('查询有误：{error}', { error: errMsg(shelf.error) })
   if (shelf?.kind === 'smart') return shelf.query
   return null
 }
@@ -591,7 +592,7 @@ function Browse({ kind }) {
     if (kind === 'authors') {
       libWindow({ sort: 'author', query: '', offset: 0, limit: 200000 })
         .then(r => { if (alive) { const rows = r?.rows || []; setGroups(groupRows(rows)); set({ libTotal: Number(r?.total) || rows.length }) } },
-          e => alive && setErr(String(e?.message || e)))
+          e => alive && setErr(errMsg(e)))
     } else setGroups(groupMock(kind))
     return () => { alive = false }
   }, [kind, ep])

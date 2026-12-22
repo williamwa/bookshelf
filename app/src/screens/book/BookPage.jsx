@@ -7,6 +7,7 @@ import { Icon, GenCover, toast, wip } from '../../ui/kit.jsx'
 import { t, tn, fmtDate as fmtLocaleDate } from '../../i18n.js'
 import { sendAt } from '../devices/devices.js'
 import './book.css'
+import { errMsg } from '../../errors.js'
 
 const langName = l => ({ zho: t('中文'), chi: t('中文'), zh: t('中文'), eng: 'English', en: 'English', jpn: '日本語', ja: '日本語', fra: 'Français', deu: 'Deutsch', spa: 'Español', rus: 'Русский', kor: '한국어' })[l]
 const statuses = () => [['want', t('想读')], ['reading', t('在读')], ['done', t('读完')]]
@@ -56,7 +57,7 @@ export function BookPage({ params = {} }) {
     let dead = false
     setD(null); setErr(null); setImgOk(true)
     if (id == null) { setErr(t('没有指定书籍')); return }
-    bookDetail(id).then(x => { if (!dead) x ? setD(x) : setErr(t('找不到这本书')) }).catch(e => { if (!dead) setErr(String(e)) })
+    bookDetail(id).then(x => { if (!dead) x ? setD(x) : setErr(t('找不到这本书')) }).catch(e => { if (!dead) setErr(errMsg(e)) })
     return () => { dead = true }
   }, [id])
 
@@ -94,11 +95,11 @@ export function BookPage({ params = {} }) {
     const prev = st || null, next = st === k ? null : k
     setReadingStatus(nid, next).then(
       () => toast(next ? t('已标为「{status}」', { status: label }) : t('已清除阅读状态'), { icon: 'done', undo: () => setReadingStatus(nid, prev) }),
-      e => toast(t('保存失败：{err}', { err: String(e) })))
+      e => toast(t('保存失败：{err}', { err: errMsg(e) })))
   }
   const delAnn = a => annDel(nid, a.id).then(
     () => toast(t('已删除高亮'), { icon: 'trash', undo: () => annPut(nid, a) }),
-    e => toast(t('保存失败：{err}', { err: String(e) })))
+    e => toast(t('保存失败：{err}', { err: errMsg(e) })))
 
   const meta = [
     [t('作者'), author || t('未知作者')],

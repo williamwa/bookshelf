@@ -265,11 +265,11 @@ fn expand_home(p: &str) -> PathBuf {
 fn detect(path: &Path) -> Result<LibEntry, String> {
     let canon = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
     if !canon.is_dir() {
-        return Err(format!("{} 不是文件夹", canon.display()));
+        return Err(format!("E:NOT_A_FOLDER|{}", serde_json::json!({"path": canon.display().to_string()})));
     }
     let data = bs_calibre::attach::default_data_dir();
     if data.canonicalize().is_ok_and(|d| d.starts_with(&canon)) {
-        return Err("不能把 Bookshelf 的数据目录所在的文件夹当作书库".into());
+        return Err("E:DATA_DIR_LIBRARY".into());
     }
     let kind = if bookshelf::is_shelf(&canon) { "bookshelf" } else if canon.join("metadata.db").is_file() { "calibre" } else { "folder" };
     let name = canon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| canon.display().to_string());
@@ -823,9 +823,9 @@ async fn library_add(state: tauri::State<'_, Arc<AppState>>, path: String) -> Re
 /// when it is loaded (commands issued meanwhile wait for it).
 #[tauri::command]
 fn library_switch(app: tauri::AppHandle, state: tauri::State<'_, Arc<AppState>>, id: String) -> Result<LibEntry, String> {
-    let entry = state.registry.lock().unwrap().libs.iter().find(|x| x.id == id).cloned().ok_or("未知书库")?;
+    let entry = state.registry.lock().unwrap().libs.iter().find(|x| x.id == id).cloned().ok_or("E:UNKNOWN_LIBRARY")?;
     if !entry.path.is_dir() {
-        return Err(format!("找不到文件夹 {}", entry.path.display()));
+        return Err(format!("E:FOLDER_NOT_FOUND|{}", serde_json::json!({"path": entry.path.display().to_string()})));
     }
     let epoch = {
         let mut a = state.active.lock().unwrap();
@@ -848,7 +848,7 @@ fn library_switch(app: tauri::AppHandle, state: tauri::State<'_, Arc<AppState>>,
 #[tauri::command]
 fn library_remove(state: tauri::State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
     if state.active.lock().unwrap().entry.as_ref().is_some_and(|e| e.id == id) {
-        return Err("不能移除正在使用的书库，请先切换到其他书库".into());
+        return Err("E:LIBRARY_IN_USE".into());
     }
     state.registry.lock().unwrap().libs.retain(|x| x.id != id);
     state.save_registry();

@@ -5,10 +5,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { closeOverlay, nav } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { shelfBook, shelfMerge, shelfUndo, coverUrl } from '../../api.js'
-import { t, tn, tErr } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import { GenCover } from '../../ui/kit.jsx'
 import { FIELD, fmtVal, isEmpty } from './common.js'
 import './inbox.css'
+import { errMsg } from '../../errors.js'
 
 const ROWS = ['title', 'authors', 'series', 'tags', 'languages', 'identifiers', 'publisher', 'pubdate', 'rating', 'description', 'cover']
 const UNION = new Set(['authors', 'series', 'tags', 'languages', 'identifiers'])
@@ -68,7 +69,7 @@ export function MergeDialog({ ids = [] }) {
     <div className="dialog ibx-dlg ibx-merge" role="dialog" aria-label={t('合并书籍')}>
       <header><b>{t('合并书籍')}</b><span className="muted">{books ? tn('{n} 本', books.length) : ''}</span><span className="sp" />
         <button className="icon-btn" title={t('关闭 (Esc)')} onClick={closeOverlay}><Icon name="x" /></button></header>
-      {err && <div className="ibx-err">{tErr(err)}</div>}
+      {err && <div className="ibx-err">{errMsg(err)}</div>}
       {!books ? <div className="pad muted">{t('加载中…')}</div> : <div className="ibx-dlg-body">
         <table className="ibx-mt">
           <thead><tr><th />{books.map(b => <th key={b.id} className={b.id === keep ? 'keep' : ''}>

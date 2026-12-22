@@ -8,7 +8,8 @@ import { isTauri } from '../../api.js'
 import { Cover, rememberRows } from './parts.jsx'
 import '../../shell/shelves.css'
 import { t, tn, fmtNum } from '../../i18n.js'
-import { ftsStatus, ftsBuild, ftsCancel, ftsDelete, ftsSearch, onFtsProgress, useFtsProgress, setFtsRunning, shelfErr } from './shelves.js'
+import { ftsStatus, ftsBuild, ftsCancel, ftsDelete, ftsSearch, onFtsProgress, useFtsProgress, setFtsRunning } from './shelves.js'
+import { errMsg } from '../../errors.js'
 
 const PAGE = 20
 const mb = b => (b / 1048576).toFixed(b < 10 << 20 ? 1 : 0) + ' MB'
@@ -23,12 +24,12 @@ export function ContentSearch({ q: q0 }) {
   const prog = useFtsProgress()
   const gen = useRef(0)
 
-  const status = () => ftsStatus().then(s => { setSt(s); if (s.running) setFtsRunning(s.running); return s }, e => setErr(shelfErr(e)))
+  const status = () => ftsStatus().then(s => { setSt(s); if (s.running) setFtsRunning(s.running); return s }, e => setErr(errMsg(e)))
   useEffect(() => { status() }, [])
   useEffect(() => onFtsProgress(p => {
     if (!p.finished) return
     status()
-    if (p.error) toast(t('全文索引失败：{error}', { error: shelfErr(p.error) }), { icon: 'x', ms: 6000 })
+    if (p.error) toast(t('全文索引失败：{error}', { error: errMsg(p.error) }), { icon: 'x', ms: 6000 })
     else if (p.result) toast(p.result.cancelled ? t('已停止索引（已完成的部分已保存）') : tn('全文索引已更新：新增 {n} 本', p.result.added), { icon: 'search' })
     if (q.trim()) search(q, 0)
   }), [q]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,7 +44,7 @@ export function ContentSearch({ q: q0 }) {
       if (g !== gen.current) return
       rememberRows(r.books)
       setRes(prev => offset && prev ? { ...r, books: [...prev.books, ...r.books] } : r)
-    } catch (e) { if (g === gen.current) setErr(shelfErr(e)) }
+    } catch (e) { if (g === gen.current) setErr(errMsg(e)) }
     finally { if (g === gen.current) setBusy(false) }
   }
   // search as you type (debounced); the first query runs at once
@@ -55,11 +56,11 @@ export function ContentSearch({ q: q0 }) {
     return () => clearTimeout(h)
   }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const build = async () => { setFtsRunning({ done: 0, total: 0 }); try { await ftsBuild() } catch (e) { setFtsRunning(null); toast(shelfErr(e), { icon: 'x' }) } }
-  const cancel = () => ftsCancel().catch(e => toast(shelfErr(e), { icon: 'x' }))
+  const build = async () => { setFtsRunning({ done: 0, total: 0 }); try { await ftsBuild() } catch (e) { setFtsRunning(null); toast(errMsg(e), { icon: 'x' }) } }
+  const cancel = () => ftsCancel().catch(e => toast(errMsg(e), { icon: 'x' }))
   const del = async () => {
     if (!confirm(t('删除这个书库的全文索引？之后需要重新建立才能搜索正文。'))) return
-    try { await ftsDelete(); setRes(null); status(); toast(t('全文索引已删除'), { icon: 'trash' }) } catch (e) { toast(shelfErr(e), { icon: 'x' }) }
+    try { await ftsDelete(); setRes(null); status(); toast(t('全文索引已删除'), { icon: 'trash' }) } catch (e) { toast(errMsg(e), { icon: 'x' }) }
   }
   const open = (b, h) => {
     const find = h ? (h.snippet.find(s => s.hl)?.t || '') : ''

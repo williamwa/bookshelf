@@ -111,7 +111,7 @@ pub fn run(exe: &Path, src: &Path, dst: &Path, cancel: &AtomicBool, mut progress
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .with_context(|| format!("无法启动 {}", exe.display()))?;
+        .with_context(|| format!("E:CANNOT_START|{}", serde_json::json!({"path": exe.display().to_string()})))?;
     let out = child.stdout.take().unwrap();
     let mut err = child.stderr.take().unwrap();
     let err_t = std::thread::spawn(move || {
@@ -146,7 +146,7 @@ pub fn run(exe: &Path, src: &Path, dst: &Path, cancel: &AtomicBool, mut progress
             let _ = child.kill();
             let _ = child.wait();
             let _ = std::fs::remove_file(dst);
-            bail!("已取消");
+            bail!("E:CANCELLED");
         }
         if let Some(s) = child.try_wait()? {
             break s;
@@ -165,11 +165,11 @@ pub fn run(exe: &Path, src: &Path, dst: &Path, cancel: &AtomicBool, mut progress
     if !status.success() {
         let _ = std::fs::remove_file(dst);
         let msg: Vec<String> = stderr.lines().rev().filter(|l| !l.trim().is_empty()).take(4).map(str::to_string).collect::<Vec<_>>().into_iter().rev().chain(tail.iter().rev().take(2).cloned()).collect();
-        bail!("ebook-convert 失败（{status}）：{}", msg.join(" / "));
+        bail!("E:EBOOK_CONVERT_FAILED|{}", serde_json::json!({"status": status.to_string(), "error": msg.join(" / ")}));
     }
     let ok = std::fs::metadata(dst).map(|m| m.len() > 0).unwrap_or(false);
     if !ok {
-        bail!("ebook-convert 没有生成输出文件");
+        bail!("E:EBOOK_CONVERT_NO_OUTPUT");
     }
     Ok(())
 }
@@ -265,7 +265,7 @@ echo "100% Output saved to $2""#,
         });
         let t = std::time::Instant::now();
         let e = run(&slow, &src, &dst, &cancel, |_, _| {}).unwrap_err().to_string();
-        assert!(e.contains("已取消"), "{e}");
+        assert!(e.contains("E:CANCELLED"), "{e}");
         assert!(t.elapsed() < Duration::from_secs(10));
     }
 }

@@ -216,7 +216,7 @@ impl P {
         while self.peek() == Some(&Tok::Or) {
             self.i += 1;
             if matches!(self.peek(), None | Some(Tok::R) | Some(Tok::Or)) {
-                return Err("OR 后面缺少条件".into());
+                return Err("E:Q_OR_MISSING".into());
             }
             kids.push(self.and()?);
         }
@@ -229,7 +229,7 @@ impl P {
                 None | Some(Tok::Or) => break,
                 Some(Tok::R) => {
                     if self.depth == 0 {
-                        return Err("多余的右括号“)”".into());
+                        return Err("E:Q_EXTRA_PAREN".into());
                     }
                     break;
                 }
@@ -241,7 +241,7 @@ impl P {
             }
         }
         if kids.is_empty() {
-            return Err("缺少条件".into());
+            return Err("E:Q_MISSING".into());
         }
         Ok(if kids.len() == 1 { kids.pop().unwrap() } else { Node::And(kids) })
     }
@@ -250,7 +250,7 @@ impl P {
             Some(Tok::Not) => {
                 self.i += 1;
                 if matches!(self.peek(), None | Some(Tok::R) | Some(Tok::Or) | Some(Tok::And)) {
-                    return Err("NOT 后面缺少条件".into());
+                    return Err("E:Q_NOT_MISSING".into());
                 }
                 Ok(Node::Not(Box::new(self.unary()?)))
             }
@@ -264,7 +264,7 @@ impl P {
                 let n = self.or()?;
                 self.depth -= 1;
                 if self.peek() != Some(&Tok::R) {
-                    return Err("缺少右括号“)”".into());
+                    return Err("E:Q_PAREN_MISSING".into());
                 }
                 self.i += 1;
                 Ok(n)
@@ -273,7 +273,7 @@ impl P {
                 self.i += 1;
                 leaf(&w)
             }
-            _ => Err("缺少条件".into()),
+            _ => Err("E:Q_MISSING".into()),
         }
     }
 }
@@ -290,7 +290,7 @@ pub fn parse(q: &str) -> Result<Query, String> {
     let mut p = P { toks, i: 0, depth: 0 };
     let root = p.or()?;
     if p.i < p.toks.len() {
-        return Err("多余的右括号“)”".into());
+        return Err("E:Q_EXTRA_PAREN".into());
     }
     let root = simplify(root);
     let simple = simple && only_clauses(&root);
@@ -391,7 +391,7 @@ fn leaf(w: &str) -> Result<Node, String> {
             if val.is_empty() {
                 return Ok(Node::All);
             }
-            return parse_date(val).map(|d| Node::Leaf(Leaf::Date(f, d))).ok_or_else(|| format!("无法识别的日期：{val}"));
+            return parse_date(val).map(|d| Node::Leaf(Leaf::Date(f, d))).ok_or_else(|| format!("E:Q_BAD_DATE|{}", serde_json::json!({"value": val})));
         }
         "status" | "read" => {
             if val.is_empty() {
@@ -403,7 +403,7 @@ fn leaf(w: &str) -> Result<Node, String> {
                 "done" | "read" | "finished" | "读完" | "已读" => Status::Done,
                 "unread" | "未读" => Status::Unread,
                 "none" => Status::None,
-                _ => return Err(format!("未知的阅读状态：{val}")),
+                _ => return Err(format!("E:BAD_STATUS|{}", serde_json::json!({"value": val}))),
             };
             return Ok(Node::Leaf(Leaf::Status(s)));
         }
@@ -411,7 +411,7 @@ fn leaf(w: &str) -> Result<Node, String> {
             if val.is_empty() {
                 return Ok(Node::All);
             }
-            return has(Has::Cover).ok_or_else(|| "cover: 只接受 true 或 false".into());
+            return has(Has::Cover).ok_or_else(|| "E:Q_COVER_BOOL".into());
         }
         "author" | "authors" => has(Has::Author),
         "tag" | "tags" => has(Has::Tag),
@@ -424,7 +424,7 @@ fn leaf(w: &str) -> Result<Node, String> {
                 let p = |s: &str, d: f64| if s.trim().is_empty() { Some(d) } else { s.trim().parse::<f64>().ok() };
                 match (p(a, 0.0), p(b, 5.0)) {
                     (Some(a), Some(b)) => return Ok(Node::Leaf(Leaf::RatingRange(a, b))),
-                    _ => return Err(format!("无法识别的评分范围：{val}")),
+                    _ => return Err(format!("E:Q_BAD_RATING|{}", serde_json::json!({"value": val}))),
                 }
             }
             None

@@ -102,7 +102,7 @@ impl Busy {
         if reg(|r| r.busy.insert(id.to_string())) {
             Ok(Busy(id.to_string()))
         } else {
-            Err("这台设备正在进行另一项操作，请稍后再试".into())
+            Err("E:DEVICE_BUSY".into())
         }
     }
 }
@@ -197,7 +197,7 @@ fn list() -> Vec<DeviceDto> {
 }
 
 fn connected(id: &str) -> Result<Device, String> {
-    bs_device::scan().into_iter().find(|d| d.id == id).ok_or_else(|| "设备未连接".to_string())
+    bs_device::scan().into_iter().find(|d| d.id == id).ok_or_else(|| "E:DEVICE_GONE".to_string())
 }
 
 fn watch(app: tauri::AppHandle) {
@@ -240,7 +240,7 @@ pub async fn device_eject(id: String) -> Result<(), String> {
         let d = connected(&id)?;
         // no send / delete may start while the volume is being locked and ejected (Windows retries ~5 s)
         let _busy = Busy::take(&id)?;
-        bs_device::eject(&d.root).map_err(|e| format!("弹出失败：{e}"))
+        bs_device::eject(&d.root).map_err(|e| format!("E:EJECT_FAILED|{}", serde_json::json!({"error": e.to_string()})))
     })
     .await
 }
@@ -251,7 +251,7 @@ pub async fn device_eject(id: String) -> Result<(), String> {
 fn active(st: &AppState) -> Result<(String, Arc<super::Loaded>), String> {
     let id = jobs::lib_of(st).0;
     if id.is_empty() {
-        return Err("没有打开的书库".into());
+        return Err("E:NO_LIBRARY".into());
     }
     Ok((id, st.wait_lib()?))
 }
@@ -408,7 +408,7 @@ fn convert(exe: &Path, src: &Path, dst: &Path, cancel: &AtomicBool) -> Result<()
                 return Ok(());
             }
             let last = msg.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").to_string();
-            return Err(format!("ebook-convert 转换失败：{last}"));
+            return Err(format!("E:CONVERT_FAILED|{}", serde_json::json!({"error": last})));
         }
         if cancel.load(Ordering::Relaxed) {
             let _ = c.kill();
@@ -425,7 +425,7 @@ fn send_one(d: &Device, lib: &Library, r: usize, tmp: &Path, exe: Option<&Path>,
     let fmts: Vec<String> = files.iter().map(|f| f.0.clone()).collect();
     let plan = bs_device::plan_send(d.kind, &fmts, exe.is_some());
     let file = |f: &str| -> Result<PathBuf, String> {
-        let p = files.iter().find(|x| x.0 == f).map(|x| x.1.clone()).ok_or_else(|| format!("没有 {f} 文件"))?;
+        let p = files.iter().find(|x| x.0 == f).map(|x| x.1.clone()).ok_or_else(|| format!("E:NO_FORMAT_FILE|{}", serde_json::json!({"fmt": f})))?;
         crate::hardening::library_file(lib, &p)
     };
     let meta = crate::kindle::out_meta(lib, r);
@@ -466,12 +466,12 @@ fn send_one(d: &Device, lib: &Library, r: usize, tmp: &Path, exe: Option<&Path>,
     Ok((rel, warnings))
 }
 
-/// Error codes → Chinese messages for the activity list.
+/// Internal send codes → UI error codes (`E:…`, translated by the frontend's errMsg) for the activity list.
 fn err_text(e: &str) -> String {
     match e {
-        "NO_SPACE" => "设备空间不足".into(),
-        "NEEDS_CONVERTER" => "Kindle 不能直接读 EPUB，且没有找到 Calibre 的 ebook-convert：请安装 Calibre，或改用 Send to Kindle 邮件发送".into(),
-        _ if e.starts_with("UNSUPPORTED:") => format!("设备不支持这本书的格式（{}）", &e["UNSUPPORTED:".len()..]),
+        "NO_SPACE" => "E:NO_SPACE".into(),
+        "NEEDS_CONVERTER" => "E:NEEDS_CONVERTER".into(),
+        _ if e.starts_with("UNSUPPORTED:") => format!("E:DEVICE_UNSUPPORTED|{}", serde_json::json!({"fmts": &e["UNSUPPORTED:".len()..]})),
         _ => e.into(),
     }
 }
@@ -486,7 +486,7 @@ pub async fn device_send(app: tauri::AppHandle, state: St<'_>, id: String, books
     })
     .await?;
     if !d.supported {
-        return Err("暂不支持通过 MTP 连接的设备".into());
+        return Err("E:MTP_UNSUPPORTED".into());
     }
     let busy = Busy::take(&id)?;
     let cancel = Arc::new(AtomicBool::new(false));
@@ -593,7 +593,7 @@ pub fn import_into(d: &Device, books: &[DeviceBook], resolve: &dyn Fn(&DeviceBoo
     };
     match d.kind {
         Kind::Kobo => {
-            let db = bs_device::kobo::read_db(&d.root).map_err(|e| format!("读取 KoboReader.sqlite 失败：{e:#}"))?;
+            let db = bs_device::kobo::read_db(&d.root).map_err(|e| format!("E:DEVICE_READ|{}", serde_json::json!({"file": "KoboReader.sqlite", "error": format!("{e:#}")})))?;
             let by_cid: HashMap<&str, &DeviceBook> = books.iter().filter_map(|b| b.content_id.as_deref().map(|c| (c, b))).collect();
             let mut refs: HashMap<String, Option<BookRef>> = HashMap::new();
             let mut matched = HashSet::new();
@@ -666,8 +666,8 @@ pub fn import_into(d: &Device, books: &[DeviceBook], resolve: &dyn Fn(&DeviceBoo
         Kind::Kindle => {
             let p = d.root.join("documents/My Clippings.txt");
             let raw = match std::fs::metadata(&p) {
-                Ok(m) if m.len() > 64 << 20 => return Err("My Clippings.txt 过大".into()),
-                Ok(_) => std::fs::read(&p).map_err(|e| format!("读取 My Clippings.txt 失败：{e}"))?,
+                Ok(m) if m.len() > 64 << 20 => return Err("E:CLIPPINGS_TOO_BIG".into()),
+                Ok(_) => std::fs::read(&p).map_err(|e| format!("E:DEVICE_READ|{}", serde_json::json!({"file": "My Clippings.txt", "error": e.to_string()})))?,
                 Err(_) => vec![],
             };
             let text = String::from_utf8_lossy(&raw);
@@ -718,7 +718,7 @@ pub fn import_into(d: &Device, books: &[DeviceBook], resolve: &dyn Fn(&DeviceBoo
             }
             s.books = matched.len();
         }
-        Kind::Mtp => return Err("暂不支持通过 MTP 连接的设备".into()),
+        Kind::Mtp => return Err("E:MTP_UNSUPPORTED".into()),
     }
     s.unmatched = unmatched.into_keys().filter(|k| !k.starts_with("file://")).take(50).collect();
     Ok(s)
@@ -734,7 +734,7 @@ pub async fn device_import(app: tauri::AppHandle, state: St<'_>, id: String) -> 
     })
     .await?;
     if !d.supported {
-        return Err("暂不支持通过 MTP 连接的设备".into());
+        return Err("E:MTP_UNSUPPORTED".into());
     }
     let busy = Busy::take(&id)?;
     let cancel = Arc::new(AtomicBool::new(false));
@@ -756,7 +756,7 @@ pub async fn device_import(app: tauri::AppHandle, state: St<'_>, id: String) -> 
             Ok(s) => {
                 let total = s.added + s.filled + s.skipped;
                 jobs::progress(&app, job, total, total, 0, "");
-                let errors = s.unmatched.iter().map(|t| format!("{t}: 书库中没有找到这本书")).collect();
+                let errors = s.unmatched.iter().map(|t| format!("{t}: E:NOT_IN_LIBRARY")).collect();
                 jobs::finish(&app, job, "done", None, errors, Some(json!({ "device": d.name, "deviceId": d.id, "summary": s })));
             }
             Err(e) if e == "CANCELLED" => jobs::finish(&app, job, "cancelled", None, vec![], None),

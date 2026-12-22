@@ -76,7 +76,7 @@ pub fn update_status(app: tauri::AppHandle) -> Status {
 
 fn updater(app: &tauri::AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
     use tauri_plugin_updater::UpdaterExt;
-    let ep = ENDPOINT.get().ok_or("自动更新尚未配置")?;
+    let ep = ENDPOINT.get().ok_or("E:UPDATER_UNCONFIGURED")?;
     let ch = if crate::prefs::get().update_channel == "beta" { "beta" } else { "stable" };
     let url = tauri::Url::parse(&ep.replace("{{channel}}", ch)).map_err(|e| e.to_string())?;
     app.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())
@@ -95,7 +95,7 @@ pub async fn update_check(app: tauri::AppHandle) -> Result<Option<Info>, String>
 #[tauri::command]
 pub async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
     let u = updater(&app)?;
-    let Some(up) = u.check().await.map_err(|e| e.to_string())? else { return Err("已是最新版本".into()) };
+    let Some(up) = u.check().await.map_err(|e| e.to_string())? else { return Err("E:UP_TO_DATE".into()) };
     let a = app.clone();
     let mut got = 0usize;
     up.download_and_install(

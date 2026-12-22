@@ -245,7 +245,11 @@ fn text(j: &Job) -> (String, String) {
         "cancelled" => format!("{what}已取消"),
         _ => format!("{what}失败"),
     };
-    let body = if let Some(e) = &j.error { e.clone() } else { format!("{} · {}/{}", j.lib_name, j.done, j.total) };
+    // job errors are UI codes (`E:…`, translated by the frontend): the notification shows the counts instead
+    let body = match &j.error {
+        Some(e) if !e.contains("E:") => e.clone(),
+        _ => format!("{} · {}/{}", j.lib_name, j.done, j.total),
+    };
     (title, body)
 }
 
@@ -263,7 +267,7 @@ pub fn job_cancel(id: u64) -> Result<(), String> {
             f();
             Ok(())
         }
-        None => Err("这个任务已经结束或不能取消".into()),
+        None => Err("E:JOB_NOT_CANCELLABLE".into()),
     })
 }
 
@@ -281,17 +285,17 @@ pub fn jobs_clear(app: tauri::AppHandle) {
 #[tauri::command]
 pub async fn job_retry(app: tauri::AppHandle, state: St<'_>, id: u64) -> Result<(), String> {
     let st = state.inner().clone();
-    let j = with(|r| r.jobs.iter().find(|j| j.id == id).cloned()).ok_or("找不到这个任务")?;
+    let j = with(|r| r.jobs.iter().find(|j| j.id == id).cloned()).ok_or("E:JOB_NOT_FOUND")?;
     if !j.terminal() {
-        return Err("任务还在进行中".into());
+        return Err("E:JOB_RUNNING".into());
     }
     let active_lib = lib_of(&st).0;
     if !j.lib.is_empty() && j.lib != active_lib {
-        return Err(format!("请先切换到书库「{}」再重试", j.lib_name));
+        return Err(format!("E:JOB_SWITCH_LIBRARY|{}", serde_json::json!({"name": j.lib_name})));
     }
     match j.kind.as_str() {
         "import" | "migrate" => {
-            let ext = j.ext.ok_or("这个任务不能重试")?;
+            let ext = j.ext.ok_or("E:JOB_NOT_RETRYABLE")?;
             blocking(move || {
                 let shelf = active(&st)?;
                 shelf.retry_failed(ext).map_err(bookshelf::e)?;
@@ -299,7 +303,7 @@ pub async fn job_retry(app: tauri::AppHandle, state: St<'_>, id: u64) -> Result<
                     bookshelf::run(app, st, shelf, ext);
                     Ok(())
                 } else {
-                    let src = j.source.ok_or("缺少迁移来源")?;
+                    let src = j.source.ok_or("E:JOB_NO_SOURCE")?;
                     crate::migrate::resume(app, st, shelf, ext, PathBuf::from(src))
                 }
             })
@@ -313,7 +317,7 @@ pub async fn job_retry(app: tauri::AppHandle, state: St<'_>, id: u64) -> Result<
             })
             .await
         }
-        _ => Err("这个任务不能重试".into()),
+        _ => Err("E:JOB_NOT_RETRYABLE".into()),
     }
 }
 
@@ -337,7 +341,7 @@ pub fn item_errors(shelf: &bs_library::Library, ext: i64) -> Vec<String> {
 #[tauri::command]
 pub async fn job_errors(state: St<'_>, id: u64) -> Result<Vec<String>, String> {
     let st = state.inner().clone();
-    let j = with(|r| r.jobs.iter().find(|j| j.id == id).cloned()).ok_or("找不到这个任务")?;
+    let j = with(|r| r.jobs.iter().find(|j| j.id == id).cloned()).ok_or("E:JOB_NOT_FOUND")?;
     blocking(move || {
         if let (Some(ext), true) = (j.ext, j.lib == lib_of(&st).0) {
             if let Ok(s) = active(&st) {

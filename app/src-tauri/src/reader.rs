@@ -22,7 +22,7 @@ fn prefs_path() -> PathBuf {
 
 /// `lib/uuid` of a book of the active library.
 fn book_key(st: &AppState, id: i64) -> Result<String, String> {
-    let lib_id = st.active.lock().unwrap().entry.as_ref().map(|e| e.id.clone()).filter(|s| !s.is_empty()).ok_or("没有打开的书库")?;
+    let lib_id = st.active.lock().unwrap().entry.as_ref().map(|e| e.id.clone()).filter(|s| !s.is_empty()).ok_or("E:NO_LIBRARY")?;
     let l = st.wait_lib()?;
     let r = l.lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
     let uuid = l.lib.uuid.get(r);
