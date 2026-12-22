@@ -230,7 +230,7 @@ pub fn t2s_same_len(s: &str) -> std::borrow::Cow<'_, str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// (Traditional, Simplified). Book titles, authors and series as they
