@@ -21,7 +21,18 @@
 
 **退出条件里做不到的部分（需要 William）**：Kobo / Kindle 2024 / 旧款 Kindle 实机；myatoms API（D12）；律师意见；macOS 公证与 Windows 签名（D11/D16/D17）；KEPUB 在实机上 ≥95% 可打开需实机验证。
 
-**已知遗留**：导出 EPUB 时空字段不会清除原有标签/丛书；Kobo 高亮没有 CFI 位置；Windows/Linux 弹出未做。
+**已知遗留**（PR #8 时）：导出 EPUB 时空字段不会清除原有标签/丛书；Kobo 高亮没有 CFI 位置；Windows/Linux 弹出未做。
+
+## 集成后续（2026-12-23，PR #9 / #10 / #11）
+
+- **PR #9 `bs-epubout` replace 模式**：`OutMeta.replace = true` 时，空的标签/丛书/出版社/简介会清除文件里的原值（标题、作者、语言永不清除）；Kindle / 设备发送统一用 `kindle::out_meta`。上一节第一条遗留已解决。
+- **PR #10 弹出 + 原生菜单**：
+  - `bs_device::eject`：macOS `diskutil`；Linux `udisksctl`（回退 `gio mount -e`）；Windows 锁卷 → 卸载 → `IOCTL_STORAGE_EJECT_MEDIA`（回退 Shell.Application，不弹窗口），之后轮询 5 秒确认。去掉了“请手动弹出”提示。Windows/Linux **未在真机上测过**。
+  - macOS 原生应用菜单（Bookshelf / 文件 / 编辑 / 显示 / 书籍 / 窗口 / 帮助），由命令注册表生成，快捷键与 App 内一致；Windows/Linux 保持无原生菜单。`menu-test` 进 CI。
+- **PR #11 错误码本地化**：Rust 返回 `E:CODE` / `E:CODE|{json}`，前端 `errMsg()`（`app/src/errors.js`）翻译；约 126 处报错，新增 42 条文案，18 种语言 100%（1763 键）。
+- CI：macOS arm64 runner 经常因容量不足被取消，需要重跑；合并前要求所有检查都是 SUCCESS。
+
+**仍然是中文 / 未做**：系统通知标题（`jobs.rs`）、`calibre_query` 报告原因、Doctor 日志、迁移报告；`bookshelf://` scheme 未注册；Kobo 高亮无 CFI；Kindle MTP（mac/win）。
 
 ## Slice — USB 电子阅读器（2026-12-22，分支 `m3/devices`）
 
