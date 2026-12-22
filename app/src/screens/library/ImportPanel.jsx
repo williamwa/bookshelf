@@ -7,8 +7,9 @@ import { closeOverlay, openOverlay, get, set, useStore } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { isTauri, isNotShelf, shelfImportPreview, shelfImportStart, shelfImportCancel, shelfImportResume, shelfStatus, onImportProgress, pickImport } from '../../api.js'
 import { createLib, switchLib, KIND } from '../../shell/libraries.js'
-import { t, tn, tErr } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import './library.css'
+import { errMsg } from '../../errors.js'
 
 const GROUPS = () => [['issue', t('需要处理'), 'smart'], ['dup', t('重复·跳过'), 'x'], ['new', t('新书'), 'plus']]
 const ST = { new: 'new', duplicate: 'dup', error: 'issue' }
@@ -27,7 +28,7 @@ function watchJob(job) {
     if (p.state === 'running') { set({ status: t('正在导入 {done}/{total}…', { done: p.done, total: p.total }) }); return }
     un(); set({ status: '' })
     if (p.state === 'cancelled') toast(t('已取消导入：已新增 {n} 本', { n: p.imported }))
-    else if (p.state === 'failed') toast(t('导入失败：{error}', { error: p.current }), { icon: 'x', ms: 8000 })
+    else if (p.state === 'failed') toast(t('导入失败：{error}', { error: errMsg(p.current) }), { icon: 'x', ms: 8000 })
     else toast(t('导入完成：新增 {n} 本，重复 {d}，失败 {f}', { n: p.imported, d: p.duplicates, f: p.failed }), { icon: 'done', ms: 6000 })
   })
 }
@@ -135,7 +136,7 @@ function PreviewView({ pv, err, busy, skip, setSkip, open, setOpen, setTxt, star
     for (const [path, why] of pv.skipped) r.push({ idx: -1, key: 'skip:' + path, st: 'issue', title: baseName(path), authors: [], formats: [], size: 0, sources: [path], message: reason(why), skipped: true })
     return r
   }, [pv])
-  if (err) return <div className="lib-imp-body pad err">{isNotShelf(err) ? t('当前书库是只读的') : tErr(err)}</div>
+  if (err) return <div className="lib-imp-body pad err">{isNotShelf(err) ? t('当前书库是只读的') : errMsg(err)}</div>
   if (busy || !pv) return <div className="lib-imp-body pad muted">{t('正在分析 {n} 个项目（读取元数据、计算校验和）…', { n: paths.length })}</div>
   const by = st => rows.filter(i => i.st === st)
   const n = pv.items.filter(i => i.status === 'new' && !skip.has(i.idx)).length

@@ -60,14 +60,14 @@ fn account(s: &Smtp) -> String {
 }
 
 fn entry(s: &Smtp) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, &account(s)).map_err(|e| format!("系统钥匙串不可用：{e}"))
+    keyring::Entry::new(SERVICE, &account(s)).map_err(|e| format!("E:KEYCHAIN_UNAVAILABLE|{}", serde_json::json!({"error": e.to_string()})))
 }
 
 fn password(s: &Smtp) -> Result<Option<String>, String> {
     match entry(s)?.get_password() {
         Ok(p) => Ok(Some(p)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(format!("读取系统钥匙串失败：{e}")),
+        Err(e) => Err(format!("E:KEYCHAIN_READ|{}", serde_json::json!({"error": e.to_string()}))),
     }
 }
 
@@ -107,7 +107,7 @@ pub async fn kindle_config_set(addresses: Option<Vec<String>>, smtp: Option<Smtp
             if let Some(old) = &c.smtp {
                 if account(old) != account(&s) && password.is_none() {
                     if let Ok(Some(p)) = self::password(old) {
-                        entry(&s)?.set_password(&p).map_err(|e| format!("写入系统钥匙串失败：{e}"))?;
+                        entry(&s)?.set_password(&p).map_err(|e| format!("E:KEYCHAIN_WRITE|{}", serde_json::json!({"error": e.to_string()})))?;
                     }
                 }
                 if account(old) != account(&s) {
@@ -117,14 +117,14 @@ pub async fn kindle_config_set(addresses: Option<Vec<String>>, smtp: Option<Smtp
             c.smtp = Some(s);
         }
         if let Some(p) = password {
-            let s = c.smtp.as_ref().ok_or("请先填写 SMTP 服务器")?;
+            let s = c.smtp.as_ref().ok_or("E:SMTP_HOST_FIRST")?;
             if p.is_empty() {
                 match entry(s)?.delete_credential() {
                     Ok(()) | Err(keyring::Error::NoEntry) => {}
-                    Err(e) => return Err(format!("删除钥匙串项目失败：{e}")),
+                    Err(e) => return Err(format!("E:KEYCHAIN_DELETE|{}", serde_json::json!({"error": e.to_string()}))),
                 }
             } else {
-                entry(s)?.set_password(&p).map_err(|e| format!("写入系统钥匙串失败：{e}"))?;
+                entry(s)?.set_password(&p).map_err(|e| format!("E:KEYCHAIN_WRITE|{}", serde_json::json!({"error": e.to_string()})))?;
             }
         }
         save(&c)?;
@@ -139,7 +139,7 @@ pub async fn kindle_test(smtp: Smtp, password: Option<String>) -> Result<(), Str
     blocking(move || {
         let pw = match password.filter(|p| !p.is_empty()) {
             Some(p) => p,
-            None => self::password(&smtp)?.ok_or("请先填写密码")?,
+            None => self::password(&smtp)?.ok_or("E:PASSWORD_FIRST")?,
         };
         k::test_connection(&smtp, &pw, Duration::from_secs(20)).map_err(|e| e.to_string())
     })
@@ -186,8 +186,8 @@ fn attachment(lib: &bs_calibre::Library, r: usize, tmp: &Path) -> Result<(PathBu
     let Some(fmt) = k::pick_format(fmts.iter().copied()) else {
         return Err(match fmts.iter().find(|f| f.starts_with("MOBI") || f.starts_with("AZW") || **f == "PRC") {
             Some(f) => k::unsupported_reason(f),
-            None if fmts.is_empty() => "这本书没有文件".into(),
-            None => format!("没有 Kindle 接收的格式（有 {}）。可先用“转换格式…”转成 EPUB", fmts.join(", ")),
+            None if fmts.is_empty() => "E:BOOK_NO_FILES".into(),
+            None => format!("E:KINDLE_NO_FORMAT|{}", serde_json::json!({"fmts": fmts.join(", ")})),
         });
     };
     let (_, p, _) = files.iter().find(|f| f.0 == fmt).unwrap();
@@ -199,7 +199,7 @@ fn attachment(lib: &bs_calibre::Library, r: usize, tmp: &Path) -> Result<(PathBu
     }
     let out = tmp.join(format!("{}.epub", lib.ids[r]));
     let cover = lib.cover_path(r).and_then(|c| std::fs::read(c).ok());
-    bs_epubout::prepare(&p, &out, &out_meta(lib, r), cover.as_deref(), &bs_epubout::Options::default()).map_err(|e| format!("准备 EPUB 失败：{e:#}"))?;
+    bs_epubout::prepare(&p, &out, &out_meta(lib, r), cover.as_deref(), &bs_epubout::Options::default()).map_err(|e| format!("E:PREPARE_EPUB|{}", serde_json::json!({"error": format!("{e:#}")})))?;
     Ok((out, "EPUB".into()))
 }
 
@@ -210,19 +210,19 @@ pub async fn kindle_send(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, to
     let st: Arc<AppState> = state.inner().clone();
     let (smtp, pw, to) = blocking(move || {
         let c = load();
-        let smtp = c.smtp.ok_or("请先在 设置 › 设备 中设置发件邮箱（SMTP）")?;
+        let smtp = c.smtp.ok_or("E:SMTP_NOT_SET")?;
         smtp.validate().map_err(|e| e.to_string())?;
-        let pw = password(&smtp)?.ok_or("请先在 设置 › 设备 中填写发件邮箱的密码")?;
+        let pw = password(&smtp)?.ok_or("E:SMTP_PASSWORD_NOT_SET")?;
         let to = if to.is_empty() { c.addresses } else { to };
         if to.is_empty() {
-            return Err("请先添加 Kindle 邮箱".into());
+            return Err("E:NO_KINDLE_ADDRESS".into());
         }
         let to = to.iter().map(|a| k::kindle_address(a).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
         Ok((smtp, pw, to))
     })
     .await?;
     if ids.is_empty() {
-        return Err("没有选中的书".into());
+        return Err("E:NO_SELECTION".into());
     }
     let lib = st.wait_lib()?.lib.clone();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -248,7 +248,7 @@ pub async fn kindle_send(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, to
                 break;
             }
             let Ok(r) = lib.ids.binary_search(id) else {
-                errors.push(format!("#{id}: 书已不在书库中"));
+                errors.push(format!("#{id}: E:BOOK_GONE"));
                 done += to.len();
                 continue;
             };

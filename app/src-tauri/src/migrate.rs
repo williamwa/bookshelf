@@ -54,7 +54,7 @@ pub struct Merged {
 fn check_source(source: &str) -> Result<std::path::PathBuf, String> {
     let p = expand_home(source);
     if !p.join("metadata.db").is_file() {
-        return Err(format!("{} 不是 Calibre 书库（没有 metadata.db）", p.display()));
+        return Err(format!("E:NOT_CALIBRE_LIBRARY|{}", serde_json::json!({"path": p.display().to_string()})));
     }
     Ok(p)
 }

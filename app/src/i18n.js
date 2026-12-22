@@ -110,18 +110,3 @@ export async function setLang(l) {
   syncBackend(l)
   set({ lang: l })
 }
-
-// Backend (Rust) error messages are Chinese source text with a variable part; map them here.
-const ERR = [
-  [/^(.+) 不是文件夹$/, m => t('{path} 不是文件夹', { path: m[1] })],
-  [/^找不到文件夹 (.+)$/, m => t('找不到文件夹 {path}', { path: m[1] })],
-  [/^不能把 Bookshelf 的数据目录所在的文件夹当作书库$/, () => t('不能把 Bookshelf 的数据目录所在的文件夹当作书库')],
-  [/^未知书库$/, () => t('未知书库')],
-  [/^不能移除正在使用的书库，请先切换到其他书库$/, () => t('不能移除正在使用的书库，请先切换到其他书库')],
-]
-/** Translate an error coming from the backend (falls back to the raw text). */
-export function tErr(e) {
-  const s = String(e?.message ?? e)
-  for (const [re, f] of ERR) { const m = s.match(re); if (m) return f(m) }
-  return s
-}

@@ -173,7 +173,7 @@ fn reading_of(r: &rusqlite::Row, o: usize) -> rusqlite::Result<Reading> {
 type R<T> = Result<T, String>;
 
 fn e(x: rusqlite::Error) -> String {
-    format!("读写阅读数据失败：{x}")
+    format!("E:USERDATA|{}", serde_json::json!({"error": x.to_string()}))
 }
 
 impl Store {
@@ -256,7 +256,7 @@ impl Store {
     pub fn set_status(&self, b: &BookRef, status: Option<&str>) -> R<()> {
         if let Some(s) = status {
             if !matches!(s, "want" | "reading" | "done") {
-                return Err(format!("未知的阅读状态：{s}"));
+                return Err(format!("E:BAD_STATUS|{}", serde_json::json!({"value": s})));
             }
         }
         let c = self.db.lock().unwrap();
@@ -333,10 +333,10 @@ impl Store {
     /// Insert or update an annotation; returns it as stored.
     pub fn put(&self, b: &BookRef, mut a: Ann) -> R<Ann> {
         if a.id.is_empty() {
-            return Err("标注缺少 id".into());
+            return Err("E:ANN_NO_ID".into());
         }
         if !matches!(a.kind.as_str(), "hl" | "bookmark") {
-            return Err(format!("未知的标注类型：{}", a.kind));
+            return Err(format!("E:ANN_KIND_UNKNOWN|{}", serde_json::json!({"kind": a.kind})));
         }
         let now = now_ms();
         let c = self.db.lock().unwrap();
@@ -375,7 +375,7 @@ impl Store {
     /// 2 note filled — importing the same data again changes nothing.
     pub fn import_ann(&self, b: &BookRef, a: &Ann) -> R<u8> {
         if a.id.is_empty() || !matches!(a.kind.as_str(), "hl" | "bookmark") {
-            return Err(format!("无效的标注：{}", a.id));
+            return Err(format!("E:ANN_INVALID|{}", serde_json::json!({"id": a.id})));
         }
         let now = now_ms();
         let c = self.db.lock().unwrap();

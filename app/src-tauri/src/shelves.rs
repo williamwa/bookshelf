@@ -91,11 +91,11 @@ enum Backend {
 }
 
 fn backend(st: &AppState) -> Result<Backend, String> {
-    let entry = st.active.lock().unwrap().entry.clone().ok_or("没有打开的书库")?;
+    let entry = st.active.lock().unwrap().entry.clone().ok_or("E:NO_LIBRARY")?;
     if entry.kind == "bookshelf" {
         Ok(Backend::Shelf(bookshelf::active(st)?))
     } else if entry.id.is_empty() {
-        Err("没有打开的书库".into())
+        Err("E:NO_LIBRARY".into())
     } else {
         Ok(Backend::Ud(entry.id))
     }
@@ -191,12 +191,12 @@ fn load_shelves(st: &AppState) -> Result<Vec<(Raw, Option<Members>)>, String> {
 }
 
 fn load_shelf(st: &AppState, id: i64) -> Result<(Raw, Option<Members>), String> {
-    load_shelves(st)?.into_iter().find(|x| x.0.id == id).ok_or_else(|| "书架不存在".to_string())
+    load_shelves(st)?.into_iter().find(|x| x.0.id == id).ok_or_else(|| "E:SHELF_NOT_FOUND".to_string())
 }
 
 fn parse_query(q: &str) -> Result<Query, String> {
     if q.trim().is_empty() {
-        return Err("书单没有查询条件".into());
+        return Err("E:SHELF_NO_QUERY".into());
     }
     query::parse(q)
 }
@@ -204,7 +204,7 @@ fn parse_query(q: &str) -> Result<Query, String> {
 fn check_name(name: &str) -> Result<String, String> {
     let n = name.trim();
     if n.is_empty() {
-        return Err("名称不能为空".into());
+        return Err("E:NAME_EMPTY".into());
     }
     Ok(n.chars().take(200).collect())
 }
@@ -237,7 +237,7 @@ enum SelKind {
 /// `filter = "shelf:<id>"` → the shelf's selection; `None` for other filters.
 pub fn selection(st: &AppState, filter: Option<&str>) -> Result<Option<Sel>, String> {
     let Some(id) = filter.and_then(|f| f.strip_prefix("shelf:")) else { return Ok(None) };
-    let id: i64 = id.parse().map_err(|_| "书架不存在".to_string())?;
+    let id: i64 = id.parse().map_err(|_| "E:SHELF_NOT_FOUND".to_string())?;
     let (raw, members) = load_shelf(st, id)?;
     let mut key = format!("\u{0}shelf:{id}\u{0}");
     let kind = match members {
@@ -382,7 +382,7 @@ pub async fn shelves_create(app: tauri::AppHandle, state: St<'_>, name: String, 
                 Some(q.trim().to_string())
             }
             "manual" => None,
-            _ => return Err(format!("未知的书架类型：{kind}")),
+            _ => return Err(format!("E:SHELF_KIND_UNKNOWN|{}", serde_json::json!({"kind": kind}))),
         };
         match backend(&st)? {
             Backend::Shelf(s) => s.shelf_create(&name, &kind, query.as_deref()).map_err(ae),
@@ -416,9 +416,9 @@ pub async fn shelves_update(app: tauri::AppHandle, state: St<'_>, id: i64, name:
         match backend(&st)? {
             Backend::Shelf(s) => s.shelf_update(id, name.as_deref(), query.as_deref()).map_err(ae),
             Backend::Ud(lib) => {
-                let kind = ud(&st, &lib, |c| ud_kind(c, &lib, id))?.ok_or("书架不存在")?;
+                let kind = ud(&st, &lib, |c| ud_kind(c, &lib, id))?.ok_or("E:SHELF_NOT_FOUND")?;
                 if query.is_some() && kind != "smart" {
-                    return Err("书单没有查询条件".into());
+                    return Err("E:SHELF_NO_QUERY".into());
                 }
                 ud(&st, &lib, |c| {
                     let now = super::userdata::now_ms();
@@ -493,8 +493,8 @@ pub async fn shelves_order(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>) 
 fn ud_manual(st: &AppState, lib: &str, id: i64) -> Result<(), String> {
     match ud(st, lib, |c| ud_kind(c, lib, id))?.as_deref() {
         Some("manual") => Ok(()),
-        Some(_) => Err("智能书架不能手动添加或移除书籍".into()),
-        None => Err("书架不存在".into()),
+        Some(_) => Err("E:SMART_SHELF_FIXED".into()),
+        None => Err("E:SHELF_NOT_FOUND".into()),
     }
 }
 

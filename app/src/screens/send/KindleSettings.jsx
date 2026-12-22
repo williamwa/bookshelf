@@ -5,8 +5,9 @@ import { Icon, toast } from '../../ui/kit.jsx'
 import { kindleConfigGet, kindleConfigSet, kindleTest, openExternal } from '../../api.js'
 import { t } from '../../i18n.js'
 import { Row, Seg, Select, Pill } from '../settings/controls.jsx'
-import { sendErr, AMAZON_HELP } from './send.js'
+import { AMAZON_HELP } from './send.js'
 import './send.css'
+import { errMsg } from '../../errors.js'
 
 export const appPasswordHint = id => ({
   gmail: t('Gmail 需要开启两步验证，并在 Google 账号里生成“应用专用密码”填在这里。'),
@@ -21,11 +22,11 @@ const EMPTY = { preset: 'custom', host: '', port: 587, security: 'starttls', use
 export function KindleSettings({ Group }) {
   const [cfg, setCfg] = useState(null), [addr, setAddr] = useState('')
   const [smtp, setSmtp] = useState(EMPTY), [pw, setPw] = useState(''), [busy, setBusy] = useState(''), [test, setTest] = useState(null)
-  useEffect(() => { kindleConfigGet().then(c => { setCfg(c); setSmtp(c.smtp || EMPTY) }, e => toast(sendErr(e), { icon: 'x' })) }, [])
+  useEffect(() => { kindleConfigGet().then(c => { setCfg(c); setSmtp(c.smtp || EMPTY) }, e => toast(errMsg(e), { icon: 'x' })) }, [])
   if (!cfg) return null
 
   const saveAddrs = async list => {
-    try { setCfg(await kindleConfigSet({ addresses: list })); return true } catch (e) { toast(sendErr(e), { icon: 'x', ms: 6000 }); return false }
+    try { setCfg(await kindleConfigSet({ addresses: list })); return true } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }); return false }
   }
   const add = async () => { const a = addr.trim(); if (a && await saveAddrs([...cfg.addresses, a])) setAddr('') }
   const s = k => v => { setSmtp(x => ({ ...x, [k]: v })); setTest(null) }
@@ -37,14 +38,14 @@ export function KindleSettings({ Group }) {
   const save = async () => {
     setBusy('save')
     try { const c = await kindleConfigSet({ smtp, password: pw || null }); setCfg(c); setSmtp(c.smtp || EMPTY); setPw(''); toast(t('已保存发件邮箱'), { icon: 'done' }) }
-    catch (e) { toast(sendErr(e), { icon: 'x', ms: 6000 }) } finally { setBusy('') }
+    catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) } finally { setBusy('') }
   }
   const forget = async () => {
-    try { setCfg(await kindleConfigSet({ password: '' })); toast(t('已从钥匙串删除密码'), { icon: 'done' }) } catch (e) { toast(sendErr(e), { icon: 'x' }) }
+    try { setCfg(await kindleConfigSet({ password: '' })); toast(t('已从钥匙串删除密码'), { icon: 'done' }) } catch (e) { toast(errMsg(e), { icon: 'x' }) }
   }
   const runTest = async () => {
     setBusy('test'); setTest(null)
-    try { await kindleTest(smtp, pw || null); setTest({ ok: true }) } catch (e) { setTest({ ok: false, msg: sendErr(e) }) } finally { setBusy('') }
+    try { await kindleTest(smtp, pw || null); setTest({ ok: true }) } catch (e) { setTest({ ok: false, msg: errMsg(e) }) } finally { setBusy('') }
   }
   const from = (smtp.from || smtp.username || '').trim()
 

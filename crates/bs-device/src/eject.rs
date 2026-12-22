@@ -9,7 +9,8 @@
 //!   verb `Shell.Application…InvokeVerb('Eject')` through a windowless PowerShell. Then waits until the
 //!   drive has no media.
 //!
-//! Errors are Chinese source strings (app side wraps them as `弹出失败：…`, the UI translates).
+//! Errors display as UI error codes (`E:EJECT_BUSY`, …; app side wraps them as `E:EJECT_FAILED`, the UI's errMsg translates);
+//! `Failed` carries the tool's / OS's own text.
 
 use std::path::Path;
 #[cfg(not(target_os = "macos"))]
@@ -31,9 +32,9 @@ pub enum EjectError {
 impl std::fmt::Display for EjectError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            EjectError::Busy => f.write_str("设备上有文件正在使用，请关闭使用这些文件的程序后再试"),
-            EjectError::NoTool => f.write_str("没有找到 udisksctl 或 gio，请在系统中弹出设备"),
-            EjectError::StillMounted => f.write_str("设备仍处于连接状态，请稍后再试"),
+            EjectError::Busy => f.write_str("E:EJECT_BUSY"),
+            EjectError::NoTool => f.write_str("E:EJECT_NO_TOOL"),
+            EjectError::StillMounted => f.write_str("E:EJECT_STILL_MOUNTED"),
             EjectError::Failed(s) => f.write_str(s),
         }
     }
@@ -313,7 +314,7 @@ mod imp {
     }
 
     pub fn eject(root: &Path) -> Result<(), EjectError> {
-        let letter = drive_letter(root).ok_or_else(|| EjectError::Failed(format!("不是驱动器：{}", root.display())))?;
+        let letter = drive_letter(root).ok_or_else(|| EjectError::Failed(format!("E:NOT_A_DRIVE|{{\"path\":\"{}\"}}", root.display().to_string().replace('\\', "\\\\").replace('"', "\\\""))))?;
         if !ioctl_eject(letter)? {
             shell_eject(letter)?;
         }

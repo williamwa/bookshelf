@@ -7,8 +7,9 @@ import { Icon, toast, MOD } from '../../ui/kit.jsx'
 import { DemoEngine } from './demoEngine.js'
 import { FoliateEngine } from './foliateEngine.js'
 import { DEFAULT_TYPO, FONTS, HL, HL_KEYS, HL_NAMES, READABLE, THEMES } from './consts.js'
-import { lang, t, tn, tErr } from '../../i18n.js'
+import { lang, t, tn } from '../../i18n.js'
 import './reader.css'
+import { errMsg } from '../../errors.js'
 
 const LS_TYPO = 'bs-reader-typo' // pre-slice-5 global typography (localStorage); migrated into reader prefs once
 const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d } catch { return d } }
@@ -91,7 +92,7 @@ async function loadBookFile(id, want) {
     return { detail: d, fmt, file: new File([blob], `book.${fmt === 'TXT' ? 'epub' : fmt.toLowerCase()}`, { type: blob.type }) }
   } catch (e) {
     console.warn('bookfile', e)
-    return { detail: d, reason: t('书库文件服务（bookfile://）暂不可用：{error}', { error: e?.message || e }) }
+    return { detail: d, reason: t('书库文件服务（bookfile://）暂不可用：{error}', { error: errMsg(e) }) }
   }
 }
 
@@ -147,7 +148,7 @@ export function Reader({ params = {} }) {
     ;(async () => {
       const prefsP = loadPrefs(id)
       let r = { reason: t('没有指定书籍') }
-      if (id != null) r = await loadBookFile(id, params.fmt).catch(e => ({ reason: String(e) }))
+      if (id != null) r = await loadBookFile(id, params.fmt).catch(e => ({ reason: errMsg(e) }))
       const pr = await prefsP
       if (dead) return
       typoRef.current = pr.typo; setTypo(pr.typo); setScope(pr.scope)
@@ -158,10 +159,10 @@ export function Reader({ params = {} }) {
         let rd = null
         try {
           rd = await readingGet(id, true)
-          try { rd = await migrateLegacy(id, rd) } catch (e) { console.warn('migrate', e); toast(t('旧笔记导入失败：{error}', { error: tErr(e) }), { icon: 'x', ms: 6000 }) }
+          try { rd = await migrateLegacy(id, rd) } catch (e) { console.warn('migrate', e); toast(t('旧笔记导入失败：{error}', { error: errMsg(e) }), { icon: 'x', ms: 6000 }) }
         } catch (e) {
           console.warn('readingGet', e)
-          toast(t('无法读取阅读记录：{error}', { error: tErr(e) }), { icon: 'x', ms: 6000 })
+          toast(t('无法读取阅读记录：{error}', { error: errMsg(e) }), { icon: 'x', ms: 6000 })
         }
         if (dead) return
         const anns = rd?.anns || []
@@ -179,7 +180,7 @@ export function Reader({ params = {} }) {
           if (params.cfi && saved.some(h => h.id === params.cfi)) { const e2 = eng; setTimeout(() => { if (!dead) e2.flash(params.cfi) }, 250) }
         } catch (e) {
           console.warn('foliate open', e); try { eng?.destroy() } catch {}
-          eng = null; r.reason = t('无法解析 {fmt} 文件（{error}）', { fmt: r.fmt, error: e?.message || e })
+          eng = null; r.reason = t('无法解析 {fmt} 文件（{error}）', { fmt: r.fmt, error: errMsg(e) })
         }
       }
       if (!eng) {
@@ -209,7 +210,7 @@ export function Reader({ params = {} }) {
     const write = job.scope === 'book' && job.id != null
       ? readerPrefsSet(job.id, job.typo)
       : (job.id != null && job.dropBook ? readerPrefsSet(job.id, null) : Promise.resolve()).then(() => readerPrefsSet(null, job.typo))
-    write.catch(e => { console.warn('readerPrefsSet', e); toast(t('排版设置保存失败：{error}', { error: tErr(e) }), { icon: 'x' }) })
+    write.catch(e => { console.warn('readerPrefsSet', e); toast(t('排版设置保存失败：{error}', { error: errMsg(e) }), { icon: 'x' }) })
   }
   function queuePrefs(tp, sc, dropBook = false) {
     const p = prefsRef.current
@@ -233,7 +234,7 @@ export function Reader({ params = {} }) {
     clearTimeout(progT.current)
     const p = progRef.current; if (!p) return
     progRef.current = null
-    saveProgress(p.id, p.cfi, p.fraction).catch(e => { console.warn('saveProgress', e); toast(t('阅读进度保存失败：{error}', { error: tErr(e) }), { icon: 'x' }) })
+    saveProgress(p.id, p.cfi, p.fraction).catch(e => { console.warn('saveProgress', e); toast(t('阅读进度保存失败：{error}', { error: errMsg(e) }), { icon: 'x' }) })
   }
   const queueProgress = l => {
     const live = liveRef.current
@@ -251,7 +252,7 @@ export function Reader({ params = {} }) {
   const persist = (fn, what) => {
     const live = liveRef.current; if (!live) return
     Promise.resolve().then(() => fn(live.id)).catch(e => {
-      console.warn(what, e); toast(t('保存失败：{error}', { error: tErr(e) }), { icon: 'x', ms: 6000 })
+      console.warn(what, e); toast(t('保存失败：{error}', { error: errMsg(e) }), { icon: 'x', ms: 6000 })
     })
   }
 
@@ -472,7 +473,7 @@ export function Reader({ params = {} }) {
       const ok = /^(https?:|mailto:)/i.test(href)
       toast(t('外部链接：{url}', { url: href }), {
         icon: 'export', ms: 8000,
-        action: ok ? { label: t('在浏览器中打开'), run: () => openExternal(href).catch(e => toast(String(e))) } : undefined,
+        action: ok ? { label: t('在浏览器中打开'), run: () => openExternal(href).catch(e => toast(errMsg(e))) } : undefined,
       })
     },
     key: onKey,

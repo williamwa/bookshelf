@@ -414,7 +414,7 @@ pub fn after_import(app: &tauri::AppHandle, st: &crate::AppState, shelf: &std::s
         if state == "done" {
             crate::jobs::progress(&app, jid, total, total, errors.len(), "");
         }
-        crate::jobs::finish(&app, jid, state, limited.then(|| "在线来源限流（HTTP 429），已停止".to_string()), errors, Some(json!({ "suggested": n })));
+        crate::jobs::finish(&app, jid, state, limited.then(|| "E:ONLINE_RATE_LIMITED".to_string()), errors, Some(json!({ "suggested": n })));
     });
 }
 

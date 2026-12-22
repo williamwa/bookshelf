@@ -11,6 +11,7 @@ import { Check, Seg } from '../settings/controls.jsx'
 import './notes.css'
 import './export.css'
 import { t, tn, fmtNum } from '../../i18n.js'
+import { errMsg } from '../../errors.js'
 
 const formats = () => [
   ['md', 'Markdown', '.md · Obsidian / Logseq'],
@@ -141,7 +142,7 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
     try {
       const path = await saveTextFile(defName, text, ext)
       if (path) { toast(tn('已导出 {n} 条笔记：{path}', notes.length, { path }), { icon: 'export', ms: 6000 }); closeOverlay() }
-    } catch (e) { console.warn('export save', e); toast(t('导出失败：{err}', { err: String(e?.message || e) })) }
+    } catch (e) { console.warn('export save', e); toast(t('导出失败：{err}', { err: errMsg(e) })) }
     finally { setBusy(false) }
   }
 

@@ -8,8 +8,9 @@ import { bookDetail, convertInfo, convertStart, openExternal, isNotShelf } from 
 import { t, tn } from '../../i18n.js'
 import { watchJob, setPanel } from '../activity/activity.js'
 import { readOnlyReason } from '../library/edit.js'
-import { sendErr, CALIBRE_URL } from './send.js'
+import { CALIBRE_URL } from './send.js'
 import './send.css'
+import { errMsg } from '../../errors.js'
 
 // same order as bs_send::convert::SOURCES
 const SOURCES = ['EPUB', 'KEPUB', 'AZW3', 'MOBI', 'AZW', 'DOCX', 'FB2', 'HTMLZ', 'RTF', 'ODT', 'HTML', 'HTM', 'PDF', 'TXT', 'CBZ']
@@ -24,7 +25,7 @@ export function sourceFor(fmts, target) {
 export function ConvertDialog({ ids = [], target: initial = 'EPUB' }) {
   const [info, setInfo] = useState(null), [books, setBooks] = useState(null), [target, setTarget] = useState(initial), [busy, setBusy] = useState(false)
   useEffect(() => {
-    convertInfo().then(setInfo, e => toast(sendErr(e), { icon: 'x' }))
+    convertInfo().then(setInfo, e => toast(errMsg(e), { icon: 'x' }))
     Promise.all(ids.map(id => bookDetail(id).catch(() => null))).then(setBooks)
   }, [ids.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -60,7 +61,7 @@ export function ConvertDialog({ ids = [], target: initial = 'EPUB' }) {
     } catch (e) {
       setBusy(false)
       if (isNotShelf(e)) return toast(readOnlyReason(), { ms: 6000 })
-      toast(sendErr(e), { icon: 'x', ms: 6000 })
+      toast(errMsg(e), { icon: 'x', ms: 6000 })
     }
   }
 

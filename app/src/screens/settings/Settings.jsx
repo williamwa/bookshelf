@@ -13,6 +13,7 @@ import { MetadataSettings } from '../inbox/MetadataSettings.jsx'
 import { NotifyRow, UpdatesGroup, CrashGroup } from './SystemSettings.jsx'
 import { DoctorRows } from './Doctor.jsx'
 import { KindleSettings } from '../send/KindleSettings.jsx'
+import { errMsg } from '../../errors.js'
 
 // Functions (not constants) so labels are translated at render time.
 const TABS = () => [
@@ -364,14 +365,14 @@ function ShelfTools() {
   useEffect(() => { load() }, [])
   const tidy = async () => {
     try { const n = await shelfTidy(); toast(n ? t('已整理 {n} 本书的文件名（可撤销）', { n }) : t('文件名都已是最新'), { icon: 'done' }) }
-    catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
+    catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) }
   }
   const empty = async () => {
     if (!await askConfirm(t('永久删除废纸篓中的 {n} 本书？此操作不能撤销。', { n: trash.length }), { ok: t('清空废纸篓'), warning: true })) return
-    try { const n = await shelfTrashEmpty(); toast(t('已永久删除 {n} 本书', { n })); load() } catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
+    try { const n = await shelfTrashEmpty(); toast(t('已永久删除 {n} 本书', { n })); load() } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) }
   }
   const restoreAll = async () => {
-    try { await shelfRestore(trash.map(x => x.id)); toast(t('已恢复 {n} 本书', { n: trash.length }), { icon: 'done' }); load() } catch (e) { toast(String(e), { icon: 'x', ms: 6000 }) }
+    try { await shelfRestore(trash.map(x => x.id)); toast(t('已恢复 {n} 本书', { n: trash.length }), { icon: 'done' }); load() } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) }
   }
   return <Group title={t('Bookshelf 书库')}>
     <Row label={t('整理文件名')} hint={t('按当前书名和作者重命名书的文件夹和文件（“书名 - 作者.格式”）。修改元数据时不会自动重命名。可撤销。')}>

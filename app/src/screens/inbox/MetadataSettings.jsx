@@ -3,18 +3,19 @@
 import { useEffect, useState } from 'react'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { inboxSettingsGet, inboxSettingsSet, inboxScan } from '../../api.js'
-import { t, tn, tErr } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import { Toggle, Row } from '../settings/controls.jsx'
+import { errMsg } from '../../errors.js'
 
 export function MetadataSettings({ H, Group }) {
   const [p, setP] = useState(null), [key, setKey] = useState(''), [busy, setBusy] = useState(false)
-  useEffect(() => { inboxSettingsGet().then(r => { setP(r); setKey(r.google_key || '') }, e => toast(tErr(e), { icon: 'x' })) }, [])
+  useEffect(() => { inboxSettingsGet().then(r => { setP(r); setKey(r.google_key || '') }, e => toast(errMsg(e), { icon: 'x' })) }, [])
   const save = async patch => {
-    try { await inboxSettingsSet(patch); setP(x => ({ ...x, ...patch })) } catch (e) { toast(tErr(e), { icon: 'x' }) }
+    try { await inboxSettingsSet(patch); setP(x => ({ ...x, ...patch })) } catch (e) { toast(errMsg(e), { icon: 'x' }) }
   }
   const scan = async () => {
     setBusy(true)
-    try { toast(tn('检查完成：{n} 条建议', await inboxScan()), { icon: 'done' }) } catch (e) { toast(tErr(e), { icon: 'x' }) } finally { setBusy(false) }
+    try { toast(tn('检查完成：{n} 条建议', await inboxScan()), { icon: 'done' }) } catch (e) { toast(errMsg(e), { icon: 'x' }) } finally { setBusy(false) }
   }
   if (!p) return <H>{t('元数据')}</H>
   const noShelf = p.auto_rules == null

@@ -47,8 +47,8 @@ pub fn mime_for(fmt: &str) -> Option<&'static str> {
 /// Why a format cannot be sent, as a user-facing message.
 pub fn unsupported_reason(fmt: &str) -> String {
     match fmt.to_ascii_uppercase().as_str() {
-        "MOBI" | "AZW" | "AZW3" | "AZW4" | "PRC" => format!("Amazon 已不再接收 {fmt} 邮件附件，请先转换为 EPUB 再发送"),
-        _ => format!("Send to Kindle 不支持 {fmt} 格式（支持 EPUB、PDF、DOCX、TXT、RTF、HTML 和图片）"),
+        "MOBI" | "AZW" | "AZW3" | "AZW4" | "PRC" => format!("E:KINDLE_FORMAT_RETIRED|{}", serde_json::json!({"fmt": fmt})),
+        _ => format!("E:KINDLE_FORMAT_UNSUPPORTED|{}", serde_json::json!({"fmt": fmt})),
     }
 }
 
@@ -60,10 +60,10 @@ pub fn pick_format<'a>(formats: impl IntoIterator<Item = &'a str> + Clone) -> Op
 /// Reject files Amazon will refuse for size (checked before and after preparing).
 pub fn check_size(bytes: u64) -> Result<()> {
     if bytes == 0 {
-        bail!("文件是空的");
+        bail!("E:FILE_EMPTY");
     }
     if bytes > MAX_BYTES {
-        bail!("文件 {:.1} MB，超过 Send to Kindle 的 50 MB 上限", bytes as f64 / 1048576.0);
+        bail!("E:KINDLE_TOO_BIG|{}", serde_json::json!({"mb": format!("{:.1}", bytes as f64 / 1048576.0)}));
     }
     Ok(())
 }
@@ -87,10 +87,10 @@ pub fn valid_email(s: &str) -> bool {
 pub fn kindle_address(s: &str) -> Result<String> {
     let a = s.trim().to_lowercase();
     if !valid_email(&a) {
-        bail!("「{}」不是有效的邮箱地址", s.trim());
+        bail!("E:BAD_ADDRESS|{}", serde_json::json!({"addr": s.trim()}));
     }
     if !a.ends_with("@kindle.com") {
-        bail!("Send to Kindle 邮箱应以 @kindle.com 结尾（在亚马逊“管理内容和设备 › 首选项 › 个人文档设置”中查看）");
+        bail!("E:NOT_KINDLE_ADDRESS");
     }
     Ok(a)
 }
@@ -132,16 +132,16 @@ impl Smtp {
     pub fn validate(&self) -> Result<()> {
         let h = self.host.trim();
         if h.is_empty() || h.contains(|c: char| c.is_whitespace() || c == '/' || c == '@') {
-            bail!("请填写 SMTP 服务器地址");
+            bail!("E:SMTP_HOST_REQUIRED");
         }
         if self.port == 0 {
-            bail!("请填写端口");
+            bail!("E:SMTP_PORT_REQUIRED");
         }
         if self.username.trim().is_empty() {
-            bail!("请填写用户名");
+            bail!("E:SMTP_USER_REQUIRED");
         }
         if !valid_email(self.from_address()) {
-            bail!("发件地址「{}」不是有效的邮箱地址", self.from_address());
+            bail!("E:BAD_FROM_ADDRESS|{}", serde_json::json!({"addr": self.from_address()}));
         }
         Ok(())
     }
@@ -172,7 +172,7 @@ pub fn presets() -> Vec<Preset> {
 pub fn transport(smtp: &Smtp, password: &str, timeout: Duration) -> Result<SmtpTransport> {
     smtp.validate()?;
     let host = smtp.host.trim();
-    let tls = || TlsParameters::new(host.to_string()).context("TLS 参数");
+    let tls = || TlsParameters::new(host.to_string()).context("E:TLS_PARAMS");
     let b = SmtpTransport::builder_dangerous(host).port(smtp.port).tls(match smtp.security {
         Security::Starttls => Tls::Required(tls()?),
         Security::Tls => Tls::Wrapper(tls()?),
@@ -191,16 +191,16 @@ pub fn explain(e: &lettre::transport::smtp::Error) -> String {
     let s = e.to_string();
     let low = s.to_lowercase();
     if e.is_permanent() && (low.contains("auth") || low.contains("535") || low.contains("534") || low.contains("password") || low.contains("credentials")) {
-        return format!("登录被拒绝：请检查用户名和密码（很多邮箱需要“应用专用密码”或“授权码”）。{s}");
+        return format!("E:SMTP_AUTH|{}", serde_json::json!({"error": s}));
     }
     if e.is_timeout() {
-        return format!("连接超时：请检查服务器地址、端口和网络。{s}");
+        return format!("E:SMTP_TIMEOUT|{}", serde_json::json!({"error": s}));
     }
     if e.is_tls() {
-        return format!("加密连接失败：请检查端口与加密方式（587 通常用 STARTTLS，465 用 SSL/TLS）。{s}");
+        return format!("E:SMTP_TLS|{}", serde_json::json!({"error": s}));
     }
     if e.is_permanent() {
-        return format!("邮件服务器拒绝了这封邮件：{s}");
+        return format!("E:SMTP_REJECTED|{}", serde_json::json!({"error": s}));
     }
     s
 }
@@ -210,7 +210,7 @@ pub fn test_connection(smtp: &Smtp, password: &str, timeout: Duration) -> Result
     let t = transport(smtp, password, timeout)?;
     match t.test_connection() {
         Ok(true) => Ok(()),
-        Ok(false) => bail!("无法连接到 {}:{}", smtp.host.trim(), smtp.port),
+        Ok(false) => bail!("E:SMTP_CONNECT|{}", serde_json::json!({"server": format!("{}:{}", smtp.host.trim(), smtp.port)})),
         Err(e) => bail!(explain(&e)),
     }
 }
@@ -226,8 +226,8 @@ pub fn attachment_name(title: &str, ext: &str) -> String {
 
 /// The message Amazon receives: a short text part and the book as attachment.
 pub fn build_message(from: &str, to: &str, title: &str, file_name: &str, mime: &str, bytes: Vec<u8>) -> Result<Message> {
-    let from: Mailbox = from.parse().with_context(|| format!("发件地址「{from}」无效"))?;
-    let to: Mailbox = to.parse().with_context(|| format!("收件地址「{to}」无效"))?;
+    let from: Mailbox = from.parse().with_context(|| format!("E:BAD_FROM|{}", serde_json::json!({"addr": from})))?;
+    let to: Mailbox = to.parse().with_context(|| format!("E:BAD_TO|{}", serde_json::json!({"addr": to})))?;
     let ct = ContentType::parse(mime).map_err(|e| anyhow::anyhow!("{mime}: {e}"))?;
     let subject: String = title.chars().filter(|c| !c.is_control()).take(120).collect();
     Ok(Message::builder()
@@ -287,8 +287,8 @@ pub(crate) mod tests {
         for no in ["MOBI", "AZW3", "CBZ", "FB2", "KEPUB"] {
             assert!(mime_for(no).is_none(), "{no}");
         }
-        assert!(unsupported_reason("MOBI").contains("转换为 EPUB"));
-        assert!(unsupported_reason("CBZ").contains("不支持"));
+        assert!(unsupported_reason("MOBI").starts_with("E:KINDLE_FORMAT_RETIRED|"));
+        assert!(unsupported_reason("CBZ").starts_with("E:KINDLE_FORMAT_UNSUPPORTED|"));
         assert_eq!(pick_format(["MOBI", "PDF", "EPUB"]), Some("EPUB"));
         assert_eq!(pick_format(["AZW3", "PDF"]), Some("PDF"));
         assert_eq!(pick_format(["AZW3", "MOBI"]), None);
@@ -299,7 +299,7 @@ pub(crate) mod tests {
         assert!(check_size(1).is_ok());
         assert!(check_size(MAX_BYTES).is_ok());
         let e = check_size(MAX_BYTES + 1).unwrap_err().to_string();
-        assert!(e.contains("50 MB"), "{e}");
+        assert!(e.starts_with("E:KINDLE_TOO_BIG|"), "{e}");
         assert!(check_size(0).is_err());
     }
 
@@ -433,18 +433,18 @@ pub(crate) mod tests {
         let srv = fake_smtp("right");
         let smtp = local(srv.port);
         let e = test_connection(&smtp, "wrong", Duration::from_secs(5)).unwrap_err().to_string();
-        assert!(e.contains("登录被拒绝"), "{e}");
+        assert!(e.starts_with("E:SMTP_AUTH|"), "{e}");
         // refused before any network use: unsupported type, too big
         let dir = tempfile::tempdir().unwrap();
         let t = transport(&smtp, "right", Duration::from_secs(5)).unwrap();
         let mobi = dir.path().join("b.mobi");
         std::fs::write(&mobi, b"x").unwrap();
         let e = send(&t, "sender@example.org", &Outgoing { to: "r@kindle.com", title: "x", file: &mobi, format: "MOBI" }).unwrap_err().to_string();
-        assert!(e.contains("EPUB"), "{e}");
+        assert!(e.contains("E:KINDLE_FORMAT_RETIRED"), "{e}");
         let big = dir.path().join("big.pdf");
         std::fs::File::create(&big).unwrap().set_len(MAX_BYTES + 1).unwrap();
         let e = send(&t, "sender@example.org", &Outgoing { to: "r@kindle.com", title: "x", file: &big, format: "PDF" }).unwrap_err().to_string();
-        assert!(e.contains("50 MB"), "{e}");
+        assert!(e.contains("E:KINDLE_TOO_BIG"), "{e}");
         assert!(srv.data.lock().unwrap().is_empty());
     }
 

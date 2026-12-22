@@ -5,7 +5,8 @@ import { Icon, toast, MOD } from '../../ui/kit.jsx'
 import { Cover, Pill, Seg } from '../settings/controls.jsx'
 import { useJobs, cancelJob } from '../activity/activity.js'
 import { t, tn, fmtDate } from '../../i18n.js'
-import { deviceBooks, deleteFromDevice, importNotes, ejectDevice, forgetDevice, sendToDevice, converterPath, onDeviceBooks, deviceJobs, fmtBytes, devErr } from './devices.js'
+import { deviceBooks, deleteFromDevice, importNotes, ejectDevice, forgetDevice, sendToDevice, converterPath, onDeviceBooks, deviceJobs, fmtBytes } from './devices.js'
+import { errMsg } from '../../errors.js'
 
 export function UsbDevice({ d }) {
   if (!d.connected) return <Offline d={d} />
@@ -69,7 +70,7 @@ function Books({ d }) {
   const [err, setErr] = useState('')
   const [f, setF] = useState('all')
   const [q, setQ] = useState('')
-  const load = useCallback(() => deviceBooks(d.id).then(v => { setRows(v); setErr('') }, e => setErr(devErr(e))), [d.id])
+  const load = useCallback(() => deviceBooks(d.id).then(v => { setRows(v); setErr('') }, e => setErr(errMsg(e))), [d.id])
   useEffect(() => { load() }, [load, d.books])
   useEffect(() => onDeviceBooks(id => { if (!id || id === d.id) load() }), [d.id, load])
   const list = useMemo(() => (rows || []).filter(b => (f === 'all' || (f === 'lib' ? b.book_id != null : b.book_id == null))

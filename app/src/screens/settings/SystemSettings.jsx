@@ -5,8 +5,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { isTauri, askConfirm } from '../../api.js'
 import { Icon, toast } from '../../ui/kit.jsx'
-import { t, tn, tErr, fmtDate, uiLocale } from '../../i18n.js'
+import { t, tn, fmtDate, uiLocale } from '../../i18n.js'
 import { Toggle, Seg, Row, Pill, Check } from './controls.jsx'
+import { errMsg } from '../../errors.js'
 
 // ---- prefs store (shared by every row on the page)
 let prefs = isTauri ? null : { notify_system: false, crash_reports: false, update_channel: 'stable', update_auto_check: false }
@@ -26,7 +27,7 @@ async function setPref(patch) {
   prefs = { ...prefs, ...patch }; subs.forEach(f => f())
   if (!isTauri) return
   try { prefs = await invoke('prefs_set', { patch }); subs.forEach(f => f()) }
-  catch (e) { prefs = old; subs.forEach(f => f()); toast(tErr(e), { icon: 'x' }) }
+  catch (e) { prefs = old; subs.forEach(f => f()); toast(errMsg(e), { icon: 'x' }) }
 }
 
 // ---- 通用 › 行为
@@ -46,11 +47,11 @@ export function UpdatesGroup({ Group }) {
   const check = async () => {
     setBusy(true)
     try { const r = await invoke('update_check'); setFound(r); if (!r) toast(t('已是最新版本'), { icon: 'done' }) }
-    catch (e) { toast(tErr(e), { icon: 'x', ms: 6000 }) } finally { setBusy(false) }
+    catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) } finally { setBusy(false) }
   }
   const install = async () => {
     setBusy(true); setDl([0, null])
-    try { await invoke('update_install') } catch (e) { toast(tErr(e), { icon: 'x', ms: 6000 }); setDl(null) } finally { setBusy(false) }
+    try { await invoke('update_install') } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }); setDl(null) } finally { setBusy(false) }
   }
   const pct = dl && dl[1] ? Math.round(dl[0] / dl[1] * 100) : null
   return <Group title={t('更新')} note={configured ? null : t('此版本没有配置更新源与签名公钥，自动更新已停用。请从发布页下载新版本。')}>
@@ -77,9 +78,9 @@ export function CrashGroup({ Group }) {
   const del = async id => {
     if (!id && !(await askConfirm(t('删除全部 {n} 份崩溃报告？', { n: list.length }), { warning: true, ok: t('删除') }))) return
     try { const n = await invoke('crash_delete', { id: id || null }); toast(tn('已删除 {n} 份报告', n), { icon: 'trash' }); if (open === id || !id) setOpen(null); load() }
-    catch (e) { toast(tErr(e), { icon: 'x' }) }
+    catch (e) { toast(errMsg(e), { icon: 'x' }) }
   }
-  const folder = () => invoke('crash_open_folder').catch(e => toast(tErr(e), { icon: 'x' }))
+  const folder = () => invoke('crash_open_folder').catch(e => toast(errMsg(e), { icon: 'x' }))
   return <Group title={t('崩溃报告')} note={t('报告只保存在本机，不会上传。默认已去除书名、文件名与路径；如需排查，可对单份报告选择包含这些信息后再复制。')}>
     <Row label={t('记录崩溃报告')} hint={t('程序崩溃或界面出错时，在本机保存一份诊断报告')}>
       <Toggle on={!!p?.crash_reports} disabled={!p} onChange={v => setPref({ crash_reports: v })} /></Row>
@@ -96,10 +97,10 @@ function CrashRow({ r, open, onToggle, onDelete }) {
   useEffect(() => {
     if (!open) return
     let dead = false
-    invoke('crash_get', { id: r.id, details }).then(s => { if (!dead) setText(s) }).catch(e => { if (!dead) setText(tErr(e)) })
+    invoke('crash_get', { id: r.id, details }).then(s => { if (!dead) setText(s) }).catch(e => { if (!dead) setText(errMsg(e)) })
     return () => { dead = true }
   }, [open, details, r.id])
-  const copy = async () => { try { await navigator.clipboard.writeText(text); toast(t('已复制报告'), { icon: 'copy' }) } catch (e) { toast(tErr(e), { icon: 'x' }) } }
+  const copy = async () => { try { await navigator.clipboard.writeText(text); toast(t('已复制报告'), { icon: 'copy' }) } catch (e) { toast(errMsg(e), { icon: 'x' }) } }
   const time = fmtDate(new Date(r.time_ms), { year: 'numeric', month: 'short', day: 'numeric' }) + ' ' + new Date(r.time_ms).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit' })
   return <div className="st-crash">
     <div className="ctl-row">

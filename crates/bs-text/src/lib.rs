@@ -41,7 +41,7 @@ impl Book {
 
     pub fn open(path: &Path) -> Result<Book> {
         let len = std::fs::metadata(path).with_context(|| path.display().to_string())?.len();
-        anyhow::ensure!(len <= MAX_FILE, "文件过大");
+        anyhow::ensure!(len <= MAX_FILE, "E:FILE_TOO_BIG");
         Ok(Book::from_bytes(&std::fs::read(path).with_context(|| path.display().to_string())?))
     }
 

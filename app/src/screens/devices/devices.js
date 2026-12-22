@@ -10,6 +10,7 @@ import * as mock from '../../mock.js'
 import { get, nav, openOverlay } from '../../store.js'
 import { toast } from '../../ui/kit.jsx'
 import { t, tn } from '../../i18n.js'
+import { errMsg } from '../../errors.js'
 
 let list = isTauri ? [] : mock.devices
 const subs = new Set()
@@ -37,34 +38,6 @@ export async function refreshDevices() {
   if (!isTauri) return list
   try { apply(await invoke('devices_list')) } catch (e) { console.warn('devices_list', e) }
   return list
-}
-
-// Error texts from devices.rs (Chinese source) → UI language; unknown texts pass through.
-const ERR = [
-  [/^这台设备正在进行另一项操作，请稍后再试$/, () => t('这台设备正在进行另一项操作，请稍后再试')],
-  [/^设备未连接$/, () => t('设备未连接')],
-  [/^弹出失败：(.*)$/s, m => t('弹出失败：{error}', { error: devErr(m[1]) })],
-  [/^设备上有文件正在使用，请关闭使用这些文件的程序后再试$/, () => t('设备上有文件正在使用，请关闭使用这些文件的程序后再试')],
-  [/^没有找到 udisksctl 或 gio，请在系统中弹出设备$/, () => t('没有找到 udisksctl 或 gio，请在系统中弹出设备')],
-  [/^设备仍处于连接状态，请稍后再试$/, () => t('设备仍处于连接状态，请稍后再试')],
-  [/^不是驱动器：(.*)$/s, m => t('不是驱动器：{path}', { path: m[1] })],
-  [/^没有打开的书库$/, () => t('没有打开的书库')],
-  [/^ebook-convert 转换失败：(.*)$/s, m => t('ebook-convert 转换失败：{error}', { error: m[1] })],
-  [/^没有 (\S+) 文件$/, m => t('没有 {fmt} 文件', { fmt: m[1] })],
-  [/^设备空间不足$/, () => t('设备空间不足')],
-  [/^Kindle 不能直接读 EPUB.*$/s, () => t('Kindle 不能直接读 EPUB，且没有找到 Calibre 的 ebook-convert：请安装 Calibre，或改用 Send to Kindle 邮件发送')],
-  [/^设备不支持这本书的格式（(.*)）$/, m => t('设备不支持这本书的格式（{fmts}）', { fmts: m[1] })],
-  [/^暂不支持通过 MTP 连接的设备$/, () => t('暂不支持通过 MTP 连接的设备')],
-  [/^读取 (KoboReader\.sqlite|My Clippings\.txt) 失败：(.*)$/s, m => t('读取 {file} 失败：{error}', { file: m[1], error: m[2] })],
-  [/^My Clippings\.txt 过大$/, () => t('My Clippings.txt 过大')],
-]
-/** Translate an error from devices.rs; per-item errors are "item: message". */
-export function devErr(e) {
-  const s = String(e?.message ?? e ?? '')
-  for (const [re, f] of ERR) { const m = s.match(re); if (m) return f(m) }
-  const i = s.lastIndexOf(': ')
-  if (i > 0) { const tail = s.slice(i + 2); if (tail === '书库中没有找到这本书') return s.slice(0, i) + ': ' + t('书库中没有找到这本书'); const tr = devErr(tail); if (tr !== tail) return s.slice(0, i) + ': ' + tr }
-  return s
 }
 
 const mine = new Map() // job id → device id (jobs started here; their end is toasted here)
@@ -96,13 +69,13 @@ function jobDone(j) {
   const device = s.device || t('设备')
   if (j.kind === 'device-send') {
     if (j.state === 'cancelled') return toast(t('已取消发送'), { icon: 'x' })
-    if (j.state === 'failed') return toast(t('发送失败：{error}', { error: devErr(j.error || j.errors?.[0] || '') }), { icon: 'x', ms: 8000 })
+    if (j.state === 'failed') return toast(t('发送失败：{error}', { error: errMsg(j.error || j.errors?.[0] || '') }), { icon: 'x', ms: 8000 })
     const msg = j.failed ? tn('已发送 {n} 本到 {device}，{failed} 本失败', s.sent || 0, { device, failed: j.failed }) : tn('已发送 {n} 本到 {device}', s.sent || 0, { device })
     toast(msg, { icon: j.failed ? 'pulse' : 'done', ms: j.failed ? 8000 : 4000, action: j.failed ? { label: t('查看'), run: () => openActivity() } : { label: t('查看'), run: () => nav('devices', { id: s.deviceId }) } })
     refreshBooks(s.deviceId)
   } else if (j.kind === 'device-notes') {
     if (j.state === 'cancelled') return toast(t('已取消导入'), { icon: 'x' })
-    if (j.state === 'failed') return toast(t('导入笔记失败：{error}', { error: devErr(j.error || '') }), { icon: 'x', ms: 8000 })
+    if (j.state === 'failed') return toast(t('导入笔记失败：{error}', { error: errMsg(j.error || '') }), { icon: 'x', ms: 8000 })
     const r = s.summary || {}
     const n = (r.added || 0) + (r.filled || 0)
     const parts = [n ? tn('导入 {n} 条新笔记', n) : t('没有新的笔记')]
@@ -149,7 +122,7 @@ export async function sendToDevice(ids, { deviceId = null, x = null, y = null } 
     const job = await invoke('device_send', { id: d.id, books: ids })
     track(job, d.id)
     toast(tn('正在发送 {n} 本到 {device}…', ids.length, { device: d.name }), { icon: 'dev' })
-  } catch (e) { toast(t('发送失败：{error}', { error: devErr(e) }), { icon: 'x', ms: 6000 }) }
+  } catch (e) { toast(t('发送失败：{error}', { error: errMsg(e) }), { icon: 'x', ms: 6000 }) }
 }
 
 /** Send from a button/element: a device chooser (if needed) opens under it. */
@@ -167,7 +140,7 @@ export async function deleteFromDevice(d, books) {
   try {
     await invoke('device_delete', { id: d.id, paths: books.map(b => b.path) })
     toast(tn('已从设备删除 {n} 本', books.length), { icon: 'trash' })
-  } catch (e) { toast(t('删除失败：{error}', { error: devErr(e) }), { icon: 'x', ms: 6000 }) }
+  } catch (e) { toast(t('删除失败：{error}', { error: errMsg(e) }), { icon: 'x', ms: 6000 }) }
   refreshBooks(d.id); refreshDevices()
   return true
 }
@@ -177,7 +150,7 @@ export async function importNotes(d) {
   try {
     const job = await invoke('device_import', { id: d.id })
     track(job, d.id)
-  } catch (e) { toast(t('导入笔记失败：{error}', { error: devErr(e) }), { icon: 'x', ms: 6000 }) }
+  } catch (e) { toast(t('导入笔记失败：{error}', { error: errMsg(e) }), { icon: 'x', ms: 6000 }) }
 }
 
 export async function ejectDevice(d) {
@@ -187,7 +160,7 @@ export async function ejectDevice(d) {
     toast(t('已弹出 {device}，可以拔下了', { device: d.name }), { icon: 'done' })
     refreshDevices()
   } catch (e) {
-    toast(devErr(e), { icon: 'x', ms: 8000 })
+    toast(errMsg(e), { icon: 'x', ms: 8000 })
     refreshDevices()
   }
 }

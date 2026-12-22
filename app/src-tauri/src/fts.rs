@@ -37,9 +37,9 @@ struct Job {
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
 
 fn entry(st: &AppState) -> Result<LibEntry, String> {
-    let e = st.active.lock().unwrap().entry.clone().ok_or("没有打开的书库")?;
+    let e = st.active.lock().unwrap().entry.clone().ok_or("E:NO_LIBRARY")?;
     if e.id.is_empty() {
-        return Err("没有打开的书库".into());
+        return Err("E:NO_LIBRARY".into());
     }
     Ok(e)
 }
@@ -65,13 +65,13 @@ fn index(e: &LibEntry, create: bool) -> Result<Option<Arc<ContentIndex>>, String
     if !create && !dir.join("meta.json").is_file() {
         return Ok(None);
     }
-    let ix = Arc::new(ContentIndex::open(&dir).map_err(|x| format!("打开全文索引失败：{x:#}"))?);
+    let ix = Arc::new(ContentIndex::open(&dir).map_err(|x| format!("E:FTS_OPEN|{}", serde_json::json!({"error": format!("{x:#}")})))?);
     *g = Some((e.id.clone(), ix.clone()));
     Ok(Some(ix))
 }
 
 fn pdf_text(p: &Path) -> anyhow::Result<Vec<String>> {
-    let pdfium = bs_pdf::global().ok_or_else(|| anyhow::anyhow!("PDFium 不可用"))?;
+    let pdfium = bs_pdf::global().ok_or_else(|| anyhow::anyhow!("E:PDFIUM_MISSING"))?;
     let doc = pdfium.load_pdf_from_file(p, None).map_err(|e| anyhow::anyhow!("{}: {e:?}", p.display()))?;
     let t = bs_pdf::text(&doc)?;
     Ok(t.split('\u{c}').map(str::to_string).collect())
@@ -127,7 +127,7 @@ pub(crate) fn start_build(app: tauri::AppHandle, st: Arc<AppState>) -> Result<()
     {
         let mut j = JOB.lock().unwrap();
         if j.is_some() {
-            return Err("全文索引正在更新".into());
+            return Err("E:FTS_BUSY".into());
         }
         *j = Some(Job { lib: e.id.clone(), cancel: cancel.clone(), progress: Progress::default() });
     }
@@ -179,7 +179,7 @@ fn build(st: &AppState, e: &LibEntry, cancel: &AtomicBool, app: &tauri::AppHandl
             Some(DocSrc { key: book_key(lib, r), book: lib.ids[r] as u64, format: fmt.clone(), path: path.clone() })
         })
         .collect();
-    let ix = index(e, true)?.ok_or("打开全文索引失败")?;
+    let ix = index(e, true)?.ok_or("E:FTS_OPEN")?;
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(2).clamp(1, 3);
     let mut last = Instant::now();
     let lib_id = e.id.clone();
@@ -211,7 +211,7 @@ pub async fn fts_delete(state: St<'_>) -> Result<(), String> {
     bookshelf::blocking(move || {
         let e = entry(&st)?;
         if JOB.lock().unwrap().as_ref().is_some_and(|j| j.lib == e.id) {
-            return Err("全文索引正在更新，请先停止".into());
+            return Err("E:FTS_BUSY_STOP".into());
         }
         {
             let mut g = OPEN.lock().unwrap();
@@ -219,7 +219,7 @@ pub async fn fts_delete(state: St<'_>) -> Result<(), String> {
                 *g = None;
             }
         }
-        ContentIndex::delete(&index_dir(&e)).map_err(|x| format!("删除全文索引失败：{x:#}"))
+        ContentIndex::delete(&index_dir(&e)).map_err(|x| format!("E:FTS_DELETE|{}", serde_json::json!({"error": format!("{x:#}")})))
     })
     .await
 }

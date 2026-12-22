@@ -32,7 +32,7 @@ pub async fn shelf_rebuild_db(app: tauri::AppHandle, state: St<'_>, path: Option
         let is_active = |p: &PathBuf| entry.as_ref().is_some_and(|x| x.kind == "bookshelf" && x.path == *p);
         let root = match path {
             Some(p) => crate::expand_home(&p),
-            None => entry.as_ref().filter(|x| x.kind == "bookshelf").map(|x| x.path.clone()).ok_or("没有打开的 Bookshelf 书库")?,
+            None => entry.as_ref().filter(|x| x.kind == "bookshelf").map(|x| x.path.clone()).ok_or("E:NO_SHELF_LIBRARY")?,
         };
         if is_active(&root) {
             close();
