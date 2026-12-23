@@ -478,12 +478,12 @@ pub fn read_source(root: &Path, data_dir: &Path) -> Result<Source> {
             "SELECT book, format, cfi, epoch, pos_frac FROM last_read_positions ORDER BY book, epoch",
             &mut |b, r| {
                 let fmt = s(r, 1)?.to_uppercase();
-                if !matches!(fmt.as_str(), "EPUB" | "KEPUB") {
-                    b.ann_skipped.push(format!("last-read position in {fmt}"));
+                if !cfi_format(&fmt) {
+                    b.ann_skipped.push(format!("E:CAL_POSITION_UNMAPPED|{}", json!({ "fmt": fmt })));
                     return Ok(());
                 }
                 let Some(cfi) = map_position_cfi(&s(r, 2)?) else {
-                    b.ann_skipped.push("unreadable last-read position".into());
+                    b.ann_skipped.push("E:CAL_POSITION_UNREADABLE".into());
                     return Ok(());
                 };
                 let epoch: f64 = r.get::<_, Option<f64>>(3)?.unwrap_or(0.0);
@@ -571,8 +571,27 @@ fn iso_or(ts: Option<&str>, fallback: Option<f64>) -> i64 {
         .unwrap_or(0)
 }
 
+/// Formats whose Calibre positions are CFIs into the book file itself (the
+/// viewer renders EPUBs with their own spine), so they map to the reader.
+fn cfi_format(fmt: &str) -> bool {
+    matches!(fmt, "EPUB" | "KEPUB")
+}
+
 /// One Calibre `annotations` row → our shape. `Ok(None)` = deliberately
-/// ignored (removed annotations); `Err(reason)` = cannot be mapped.
+/// ignored (removed annotations); `Err(reason)` = cannot be imported (an
+/// `E:CODE` reason).
+///
+/// Positions are only trusted for EPUB/KEPUB. For every other format the
+/// Calibre viewer shows a copy it converted itself (PDF via pdftohtml,
+/// MOBI/AZW3/FB2/… through its conversion pipeline), so `spine_index` and
+/// the CFIs point into that copy, not into the file foliate or pdf.js
+/// opens: spine items, element structure and page numbers all differ. Such
+/// highlights (and EPUB ones whose CFI cannot be read) are imported as
+/// *unlocated* notes, like Kobo highlights that could not be located:
+/// `cfi = ""`, id `calibre-<uuid>`, no `extra.index` (so the reader never
+/// tries to draw them), the text, note, colour and chapter label kept.
+/// Bookmarks and last-read positions carry nothing but a position, so an
+/// unmappable one is skipped and reported.
 pub fn map_annotation(
     fmt: &str,
     typ: &str,
@@ -582,11 +601,7 @@ pub fn map_annotation(
     if d.get("removed").and_then(Value::as_bool) == Some(true) {
         return Ok(None);
     }
-    if !matches!(fmt, "EPUB" | "KEPUB") {
-        return Err(format!(
-            "{typ} in {fmt} (only EPUB positions map to the reader)"
-        ));
-    }
+    let located_fmt = cfi_format(fmt);
     let created = iso_or(d.get("timestamp").and_then(Value::as_str), ts);
     let chapter = d
         .get("toc_family_titles")
@@ -597,15 +612,11 @@ pub fn map_annotation(
         .to_string();
     match typ {
         "highlight" => {
-            let si = d
-                .get("spine_index")
-                .and_then(Value::as_i64)
-                .ok_or("highlight without spine index")?;
+            let si = d.get("spine_index").and_then(Value::as_i64);
             let (s, e) = (
                 d.get("start_cfi").and_then(Value::as_str).unwrap_or(""),
                 d.get("end_cfi").and_then(Value::as_str).unwrap_or(""),
             );
-            let cfi = highlight_cfi(si, s, e).ok_or("highlight with unreadable CFI")?;
             let which = d
                 .pointer("/style/which")
                 .and_then(Value::as_str)
@@ -624,26 +635,53 @@ pub fn map_annotation(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            let mut extra = json!({ "index": si, "source": "calibre" });
-            if let Some(u) = d.get("uuid").and_then(Value::as_str) {
+            let uuid = d.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty());
+            let located = if located_fmt { si.filter(|&i| i >= 0).and_then(|i| Some((i, highlight_cfi(i, s, e)?))) } else { None };
+            if let Some((si, cfi)) = located {
+                let mut extra = json!({ "index": si, "source": "calibre" });
+                if let Some(u) = uuid {
+                    extra["calibre_uuid"] = json!(u);
+                }
+                return Ok(Some(MappedAnn {
+                    id: cfi.clone(),
+                    kind: "hl".into(),
+                    data: json!({ "id": cfi, "kind": "hl", "cfi": cfi, "color": color, "text": text, "note": note, "chapter": chapter,
+                                  "pos": si as f64 * 1e8, "fraction": null, "extra": extra, "created": created, "updated": created }),
+                }));
+            }
+            // unlocated: keep what the user wrote, without a position
+            if text.trim().is_empty() && note.trim().is_empty() {
+                return Err(format!("E:CAL_HL_EMPTY|{}", json!({ "fmt": fmt })));
+            }
+            let id = match uuid {
+                Some(u) => format!("calibre-{u}"),
+                None => format!("calibre-{}", fsx::hex(&sha2_short(&format!("{fmt}\n{s}\n{e}\n{text}\n{note}")))),
+            };
+            let mut extra = json!({ "source": "calibre", "format": fmt });
+            if let Some(u) = uuid {
                 extra["calibre_uuid"] = json!(u);
             }
+            // order only (Calibre's spine of its own copy follows the reading order); never a location
+            let pos = si.filter(|&i| i >= 0).map_or(0.0, |i| i as f64 * 1e8);
             Ok(Some(MappedAnn {
-                id: cfi.clone(),
+                id: id.clone(),
                 kind: "hl".into(),
-                data: json!({ "id": cfi, "kind": "hl", "cfi": cfi, "color": color, "text": text, "note": note, "chapter": chapter,
-                              "pos": si as f64 * 1e8, "fraction": null, "extra": extra, "created": created, "updated": created }),
+                data: json!({ "id": id, "kind": "hl", "cfi": "", "color": color, "text": text, "note": note, "chapter": chapter,
+                              "pos": pos, "fraction": null, "extra": extra, "created": created, "updated": created }),
             }))
         }
         "bookmark" => {
+            if !located_fmt {
+                return Err(format!("E:CAL_BOOKMARK_UNMAPPED|{}", json!({ "fmt": fmt })));
+            }
             let pos = d.get("pos").and_then(Value::as_str).unwrap_or("");
             if d.get("pos_type")
                 .and_then(Value::as_str)
                 .is_some_and(|t| t != "epubcfi")
             {
-                return Err("bookmark without a CFI position".into());
+                return Err("E:CAL_BOOKMARK_UNREADABLE".into());
             }
-            let cfi = map_position_cfi(pos).ok_or("bookmark with unreadable CFI")?;
+            let cfi = map_position_cfi(pos).ok_or("E:CAL_BOOKMARK_UNREADABLE")?;
             let title = d
                 .get("title")
                 .and_then(Value::as_str)
@@ -657,7 +695,7 @@ pub fn map_annotation(
                               "pos": 0.0, "fraction": null, "extra": { "source": "calibre" }, "created": created, "updated": created }),
             }))
         }
-        other => Err(format!("annotation type {other}")),
+        other => Err(format!("E:CAL_ANN_TYPE|{}", json!({ "type": other }))),
     }
 }
 
@@ -991,6 +1029,15 @@ pub struct AnnCounts {
     pub skipped: usize,
     /// waiting to be merged into the app's reading data
     pub pending: usize,
+    /// highlights + bookmarks imported (`located + unlocated`)
+    #[serde(default)]
+    pub imported: usize,
+    /// … with a position the reader can jump to
+    #[serde(default)]
+    pub located: usize,
+    /// … without one (highlights from PDF/AZW3/MOBI/…: shown in Notes and exports only)
+    #[serde(default)]
+    pub unlocated: usize,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1109,6 +1156,11 @@ impl MigrateReport {
             s,
             "Reading data: {} highlights, {} bookmarks, {} positions, {} unmappable",
             a.highlights, a.bookmarks, a.positions, a.skipped
+        );
+        let _ = writeln!(
+            s,
+            "  annotations imported: {} ({} located, {} without a position: shown in Notes, no jump target)",
+            a.imported, a.located, a.unlocated
         );
         if !self.duplicates.is_empty() {
             let _ = writeln!(
@@ -2184,7 +2236,8 @@ impl Library {
             rep.bytes = bytes as u64;
             rep.covers = covers as usize;
             let mut s = c.prepare(
-                "SELECT ca.kind, count(*), sum(ca.imported_at IS NULL) FROM calibre_annotation ca JOIN calibre_source cs ON cs.book_id=ca.book_id
+                "SELECT ca.kind, count(*), sum(ca.imported_at IS NULL), sum(COALESCE(json_extract(ca.data, '$.cfi'), '') <> '')
+                 FROM calibre_annotation ca JOIN calibre_source cs ON cs.book_id=ca.book_id
                  WHERE cs.library_uuid=? GROUP BY ca.kind",
             )?;
             for r in s.query_map([&pay.library_uuid], |r| {
@@ -2192,15 +2245,25 @@ impl Library {
                     r.get::<_, String>(0)?,
                     r.get::<_, i64>(1)? as usize,
                     r.get::<_, i64>(2)? as usize,
+                    r.get::<_, i64>(3)? as usize,
                 ))
             })? {
-                let (k, n, p) = r?;
+                let (k, n, p, located) = r?;
+                let a = &mut rep.annotations;
                 match k.as_str() {
-                    "hl" => rep.annotations.highlights = n,
-                    "bookmark" => rep.annotations.bookmarks = n,
-                    _ => rep.annotations.positions = n,
+                    "hl" | "bookmark" => {
+                        if k == "hl" {
+                            a.highlights = n
+                        } else {
+                            a.bookmarks = n
+                        }
+                        a.imported += n;
+                        a.located += located;
+                        a.unlocated += n - located;
+                    }
+                    _ => a.positions = n,
                 }
-                rep.annotations.pending += p;
+                a.pending += p;
             }
         }
         match read_source(&pay.source, &pay.data_dir) {
@@ -2961,7 +3024,28 @@ mod tests {
         assert_eq!(a.data["color"], "green");
         assert_eq!(a.data["note"], "n");
         assert_eq!(a.data["extra"]["index"], 1);
-        assert!(map_annotation("AZW3", "highlight", &d, None).is_err());
+        // non-EPUB: the CFI points into Calibre's converted copy → unlocated note, never a guessed position
+        let mut d2 = d.clone();
+        d2["uuid"] = json!("u-1");
+        let u = map_annotation("AZW3", "highlight", &d2, None).unwrap().unwrap();
+        assert_eq!((u.id.as_str(), u.kind.as_str()), ("calibre-u-1", "hl"));
+        assert_eq!(u.data["cfi"], "");
+        assert_eq!((u.data["text"].as_str(), u.data["note"].as_str(), u.data["color"].as_str()), (Some("x"), Some("n"), Some("green")));
+        assert!(u.data["extra"].get("index").is_none(), "{}", u.data);
+        assert_eq!(u.data["extra"]["format"], "AZW3");
+        // without a uuid the id is still stable
+        let u1 = map_annotation("PDF", "highlight", &d, None).unwrap().unwrap();
+        assert_eq!(u1.id, map_annotation("PDF", "highlight", &d, None).unwrap().unwrap().id);
+        assert!(u1.id.starts_with("calibre-"));
+        // EPUB with an unreadable CFI: unlocated too
+        let bad = json!({"start_cfi":"junk","end_cfi":"","spine_index":0,"highlighted_text":"t"});
+        assert_eq!(map_annotation("EPUB", "highlight", &bad, None).unwrap().unwrap().data["cfi"], "");
+        // nothing to keep / bookmarks outside EPUB / unknown types
+        assert!(map_annotation("PDF", "highlight", &json!({"start_cfi":"/2/4","highlighted_text":" "}), None).unwrap_err().starts_with("E:CAL_HL_EMPTY|"));
+        let bm = json!({"type":"bookmark","title":"B","pos_type":"epubcfi","pos":"epubcfi(/8/2/4/2:0)"});
+        assert_eq!(map_annotation("EPUB", "bookmark", &bm, None).unwrap().unwrap().data["cfi"], "epubcfi(/6/8!/4/2:0)");
+        assert_eq!(map_annotation("PDF", "bookmark", &bm, None).unwrap_err(), r#"E:CAL_BOOKMARK_UNMAPPED|{"fmt":"PDF"}"#);
+        assert!(map_annotation("EPUB", "other", &bm, None).unwrap_err().starts_with("E:CAL_ANN_TYPE|"));
         assert!(
             map_annotation("EPUB", "highlight", &json!({"removed": true}), None)
                 .unwrap()

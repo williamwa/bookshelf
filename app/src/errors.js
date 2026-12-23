@@ -45,6 +45,13 @@ const CODES = {
   ANN_KIND_UNKNOWN: a => t('未知的标注类型：{kind}', a),
   ANN_INVALID: a => t('无效的标注：{id}', a),
   EXPORT_FORMAT_UNSUPPORTED: a => t('不支持的导出格式 {fmt}', a),
+  // Calibre viewer annotations that can't be migrated (bs_library::migrate::map_annotation)
+  CAL_HL_EMPTY: a => t('{fmt} 中的高亮没有文字也没有批注，无可导入', a),
+  CAL_BOOKMARK_UNMAPPED: a => t('{fmt} 中的书签：Calibre 记录的是它自己转换出的副本中的位置，无法对应到这本书', a),
+  CAL_BOOKMARK_UNREADABLE: () => t('书签位置无法读取'),
+  CAL_POSITION_UNMAPPED: a => t('{fmt} 中的阅读位置：Calibre 记录的是它自己转换出的副本中的位置，无法对应到这本书', a),
+  CAL_POSITION_UNREADABLE: () => t('阅读位置无法读取'),
+  CAL_ANN_TYPE: a => t('未知的 Calibre 标注类型：{type}', a),
   // bookshelf:// links (deeplink.rs)
   DEEPLINK_INVALID: () => t('无法打开这个 bookshelf:// 链接'),
   DEEPLINK_NOT_FOUND: a => a.title ? t('当前书库中找不到《{title}》，请切换到包含这本书的书库后再打开链接', a) : t('当前书库中找不到链接指向的书，请切换到包含这本书的书库后再打开链接'),

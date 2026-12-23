@@ -25,12 +25,13 @@ function timeLabel(ms) {
   return d.toLocaleDateString(locale(), d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' })
 }
 /** Stored ann (kind 'hl') → reader/engine highlight. */
-const annToHl = a => ({ id: a.id, color: a.color || 'yellow', index: a.extra?.index, text: a.text || '', chapter: a.chapter || '',
+const annToHl = a => ({ id: a.id, cfi: a.cfi ?? a.id, color: a.color || 'yellow', index: a.extra?.index, text: a.text || '', chapter: a.chapter || '',
   order: a.pos ?? 0, note: a.note || '', fraction: a.fraction ?? null, created: a.created, time: timeLabel(a.created),
   extra: a.extra && typeof a.extra === 'object' ? a.extra : null, source: a.extra?.source === 'kindle' || a.extra?.source === 'kobo' ? a.extra.source : 'reader' })
 /** Reader highlight → stored ann. `created` is omitted when unknown (the store fills it). */
 function hlToAnn(h) {
-  const a = { id: h.id, kind: 'hl', cfi: h.id, color: h.color || 'yellow', text: h.text || '', note: h.note || '', chapter: h.chapter || '',
+  // cfi '' = unlocated (Kobo / Calibre-imported highlight without a position): keep it that way
+  const a = { id: h.id, kind: 'hl', cfi: h.cfi ?? h.id, color: h.color || 'yellow', text: h.text || '', note: h.note || '', chapter: h.chapter || '',
     pos: Number(h.order) || 0, fraction: h.fraction ?? null, extra: null }
   // keep whatever else the store had in extra (source, tags, …)
   const extra = { ...(h.extra || {}), ...(h.index != null ? { index: h.index } : {}) }
@@ -556,7 +557,7 @@ export function Reader({ params = {} }) {
     <NotesPanel open={notesOpen} title={meta.title} hls={hls} cur={loc.chapterLabel} side={side} isDemo={isDemo}
       bms={bms} bmCur={bmHere} onBmGo={goBm} onBmDel={delBm}
       onClose={() => setNotesOpen(false)} onBack={() => setSide(null)}
-      onReveal={h => eng()?.reveal(h.id)} onDelete={h => delHL(h.id)}
+      onReveal={h => { if (h.cfi !== '') eng()?.reveal(h.id) }} onDelete={h => delHL(h.id)}
       onEdit={(h, rect) => setNoteFor({ id: h.id, rect })} onExport={exportNotes} />
 
     <footer className="rd-bottom">
