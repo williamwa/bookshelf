@@ -811,6 +811,88 @@ impl<'a> DupIndex<'a> {
         let idx = self.by_title.get(&title_key(&b.title))?;
         idx.iter().map(|&i| &self.books[i]).find(|q| !q.authors.is_empty() && !series_conflict(b, q) && !volume_differs(&b.title, &q.title) && authors_match(&b.authors, &q.authors)).map(|q| (q.id, "title_authors"))
     }
+
+    /// Probable duplicates among the indexed books themselves (the same rules
+    /// as [`Self::find`]), as groups closed under "same ISBN" and "same title
+    /// key + matching authors". Linear: books are linked only within their ISBN
+    /// or title-key hash bucket (a title bucket of more than 50 books, e.g.
+    /// "Untitled", is not a duplicate signal and is skipped), never all pairs.
+    /// Groups and their ids are sorted; `why` lists the rules that linked them.
+    pub fn groups(&self) -> Vec<DupGroup> {
+        let n = self.books.len();
+        let mut parent: Vec<usize> = (0..n).collect();
+        fn root(p: &mut [usize], mut i: usize) -> usize {
+            while p[i] != i {
+                p[i] = p[p[i]];
+                i = p[i];
+            }
+            i
+        }
+        let mut links: Vec<(usize, &'static str)> = Vec::new();
+        let mut link = |p: &mut Vec<usize>, a: usize, b: usize, why: &'static str| {
+            let (ra, rb) = (root(p, a), root(p, b));
+            if ra != rb {
+                p[ra.max(rb)] = ra.min(rb);
+            }
+            links.push((a, why));
+        };
+        for (i, b) in self.books.iter().enumerate() {
+            for x in b.isbns.iter().filter(|x| x.len() >= 10) {
+                if let Some(&j) = self.by_isbn.get(x.as_str()) {
+                    if j != i {
+                        link(&mut parent, i, j, "isbn");
+                    }
+                }
+            }
+        }
+        for idx in self.by_title.values().filter(|v| v.len() >= 2 && v.len() <= 50) {
+            for (x, &i) in idx.iter().enumerate() {
+                let p = &self.books[i];
+                if p.authors.is_empty() {
+                    continue;
+                }
+                // link to the first earlier book of the bucket it matches: enough for the closure
+                if let Some(&j) = idx[..x].iter().find(|&&j| {
+                    let q = &self.books[j];
+                    !q.authors.is_empty() && !series_conflict(p, q) && !volume_differs(&p.title, &q.title) && authors_match(&p.authors, &q.authors)
+                }) {
+                    link(&mut parent, i, j, "title_authors");
+                }
+            }
+        }
+        let mut by_root: HashMap<usize, (Vec<i64>, Vec<&'static str>)> = HashMap::new();
+        for (i, why) in links {
+            let r = root(&mut parent, i);
+            let e = by_root.entry(r).or_default();
+            if !e.1.contains(&why) {
+                e.1.push(why);
+            }
+        }
+        for i in 0..n {
+            let r = root(&mut parent, i);
+            if let Some(e) = by_root.get_mut(&r) {
+                e.0.push(self.books[i].id);
+            }
+        }
+        let mut out: Vec<DupGroup> = by_root
+            .into_values()
+            .map(|(mut ids, mut why)| {
+                ids.sort();
+                why.sort();
+                DupGroup { ids, why }
+            })
+            .collect();
+        out.sort_by(|a, b| a.ids.cmp(&b.ids));
+        out
+    }
+}
+
+/// A set of books that look like the same book ([`DupIndex::groups`]).
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct DupGroup {
+    pub ids: Vec<i64>,
+    /// "isbn" | "title_authors" (sorted, no repeats)
+    pub why: Vec<&'static str>,
 }
 
 // ------------------------------------------------------------------ book text sample
@@ -1108,6 +1190,33 @@ mod tests {
         assert_eq!(ix.find(&d(0, "Foundation", &["Isaac Asimov"], &[], &[("Foundation", 2.0)])), None, "same series, other index");
         assert_eq!(ix.find(&d(0, "Untitled", &[], &[], &[])), None, "no author-less matches");
         assert_eq!(ix.find(&d(0, "Untitled", &["A B"], &[], &[])), None);
+    }
+
+    #[test]
+    fn dup_index_groups() {
+        let d = |id: i64, t: &str, a: &[&str], isbn: &[&str], series: &[(&str, f64)]| DupInput { id, title: t.into(), authors: a.iter().map(|s| s.to_string()).collect(), isbns: isbn.iter().map(|s| s.to_string()).collect(), series: series.iter().map(|(n, i)| (n.to_string(), *i)).collect() };
+        let books = vec![
+            d(10, "Dune", &["Frank Herbert"], &["9780441172719"], &[]),
+            d(11, "Dune (Deluxe Edition)", &["Herbert, Frank"], &[], &[]),
+            d(12, "Some other title", &["X"], &["9780441172719"], &[]),
+            d(13, "Foundation", &["Isaac Asimov"], &[], &[("Foundation", 1.0)]),
+            d(14, "Foundation", &["Isaac Asimov"], &[], &[("Foundation", 2.0)]),
+            d(15, "Untitled", &[], &[], &[]),
+            d(16, "Untitled", &[], &[], &[]),
+            d(17, "三体", &["刘慈欣"], &[], &[]),
+            d(18, "三体", &["刘慈欣"], &["9787536692930"], &[]),
+            d(19, "Dune Messiah", &["Frank Herbert"], &[], &[]),
+            d(20, "Vol 1", &["A B"], &[], &[]),
+            d(21, "Vol 2", &["A B"], &[], &[]),
+        ];
+        let g = DupIndex::new(&books).groups();
+        assert_eq!(g, vec![DupGroup { ids: vec![10, 11, 12], why: vec!["isbn", "title_authors"] }, DupGroup { ids: vec![17, 18], why: vec!["title_authors"] }]);
+        // linear in practice: 20 000 books, a handful of groups, well under a second
+        let many: Vec<DupInput> = (0..20_000).map(|i| d(i, &format!("Book {} {}", i, i * 7919 % 10007), &[&format!("Author {}", i % 997)], &[&format!("978{:010}", i)], &[])).chain([d(-1, &format!("Book 5 {}", 5 * 7919 % 10007), &["Author 5"], &[], &[]), d(-2, "x", &["y"], &["9780000000007"], &[])]).collect();
+        let t = std::time::Instant::now();
+        let g = DupIndex::new(&many).groups();
+        assert_eq!(g.iter().map(|x| x.ids.clone()).collect::<Vec<_>>(), vec![vec![-2, 7], vec![-1, 5]]);
+        assert!(t.elapsed().as_secs_f64() < 2.0, "{:?}", t.elapsed());
     }
 
     #[test]

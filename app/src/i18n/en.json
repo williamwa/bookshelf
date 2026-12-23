@@ -33,6 +33,8 @@
  "Calibre 书库": "Calibre library",
  "Calibre 书库 只读 附加 切换": "Calibre library read-only attach switch",
  "Calibre 书库会被完整复制到一个 Bookshelf 书库（书和文件都复制过去，原书库保持不动）。可以新建一个，也可以合并进已有的书库；以后再运行迁移只会更新有变化的书。": "The Calibre library is copied in full into a Bookshelf library (books and files are copied; the original stays untouched). Create a new one or merge into an existing one; running the migration again later only updates books that changed.",
+ "Calibre 书库内疑似重复的书": "Probable duplicates within the Calibre library",
+ "Calibre 书库内疑似重复：{groups} 组，{books} 本（都已导入）": "Probable duplicates within the Calibre library: {groups} groups, {books} books (all imported)",
  "Calibre 书库只读取，不会被改动；中断后可以继续。": "The Calibre library is only read, never changed. An interrupted migration can be continued.",
  "Calibre 书库只读：Bookshelf 不写入 Calibre 的数据库。要编辑元数据，请把书迁移到 Bookshelf 书库。": "Calibre libraries are read-only: Bookshelf never writes to Calibre's database. To edit metadata, migrate the books to a Bookshelf library.",
  "Calibre 书库和普通文件夹是只读的；新建或切换到 Bookshelf 书库后，这里会列出需要整理的书。": "Calibre libraries and plain folders are read-only. Create or switch to a Bookshelf library and books that need tidying will be listed here.",
@@ -220,6 +222,8 @@
   "one": "{n} suggestion to review",
   "other": "{n} suggestions to review"
  },
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书（ISBN 或书名 + 作者相同）：都会照常导入，不会合并，报告里会列出": "{books} Calibre records in {n} groups look like the same book (same ISBN, or same title + authors). All of them are imported as usual, nothing is merged; the report lists them",
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书，都已导入、没有合并；需要的话可以在书库里合并": "{books} Calibre records in {n} groups look like the same book. All were imported and none were merged; you can merge them in the library if you want",
  "{n} 自动匹配": "{n} auto-matched",
  "{n} 需注意": "{n} need attention",
  "{n} 项": "{n} items",

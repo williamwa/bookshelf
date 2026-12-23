@@ -58,6 +58,11 @@ struct Args {
     font: Option<PathBuf>,
     #[arg(long)]
     force: bool,
+    /// Deliberate duplicates within the library (a later book made the same book as an earlier
+    /// one: same title + authors, or same ISBN), from their own RNG so everything else is
+    /// unchanged; default count/1000
+    #[arg(long)]
+    self_dups: Option<usize>,
 }
 
 #[derive(Deserialize, Clone, Default)]
@@ -137,7 +142,8 @@ fn main() -> Result<()> {
     let corpus = load_corpus(args.files.as_deref())?;
     eprintln!("reusing {} real files", corpus.len());
 
-    let books = build_books(&args, &pool, &corpus, &mut rng);
+    let mut books = build_books(&args, &pool, &corpus, &mut rng);
+    let self_dups = add_self_dups(&args, &mut books);
     eprintln!("planned {} books in {:?}", books.len(), t0.elapsed());
 
     // ---- write metadata.db
@@ -173,6 +179,7 @@ fn main() -> Result<()> {
         "link_mode": args.link_mode,
         "covers": books.iter().filter(|b| b.has_cover).count(),
         "files": books.iter().map(|b| b.formats.len()).sum::<usize>(),
+        "self_dups": self_dups,
         "elapsed_s": t0.elapsed().as_secs_f64(),
     });
     // Report goes *next to* the library, never inside it.
@@ -405,6 +412,36 @@ fn build_books(args: &Args, pool: &[Rec], corpus: &[CorpusFile], rng: &mut ChaCh
         });
     }
     books
+}
+
+/// Make the last few books duplicates of earlier ones, Calibre-user style (the same book
+/// added twice, another edition with the same ISBN). Own RNG; only the last books change
+/// (row ids of authors / link tables can only shift after them) and only in fields no later
+/// RNG draw depends on (the earlier book has the same script: blurbs and series names are
+/// drawn per script), so every other book is byte-identical.
+/// Returns `[earlier id, later id, "title_authors" | "isbn"]`.
+fn add_self_dups(args: &Args, books: &mut [Book]) -> Vec<(i64, i64, &'static str)> {
+    let n = books.len();
+    let want = args.self_dups.unwrap_or(n / 1000).min(n / 4);
+    let mut rng = ChaCha8Rng::seed_from_u64(args.seed ^ 0x5e1f_d0b5);
+    let cjk = |t: &str| t.chars().any(|c| c as u32 >= 0x2E80);
+    let mut out = Vec::new();
+    for j in n - want..n {
+        let Some(i) = (0..50).map(|_| rng.gen_range(0..n - want)).find(|&i| cjk(&books[i].title) == cjk(&books[j].title)) else { continue };
+        let src = (books[i].title.clone(), books[i].authors.clone(), books[i].series.clone(), books[i].isbn.clone());
+        let b = &mut books[j];
+        let why = if out.len() % 2 == 1 && src.3.is_some() {
+            b.isbn = src.3;
+            "isbn"
+        } else {
+            (b.title, b.authors, b.series) = (src.0, src.1, src.2);
+            "title_authors"
+        };
+        b.path = format!("{}/{} ({})", sanitize(&b.authors[0], 100), sanitize(&b.title, 42), b.id);
+        b.file_stem = sanitize(&format!("{} - {}", b.title.chars().take(42).collect::<String>(), b.authors[0]), 80);
+        out.push((books[i].id, books[j].id, why));
+    }
+    out
 }
 
 fn html_escape(s: &str) -> String {

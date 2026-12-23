@@ -230,7 +230,7 @@ fn main() -> Result<()> {
                 serde_json::json!({
                     "job": job, "progress": p, "plan_s": plan_s, "run_s": run_s, "report_s": report_s,
                     "new": rep.new, "updated": rep.updated, "unchanged": rep.unchanged, "conflicts": rep.conflicts, "failed": rep.failed,
-                    "deleted_in_source": rep.deleted_in_source.len(), "coverage_percent": rep.coverage.percent,
+                    "deleted_in_source": rep.deleted_in_source.len(), "self_duplicates": rep.self_duplicates.len(), "coverage_percent": rep.coverage.percent,
                     "checked": rep.coverage.checked, "matched": rep.coverage.matched,
                 })
             );
