@@ -11,6 +11,7 @@ import { get, nav, openOverlay } from '../../store.js'
 import { toast } from '../../ui/kit.jsx'
 import { t, tn } from '../../i18n.js'
 import { errMsg } from '../../errors.js'
+import { openKindle } from '../send/send.js'
 
 let list = isTauri ? [] : mock.devices
 const subs = new Set()
@@ -115,7 +116,8 @@ export async function sendToDevice(ids, { deviceId = null, x = null, y = null } 
   }
   if (!d) {
     const mtp = list.find(x => x.connected && !x.supported)
-    toast(mtp ? t('{device} 通过 MTP 连接，暂不支持直接发送；可改用 Send to Kindle 邮件发送', { device: mtp.name }) : t('没有连接的电子阅读器：用 USB 连接 Kobo 或 Kindle 后再试'), { icon: 'dev', ms: 6000 })
+    if (mtp) return toast(t('{device} 通过 MTP 连接，暂不支持直接发送；可改用 Send to Kindle 邮件发送', { device: mtp.name }), { icon: 'dev', ms: 8000, action: { label: t('发送到 Kindle…'), run: () => openKindle(ids) } })
+    toast(t('没有连接的电子阅读器：用 USB 连接 Kobo 或 Kindle 后再试'), { icon: 'dev', ms: 6000 })
     return
   }
   try {

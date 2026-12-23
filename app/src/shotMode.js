@@ -77,13 +77,19 @@ export async function runShots(cfg) {
     else if (s === 'shelf') { nav('library', {}); openOverlay('shelf', { kind: 'smart', query: p.sq || 'rating:4..5 -tag:fiction' }); await scene(s, 1500); closeOverlay() }
     else if (s === 'migrate') { nav('library', {}); openOverlay('migrate'); await scene(s, 1200); closeOverlay() }
     else if (s === 'activity') { nav('library', {}); await sleep(800); document.querySelector('.act-btn')?.click(); await scene(s, 1200); document.querySelector('.act-btn')?.click() }
-    // M3 screens (BS_DEVICE_DIRS=fake device folders)
+    // M3 screens (BS_DEVICE_DIRS=fake device folders, BS_FAKE_MTP=1 a fake MTP Kindle)
     else if (s === 'kindle' || s === 'convert') { nav('library', {}); await sleep(1000); set({ selection: [book] }); openOverlay(s, { ids: [book] }); await scene(s, 1500); closeOverlay() }
     else if (s === 'devsettings') { nav('settings', { tab: 'devices' }); await scene(s, 1500) }
     else if (s === 'devkobo' || s === 'devkindle') {
       const { getDevices, refreshDevices } = await import('./screens/devices/devices.js'); await refreshDevices(); await sleep(500)
       const d = getDevices().find(x => x.connected && (s === 'devkobo' ? x.kind === 'kobo' : x.kind === 'kindle'))
       nav('devices', { id: d?.id }); await scene(s, 2500)
+    }
+    else if (s === 'mtp') { // BS_FAKE_MTP=1: a Kindle over MTP, shown as unsupported (F-304)
+      const { getDevices, refreshDevices } = await import('./screens/devices/devices.js'); await refreshDevices(); await sleep(500)
+      const d = getDevices().find(x => x.connected && x.kind === 'mtp')
+      if (!d) invoke('bench_log', { msg: 'no MTP device (set BS_FAKE_MTP=1)' })
+      nav('devices', { id: d?.id }); await scene(s, 1500)
     }
     else if (s === 'maint') { nav('settings', { tab: 'library' }); await sleep(1200); [...document.querySelectorAll('.st-pane button')].find(b => b.textContent === t('立即体检'))?.click(); await sleep(2500); (document.querySelector('.st-doc') || document.querySelector('.st-pane .st-inner > :last-child'))?.scrollIntoView({ block: 'end' }); await scene(s, 800) }
     else if (s === 'menu') {

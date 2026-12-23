@@ -34,7 +34,7 @@ CONFIGS = [
 I18N_SCENES = ["wall", "list", "book", "home", "notes", "settings", "devices", "palette", "menu", "onboarding", "reader"]
 # --m2: M2 screens on a Bookshelf library (edit, batch, inbox, trash, shelves, full-text, migrate, activity, doctor)
 M2_SCENES = ["wall", "home", "edit", "batch", "inbox", "trash", "content", "shelf", "migrate", "activity", "maint", "menu"]
-M3_SCENES = ["devices", "devkobo", "devkindle", "devsettings", "kindle", "convert", "notes"]
+M3_SCENES = ["devices", "devkobo", "devkindle", "mtp", "devsettings", "kindle", "convert", "notes"]
 CONFIGS_M2 = [{"name": l, "lang": l, "theme": "light", "scenes": M2_SCENES} for l in ["zh", "en"]]
 CONFIGS_I18N = [{"name": l, "lang": l, "theme": "light", "scenes": I18N_SCENES, "pq": "a"} for l in ["ja", "de", "ar"]]
 
@@ -57,7 +57,7 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "docs/images"))
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--i18n", action="store_true", help="UI-language layout check (ja/de/ar…) instead of README shots")
-    ap.add_argument("--m3", action="store_true", help="M3 screens (set BS_DEVICE_DIRS for fake devices)")
+    ap.add_argument("--m3", action="store_true", help="M3 screens (set BS_DEVICE_DIRS for fake devices; a fake MTP Kindle is added via BS_FAKE_MTP)")
     ap.add_argument("--m2", action="store_true", help="M2 screens (use a Bookshelf library) in zh/en, or --langs")
     ap.add_argument("--langs", nargs="*", help="with --i18n: languages to shoot (default ja de ar)")
     a = ap.parse_args()
@@ -83,6 +83,8 @@ def main():
             cfg = {**cfg, "shot_dir": str(out.resolve())}  # the app snapshots itself; no window on screen
         env = {**os.environ, "BS_BENCH": "shot", "BS_BENCH_OUT": str(tmp / "r.json"),
                "BS_LIB": a.lib, "BS_DATA_DIR": str(data), "BS_BENCH_PARAMS": json.dumps(cfg)}
+        if a.m3:
+            env.setdefault("BS_FAKE_MTP", "1")  # F-304 'mtp' scene: a Kindle over MTP (no hardware needed)
         p = subprocess.Popen([str(app_bin())], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=open(log, "w"))
         seen, t_end = set(), time.time() + max(120, 20 * len(cfg.get("scenes", [])))
         while p.poll() is None and time.time() < t_end:
