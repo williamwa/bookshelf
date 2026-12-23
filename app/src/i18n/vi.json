@@ -89,6 +89,7 @@
  "ebook-convert 转换失败：{error}": "ebook-convert thất bại: {error}",
  "iCloud 需要在 account.apple.com 生成“App 专用密码”；用户名填完整的 iCloud 邮箱地址。": "iCloud cần mật khẩu dành riêng cho ứng dụng từ account.apple.com; dùng địa chỉ email iCloud đầy đủ làm tên người dùng.",
  "library.db 不存在": "library.db không tồn tại",
+ "uuid 相同": "trùng uuid",
  "{book}，{chapter}": "{book}, {chapter}",
  "{c}/{k} 本有此标签，点击应用到全部": "{c}/{k} cuốn có thẻ này; nhấp để áp dụng cho tất cả",
  "{day} · {n}": "{day} · {n}",
@@ -159,6 +160,9 @@
  "{n} 本书不在书库中": {
   "other": "{n} cuốn không có trong thư viện"
  },
+ "{n} 本书没有可读的 metadata.opf，书名取自文件夹名。": {
+  "other": "{n} cuốn sách không có metadata.opf đọc được; tên sách lấy từ tên thư mục."
+ },
  "{n} 本书的书目已就绪，其中 {m} 本带文件 · Calibre 书库未做任何改动": "Thông tin của {n} cuốn đã sẵn sàng, {m} cuốn có tệp · Thư viện Calibre không bị thay đổi",
  "{n} 本书，{m} 个文件": "{n} cuốn, {m} tệp",
  "{n} 本书：{titles}": "{n} cuốn: {titles}",
@@ -171,6 +175,7 @@
  "{n} 本可转换": {
   "other": "Có thể chuyển đổi {n} cuốn"
  },
+ "{n} 本新书已在这个书库里（uuid、ISBN 或书名 + 作者相同），默认不导入，报告里会列出对应的书": "{n} cuốn sách mới đã có trong thư viện này (trùng uuid, ISBN hoặc tên sách + tác giả). Mặc định sẽ không nhập; báo cáo sẽ liệt kê các sách tương ứng",
  "{n} 本无法读取": {
   "other": "{n} cuốn không đọc được"
  },
@@ -198,10 +203,13 @@
   "other": "{n} mục thất bại"
  },
  "{n} 项已变化或被锁定，已跳过": "Đã bỏ qua {n} mục (đã thay đổi hoặc bị khóa)",
+ "{path} 不是 Bookshelf 书库": "{path} không phải là thư viện Bookshelf",
  "{path} 不是 Calibre 书库（没有 metadata.db）": "{path} không phải thư viện Calibre (không có metadata.db)",
  "{path} 不是文件夹": "{path} không phải là thư mục",
  "{path}: 目录不存在": "{path}: thư mục không tồn tại",
  "{path}: 需要绝对路径": "{path}: cần đường dẫn tuyệt đối",
+ "{path}：导入未完成，已跳过": "{path}: chưa nhập xong, đã bỏ qua",
+ "{path}：文件夹里没有书的文件，已跳过": "{path}: thư mục không có tệp sách, đã bỏ qua",
  "{px} px · 也可以在书库中用 − ○ + 调整": "{px} px · cũng có thể điều chỉnh bằng − ○ + trong Thư viện",
  "{series} · 第 {n} 本": "{series} · Cuốn {n}",
  "{size} · 同一磁盘上用写时复制，几乎不占额外空间": "{size} · sao chép khi ghi trên cùng ổ đĩa nên gần như không tốn thêm dung lượng",
@@ -296,6 +304,7 @@
  "主题、封面大小、视图、侧栏与检查器；可撤销": "Chủ đề, kích thước bìa, chế độ xem, thanh bên và bảng thông tin; có thể hoàn tác",
  "之后可以把文件或文件夹直接拖进窗口。": "Sau này bạn có thể kéo tệp hoặc thư mục vào cửa sổ.",
  "书": "Sách",
+ "书 {id}《{title}》（{why}）": "sách {id} “{title}” ({why})",
  "书会放在设备的 Bookshelf 文件夹；EPUB 以 Kepub 格式发送。拔下设备后 Kobo 会自动导入。": "Sách được đặt trong thư mục Bookshelf trên thiết bị; EPUB được gửi dưới dạng Kepub. Kobo sẽ tự động nhập sau khi bạn rút thiết bị.",
  "书内搜索": "Tìm trong sách",
  "书内搜索（{key}）": "Tìm trong sách ({key})",
@@ -327,10 +336,12 @@
  "书库加载失败": "Không thể tải thư viện",
  "书库在别处…": "Thư viện ở nơi khác…",
  "书库已经可以用了": "Thư viện của bạn đã sẵn sàng",
+ "书库数据库无法读取（{detail}），可以从每本书的 metadata.opf 重建": "Không đọc được cơ sở dữ liệu thư viện ({detail}). Có thể dựng lại từ metadata.opf của từng cuốn sách",
  "书库文件夹路径（Calibre 书库或普通电子书文件夹）": "Đường dẫn thư mục thư viện (thư viện Calibre hoặc thư mục sách điện tử thông thường)",
  "书库文件服务（bookfile://）暂不可用：{error}": "Dịch vụ tệp thư viện (bookfile://) không khả dụng: {error}",
  "书库暂时无法读取。": "Hiện không thể đọc thư viện.",
  "书库概览": "Tổng quan thư viện",
+ "书库正被另一个 Bookshelf 窗口或进程使用": "Thư viện đang được một cửa sổ hoặc tiến trình Bookshelf khác sử dụng",
  "书库还是空的": "Thư viện của bạn đang trống",
  "书库里已有《{title}》": "“{title}” đã có trong thư viện",
  "书库里还没有作者": "Thư viện chưa có tác giả nào",
@@ -365,6 +376,7 @@
  "今天读过": "Đã đọc hôm nay",
  "今年已读 {t} · 共读完 {n} 本": "Năm nay đã đọc {t} · Tổng cộng đã đọc xong {n} cuốn",
  "今年读完": "Đã đọc xong năm nay",
+ "仍然导入重复的书": "Vẫn nhập sách trùng lặp",
  "从": "từ số",
  "从 Calibre 保存的搜索「{name}」转换": "Chuyển đổi từ tìm kiếm đã lưu Calibre “{name}”",
  "从 Calibre 虚拟书库「{name}」转换": "Chuyển đổi từ thư viện ảo Calibre “{name}”",
@@ -779,6 +791,7 @@
  "导入完成": "Nhập xong",
  "导入完成：新增 {n} 本，重复 {d}，失败 {f}": "Nhập xong: thêm {n} cuốn, trùng {d}, lỗi {f}",
  "导入新书后自动检查": "Tự động kiểm tra sách mới nhập",
+ "导入未完成": "chưa nhập xong",
  "导入笔记与阅读状态": "Nhập ghi chú và trạng thái đọc",
  "导入笔记失败：{error}": "Không thể nhập ghi chú: {error}",
  "导入设备笔记": "Nhập ghi chú từ thiết bị",
@@ -866,6 +879,9 @@
   "other": "Đã gộp {n} cuốn sách"
  },
  "已回收 {notes} 条新笔记、{books} 本书的阅读进度（示例）": "Đã thu thập {notes} ghi chú mới và tiến độ đọc của {books} cuốn (demo)",
+ "已在书库中（跳过）": "Đã có trong thư viện (bỏ qua)",
+ "已在书库中，未导入": "Đã có trong thư viện, không nhập",
+ "已在书库中，未导入（{count}）：": "Đã có trong thư viện, không nhập ({count}):",
  "已在本书库中": "Đã có trong thư viện này",
  "已复制 {n} 条笔记（{fmt}）": {
   "other": "Đã sao chép {n} ghi chú ({fmt})"
@@ -900,7 +916,9 @@
  "已忽略 {n} 条建议": {
   "other": "Đã bỏ qua {n} gợi ý"
  },
+ "已恢复 {n} 本 · 跳过 {m}": "Đã khôi phục {n} · bỏ qua {m}",
  "已恢复 {n} 本书": "Đã khôi phục {n} cuốn sách",
+ "已恢复 {n} 本书（其中废纸篓 {m} 本）。": "Đã khôi phục {n} cuốn sách (trong đó {m} cuốn ở thùng rác).",
  "已恢复默认界面设置": "Đã khôi phục cài đặt giao diện mặc định",
  "已撤销：{what}": "Đã hoàn tác: {what}",
  "已整理 {n} 本书的文件名（可撤销）": "Đã chuẩn hóa tên tệp của {n} cuốn sách (có thể hoàn tác)",
@@ -943,6 +961,9 @@
  },
  "已配置": "Đã cấu hình",
  "已重做：{what}": "Đã làm lại: {what}",
+ "已重建「{name}」": "Đã dựng lại “{name}”",
+ "已重建数据库": "Đã dựng lại cơ sở dữ liệu",
+ "已重新分章。阅读位置和高亮可能略有偏移。": "Đã chia lại chương. Vị trí đọc và tô sáng có thể lệch đôi chút.",
  "布局": "Bố cục",
  "帧率、虚拟滚动窗口与查询耗时": "Tốc độ khung hình, cửa sổ cuộn ảo và thời gian truy vấn",
  "帮助": "Trợ giúp",
@@ -1074,6 +1095,7 @@
  "按名称": "Theo tên",
  "按天比较的相对日期按时间段近似": "Ngày tương đối so sánh theo ngày được tính gần đúng là một khoảng thời gian",
  "按当前书名和作者重命名书的文件夹和文件（“书名 - 作者.格式”）。修改元数据时不会自动重命名。可撤销。": "Đổi tên thư mục và tệp sách theo tên sách và tác giả hiện tại (“Tên sách - Tác giả.định dạng”). Sửa siêu dữ liệu không bao giờ tự động đổi tên. Có thể hoàn tác.",
+ "按当前分章规则（第 {n} 版）重新切分这本书": "Chia lại chương sách này theo quy tắc chia chương hiện tại (phiên bản {n})",
  "按数量": "Theo số lượng",
  "按来源筛选": "Lọc theo nguồn",
  "按标签生成设备收藏夹": "Tạo bộ sưu tập trên thiết bị từ thẻ",
@@ -1160,6 +1182,7 @@
  "文件夹": "Thư mục",
  "文件夹 · 只读": "Thư mục · Chỉ đọc",
  "文件夹书库只读：元数据来自文件本身。要编辑元数据，请把书导入 Bookshelf 书库。": "Thư viện thư mục là chỉ đọc: siêu dữ liệu lấy từ chính các tệp. Để sửa siêu dữ liệu, hãy nhập sách vào thư viện Bookshelf.",
+ "文件夹里没有书的文件": "thư mục không có tệp sách",
  "文件怎么处理？": "Xử lý tệp như thế nào?",
  "文件损坏": "Tệp bị hỏng",
  "文件是空的": "Tệp trống",
@@ -1178,6 +1201,7 @@
   "other": "Đã thêm {n} tệp"
  },
  "新导入的书会自动检查；也可以随时“重新检查”整个书库。": "Sách mới nhập sẽ được kiểm tra tự động; bạn cũng có thể “Kiểm tra lại” toàn bộ thư viện bất cứ lúc nào.",
+ "新封面预览": "Xem trước bìa mới",
  "新封面：{name}": "Bìa mới: {name}",
  "新建 Bookshelf 书库": "Thư viện Bookshelf mới",
  "新建 Bookshelf 书库…": "Thư viện Bookshelf mới…",
@@ -1219,6 +1243,7 @@
  "日志级别": "Mức nhật ký",
  "日期": "Ngày",
  "日期格式应为 年-月-日，例如 2020-05-01": "Dùng định dạng năm-tháng-ngày, ví dụ 2020-05-01",
+ "旧数据库已移到 {path}": "Cơ sở dữ liệu cũ đã được chuyển đến {path}",
  "旧版 Kindle 格式": "Định dạng Kindle cũ",
  "旧笔记导入失败：{error}": "Không thể nhập ghi chú cũ: {error}",
  "早上好": "Chào buổi sáng",
@@ -1546,6 +1571,7 @@
  "用其他应用打开": "Mở bằng ứng dụng khác",
  "用户名": "Tên người dùng",
  "用户名 / 授权码": "Tên người dùng / mật khẩu ứng dụng",
+ "用旧版分章规则切分": "Chia theo quy tắc chia chương cũ",
  "用时": "Thời gian",
  "用逗号分隔": "Phân cách bằng dấu phẩy",
  "用颜色高亮选区": "Tô sáng vùng chọn bằng màu",
@@ -1783,6 +1809,9 @@
  "跳到注释": "Đến chú thích",
  "跳过": "Bỏ qua",
  "跳过 #{label}（{name}，{type}）：{reason}": "Bỏ qua #{label} ({name}, {type}): {reason}",
+ "跳过 {n} 个文件夹（未改动）：": {
+  "other": "Đã bỏ qua {n} thư mục (giữ nguyên):"
+ },
  "跳过向导 →": "Bỏ qua thiết lập →",
  "跳过向导，直接进入书库": "Bỏ qua thiết lập, vào thẳng Thư viện",
  "跳过的项目": "Mục đã bỏ qua",
@@ -1842,6 +1871,7 @@
  "还没有笔记。在阅读器中选中文字即可高亮。": "Chưa có ghi chú. Chọn văn bản trong trình đọc để tô sáng.",
  "还没有设置发件邮箱。Send to Kindle 通过你自己的邮箱把书发到 Kindle 邮箱。": "Chưa có email gửi. Send to Kindle gửi sách từ hộp thư của bạn đến địa chỉ Kindle.",
  "这个书库只读。": "Thư viện này là chỉ đọc.",
+ "这个书库正在重建数据库": "Cơ sở dữ liệu của thư viện này đang được dựng lại",
  "这个书库还没有笔记": "Thư viện này chưa có ghi chú",
  "这个书库还没有迁移记录": "Thư viện này chưa có lịch sử chuyển dữ liệu",
  "这个任务不能重试": "Không thể thử lại tác vụ này",
@@ -1911,9 +1941,13 @@
  "重复·跳过": "Trùng lặp · bỏ qua",
  "重建": "Xây dựng lại",
  "重建…": "Dựng lại…",
+ "重建书库数据库": "Dựng lại cơ sở dữ liệu thư viện",
  "重建全文索引": "Xây dựng lại chỉ mục toàn văn",
+ "重建失败": "Dựng lại thất bại",
  "重建数据库": "Dựng lại cơ sở dữ liệu",
  "重新关联": "Liên kết lại",
+ "重新分章": "Chia lại chương",
+ "重新分章失败：{err}": "Không thể chia lại chương: {err}",
  "重新发送": "Gửi lại",
  "重新检查": "Kiểm tra lại",
  "重新运行迁移向导…": "Chạy lại trợ lý chuyển dữ liệu…",

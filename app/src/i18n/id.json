@@ -89,6 +89,7 @@
  "ebook-convert 转换失败：{error}": "ebook-convert gagal: {error}",
  "iCloud 需要在 account.apple.com 生成“App 专用密码”；用户名填完整的 iCloud 邮箱地址。": "iCloud memerlukan sandi khusus app dari account.apple.com; gunakan alamat email iCloud lengkap sebagai nama pengguna.",
  "library.db 不存在": "library.db tidak ada",
+ "uuid 相同": "uuid sama",
  "{book}，{chapter}": "{book}, {chapter}",
  "{c}/{k} 本有此标签，点击应用到全部": "{c}/{k} buku memiliki tag ini; klik untuk menerapkan ke semua",
  "{day} · {n}": "{day} · {n}",
@@ -159,6 +160,9 @@
  "{n} 本书不在书库中": {
   "other": "{n} buku tidak ada di pustaka"
  },
+ "{n} 本书没有可读的 metadata.opf，书名取自文件夹名。": {
+  "other": "{n} buku tidak memiliki metadata.opf yang dapat dibaca; judulnya diambil dari nama folder."
+ },
  "{n} 本书的书目已就绪，其中 {m} 本带文件 · Calibre 书库未做任何改动": "Data {n} buku siap, {m} di antaranya memiliki file · Pustaka Calibre tidak diubah",
  "{n} 本书，{m} 个文件": "{n} buku, {m} file",
  "{n} 本书：{titles}": "{n} buku: {titles}",
@@ -171,6 +175,7 @@
  "{n} 本可转换": {
   "other": "{n} buku bisa dikonversi"
  },
+ "{n} 本新书已在这个书库里（uuid、ISBN 或书名 + 作者相同），默认不导入，报告里会列出对应的书": "{n} buku baru sudah ada di pustaka ini (uuid, ISBN, atau judul + penulis sama). Buku tersebut tidak diimpor secara default; laporan mencantumkan buku yang cocok",
  "{n} 本无法读取": {
   "other": "{n} buku tidak dapat dibaca"
  },
@@ -198,10 +203,13 @@
   "other": "{n} gagal"
  },
  "{n} 项已变化或被锁定，已跳过": "{n} dilewati (berubah atau terkunci)",
+ "{path} 不是 Bookshelf 书库": "{path} bukan pustaka Bookshelf",
  "{path} 不是 Calibre 书库（没有 metadata.db）": "{path} bukan pustaka Calibre (tidak ada metadata.db)",
  "{path} 不是文件夹": "{path} bukan folder",
  "{path}: 目录不存在": "{path}: folder tidak ada",
  "{path}: 需要绝对路径": "{path}: diperlukan path absolut",
+ "{path}：导入未完成，已跳过": "{path}: impor tidak pernah selesai, dilewati",
+ "{path}：文件夹里没有书的文件，已跳过": "{path}: tidak ada file buku di folder, dilewati",
  "{px} px · 也可以在书库中用 − ○ + 调整": "{px} px · juga dapat diatur dengan − ○ + di Pustaka",
  "{series} · 第 {n} 本": "{series} · Buku {n}",
  "{size} · 同一磁盘上用写时复制，几乎不占额外空间": "{size} · copy-on-write di disk yang sama, jadi hampir tidak memakan ruang tambahan",
@@ -296,6 +304,7 @@
  "主题、封面大小、视图、侧栏与检查器；可撤销": "Tema, ukuran sampul, tampilan, bar samping, dan Inspektor; dapat diurungkan",
  "之后可以把文件或文件夹直接拖进窗口。": "Nanti Anda dapat menyeret file atau folder langsung ke jendela.",
  "书": "Buku",
+ "书 {id}《{title}》（{why}）": "buku {id} “{title}” ({why})",
  "书会放在设备的 Bookshelf 文件夹；EPUB 以 Kepub 格式发送。拔下设备后 Kobo 会自动导入。": "Buku disimpan di folder Bookshelf pada perangkat; EPUB dikirim sebagai Kepub. Kobo mengimpornya setelah Anda mencabut perangkat.",
  "书内搜索": "Cari di buku",
  "书内搜索（{key}）": "Cari di buku ({key})",
@@ -327,10 +336,12 @@
  "书库加载失败": "Gagal memuat pustaka",
  "书库在别处…": "Pustaka ada di tempat lain…",
  "书库已经可以用了": "Pustaka Anda sudah siap",
+ "书库数据库无法读取（{detail}），可以从每本书的 metadata.opf 重建": "Database pustaka tidak dapat dibaca ({detail}). Database dapat dibangun ulang dari metadata.opf setiap buku",
  "书库文件夹路径（Calibre 书库或普通电子书文件夹）": "Path folder pustaka (pustaka Calibre atau folder e-book biasa)",
  "书库文件服务（bookfile://）暂不可用：{error}": "Layanan file pustaka (bookfile://) tidak tersedia: {error}",
  "书库暂时无法读取。": "Pustaka tidak dapat dibaca saat ini.",
  "书库概览": "Ikhtisar pustaka",
+ "书库正被另一个 Bookshelf 窗口或进程使用": "Pustaka sedang digunakan oleh jendela atau proses Bookshelf lain",
  "书库还是空的": "Pustaka Anda masih kosong",
  "书库里已有《{title}》": "“{title}” sudah ada di pustaka",
  "书库里还没有作者": "Belum ada penulis di pustaka",
@@ -365,6 +376,7 @@
  "今天读过": "Dibaca hari ini",
  "今年已读 {t} · 共读完 {n} 本": "{t} dibaca tahun ini · total {n} buku selesai",
  "今年读完": "Selesai tahun ini",
+ "仍然导入重复的书": "Tetap impor duplikat",
  "从": "mulai",
  "从 Calibre 保存的搜索「{name}」转换": "Dikonversi dari pencarian tersimpan Calibre “{name}”",
  "从 Calibre 虚拟书库「{name}」转换": "Dikonversi dari pustaka virtual Calibre “{name}”",
@@ -779,6 +791,7 @@
  "导入完成": "Impor selesai",
  "导入完成：新增 {n} 本，重复 {d}，失败 {f}": "Impor selesai: {n} ditambahkan, {d} duplikat, {f} gagal",
  "导入新书后自动检查": "Periksa impor baru secara otomatis",
+ "导入未完成": "impor tidak pernah selesai",
  "导入笔记与阅读状态": "Impor Catatan & Status Baca",
  "导入笔记失败：{error}": "Tidak dapat mengimpor catatan: {error}",
  "导入设备笔记": "Impor Catatan Perangkat",
@@ -866,6 +879,9 @@
   "other": "{n} buku digabungkan"
  },
  "已回收 {notes} 条新笔记、{books} 本书的阅读进度（示例）": "{notes} catatan baru dan progres baca {books} buku telah diambil (demo)",
+ "已在书库中（跳过）": "Sudah ada di pustaka (dilewati)",
+ "已在书库中，未导入": "Sudah ada di pustaka, tidak diimpor",
+ "已在书库中，未导入（{count}）：": "Sudah ada di pustaka, tidak diimpor ({count}):",
  "已在本书库中": "Sudah ada di pustaka ini",
  "已复制 {n} 条笔记（{fmt}）": {
   "other": "{n} catatan disalin ({fmt})"
@@ -900,7 +916,9 @@
  "已忽略 {n} 条建议": {
   "other": "{n} saran diabaikan"
  },
+ "已恢复 {n} 本 · 跳过 {m}": "{n} dipulihkan · {m} dilewati",
  "已恢复 {n} 本书": "{n} buku dipulihkan",
+ "已恢复 {n} 本书（其中废纸篓 {m} 本）。": "{n} buku dipulihkan ({m} di antaranya di tempat sampah).",
  "已恢复默认界面设置": "Pengaturan antarmuka dipulihkan ke default",
  "已撤销：{what}": "Diurungkan: {what}",
  "已整理 {n} 本书的文件名（可撤销）": "Nama file {n} buku telah dirapikan (dapat diurungkan)",
@@ -943,6 +961,9 @@
  },
  "已配置": "Sudah dikonfigurasi",
  "已重做：{what}": "Diulangi: {what}",
+ "已重建「{name}」": "“{name}” dibangun ulang",
+ "已重建数据库": "Database dibangun ulang",
+ "已重新分章。阅读位置和高亮可能略有偏移。": "Bab sudah dibagi ulang. Posisi baca dan sorotan mungkin sedikit bergeser.",
  "布局": "Tata letak",
  "帧率、虚拟滚动窗口与查询耗时": "Frame rate, jendela gulir virtual, dan durasi kueri",
  "帮助": "Bantuan",
@@ -1074,6 +1095,7 @@
  "按名称": "Menurut nama",
  "按天比较的相对日期按时间段近似": "Tanggal relatif yang dibandingkan per hari diperkirakan sebagai rentang waktu",
  "按当前书名和作者重命名书的文件夹和文件（“书名 - 作者.格式”）。修改元数据时不会自动重命名。可撤销。": "Ganti nama folder dan file buku berdasarkan judul dan penulis saat ini (“Judul - Penulis.format”). Mengedit metadata tidak pernah mengganti nama secara otomatis. Dapat diurungkan.",
+ "按当前分章规则（第 {n} 版）重新切分这本书": "Bagi ulang buku ini dengan aturan bab saat ini (versi {n})",
  "按数量": "Menurut jumlah",
  "按来源筛选": "Filter menurut sumber",
  "按标签生成设备收藏夹": "Buat koleksi perangkat dari tag",
@@ -1160,6 +1182,7 @@
  "文件夹": "Folder",
  "文件夹 · 只读": "Folder · Hanya baca",
  "文件夹书库只读：元数据来自文件本身。要编辑元数据，请把书导入 Bookshelf 书库。": "Pustaka folder hanya baca: metadata berasal dari file itu sendiri. Untuk mengedit metadata, impor buku ke pustaka Bookshelf.",
+ "文件夹里没有书的文件": "tidak ada file buku di folder",
  "文件怎么处理？": "Bagaimana file ditangani?",
  "文件损坏": "File rusak",
  "文件是空的": "File kosong",
@@ -1178,6 +1201,7 @@
   "other": "{n} file ditambahkan"
  },
  "新导入的书会自动检查；也可以随时“重新检查”整个书库。": "Buku yang baru diimpor diperiksa otomatis; Anda juga dapat “Periksa lagi” seluruh pustaka kapan saja.",
+ "新封面预览": "Pratinjau sampul baru",
  "新封面：{name}": "Sampul baru: {name}",
  "新建 Bookshelf 书库": "Pustaka Bookshelf baru",
  "新建 Bookshelf 书库…": "Pustaka Bookshelf baru…",
@@ -1219,6 +1243,7 @@
  "日志级别": "Tingkat log",
  "日期": "Tanggal",
  "日期格式应为 年-月-日，例如 2020-05-01": "Gunakan format tahun-bulan-hari, mis. 2020-05-01",
+ "旧数据库已移到 {path}": "Database lama dipindahkan ke {path}",
  "旧版 Kindle 格式": "Format Kindle lama",
  "旧笔记导入失败：{error}": "Gagal mengimpor catatan lama: {error}",
  "早上好": "Selamat pagi",
@@ -1546,6 +1571,7 @@
  "用其他应用打开": "Buka dengan aplikasi lain",
  "用户名": "Nama pengguna",
  "用户名 / 授权码": "Nama pengguna / kata sandi aplikasi",
+ "用旧版分章规则切分": "Bagi dengan aturan bab versi lama",
  "用时": "Waktu",
  "用逗号分隔": "Pisahkan dengan koma",
  "用颜色高亮选区": "Sorot pilihan dengan warna",
@@ -1783,6 +1809,9 @@
  "跳到注释": "Buka catatan",
  "跳过": "Lewati",
  "跳过 #{label}（{name}，{type}）：{reason}": "#{label} dilewati ({name}, {type}): {reason}",
+ "跳过 {n} 个文件夹（未改动）：": {
+  "other": "{n} folder dilewati (dibiarkan apa adanya):"
+ },
  "跳过向导 →": "Lewati penyiapan →",
  "跳过向导，直接进入书库": "Lewati penyiapan dan buka Pustaka",
  "跳过的项目": "Item yang dilewati",
@@ -1842,6 +1871,7 @@
  "还没有笔记。在阅读器中选中文字即可高亮。": "Belum ada catatan. Pilih teks di pembaca untuk menyorot.",
  "还没有设置发件邮箱。Send to Kindle 通过你自己的邮箱把书发到 Kindle 邮箱。": "Belum ada akun pengirim. Send to Kindle mengirim buku lewat email dari kotak surat Anda ke alamat Kindle Anda.",
  "这个书库只读。": "Pustaka ini hanya baca.",
+ "这个书库正在重建数据库": "Database pustaka ini sedang dibangun ulang",
  "这个书库还没有笔记": "Belum ada catatan di pustaka ini",
  "这个书库还没有迁移记录": "Pustaka ini belum memiliki riwayat migrasi",
  "这个任务不能重试": "Tugas ini tidak dapat dicoba lagi",
@@ -1911,9 +1941,13 @@
  "重复·跳过": "Duplikat · lewati",
  "重建": "Bangun ulang",
  "重建…": "Bangun ulang…",
+ "重建书库数据库": "Bangun ulang database pustaka",
  "重建全文索引": "Bangun ulang indeks teks lengkap",
+ "重建失败": "Gagal membangun ulang",
  "重建数据库": "Bangun ulang database",
  "重新关联": "Tautkan ulang",
+ "重新分章": "Bagi ulang bab",
+ "重新分章失败：{err}": "Gagal membagi ulang bab: {err}",
  "重新发送": "Kirim ulang",
  "重新检查": "Periksa lagi",
  "重新运行迁移向导…": "Jalankan lagi asisten migrasi…",
