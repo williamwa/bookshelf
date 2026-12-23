@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://shelfmere.vercel.app/sitemap.xml

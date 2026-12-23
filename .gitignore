@@ -11,3 +11,4 @@ dist/
 /bench/results/*
 !/bench/results/m0-reference/
 __pycache__/
+.vercel/

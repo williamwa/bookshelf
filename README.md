@@ -102,6 +102,7 @@ crates/
 tools/            Synthetic library generator for benchmarks
 bench/            Start-up / search / reader benchmarks and the screenshot harness
 docs/             Vision, requirements, architecture, ADRs, roadmap
+website/          Official website: bilingual static pages and their generator
 ```
 
 ## Documentation
