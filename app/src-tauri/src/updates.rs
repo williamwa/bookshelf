@@ -9,7 +9,7 @@
 //! - a `plugins.updater` block (`pubkey`, `endpoints`) in `tauri.conf.json`.
 //!
 //! Without both the plugin is not registered at all and the Settings page
-//! says updates are not configured. See docs/DECISIONS-FOR-WILLIAM.md.
+//! says updates are not configured. See docs/updates.md.
 
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};

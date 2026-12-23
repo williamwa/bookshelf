@@ -2,7 +2,7 @@
 
 - 状态：逐项（多数保留；3 项建议复核，其中 #3、#5 已于 2026-12-21 由 William 改定，UI #9 仍待 D15）
 - 日期：2026-12-21
-- 说明：William 于 2026-12-20 一次性采用了 FEATURES §10（10 项）和 UI §8（9 项）的全部推荐。本文逐项检查它们与技术事实、其他决定是否冲突。**本文不改变任何决定**，建议复核的项目列入 [DECISIONS-FOR-WILLIAM.md](../DECISIONS-FOR-WILLIAM.md)。
+- 说明：William 于 2026-12-20 一次性采用了 FEATURES §10（10 项）和 UI §8（9 项）的全部推荐。本文逐项检查它们与技术事实、其他决定是否冲突。**本文不改变任何决定**，建议复核的项目列入 [open-questions.md](../open-questions.md)。
 
 ## FEATURES §10
 

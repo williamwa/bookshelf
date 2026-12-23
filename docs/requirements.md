@@ -1,7 +1,7 @@
 # 需求
 
 > 状态：复核稿（2026-12-21）。功能的交互细节仍以 [FEATURES.md](FEATURES.md) 和 [UI.md](UI.md) 为准；本文只做三件事：
-> 1. 按版本给功能分层，划出 v1 的边界（比 FEATURES §7.2 收紧；**William 已于 2026-12-21 确认**，见 [DECISIONS-FOR-WILLIAM.md](DECISIONS-FOR-WILLIAM.md) D1）；
+> 1. 按版本给功能分层，划出 v1 的边界（比 FEATURES §7.2 收紧；**William 已于 2026-12-21 确认**，见 [ADR-0001](adr/0001-product-positioning.md)，D1）；
 > 2. 把旧稿中**互相矛盾**的非功能指标统一成一张表；
 > 3. 列出文档之间的矛盾及处理建议。
 

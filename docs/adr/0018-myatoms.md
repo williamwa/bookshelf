@@ -27,7 +27,7 @@ v1 单向推送（与需求 §1.4 一致）；双向放到同步里程碑一起�
 
 ## 需 William 回答
 
-myatoms API 现在支持哪些？谁负责补齐？（DECISIONS-FOR-WILLIAM.md）
+myatoms API 现在支持哪些？谁负责补齐？（D12）
 
 ## 撤销成本
 
