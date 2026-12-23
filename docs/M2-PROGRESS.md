@@ -27,10 +27,10 @@ M2 后续（不阻塞合并）：
 - 统一两种封面操作；
 - 原生菜单加撤销/重做；
 - 编辑表单里预览封面；
-- 打不开的书库在 App 里提供"从 metadata.opf 恢复"；
+- ~~打不开的书库在 App 里提供"从 metadata.opf 恢复"~~ 已完成（m3/restore-dedupe）：library.db 丢失、为空或读不出时打开报 `E:DB_UNREADABLE`，App 提示重建；重建作为后台任务（活动中心 `restore`，按书文件夹显示进度），旧库移到 `.bookshelf/backup/library-<ts>.db`，结束后列出恢复数和跳过的文件夹及原因（`no_book_file` / `half_imported`）；设置 › 维护里的"重建…"也走同一流程；
 - 2 万本迁移耗时波动（340–478 s）；
 - 非 EPUB 的 Calibre 批注；
-- 迁移时与已有书去重；
+- ~~迁移时与已有书去重~~ 已完成（m3/restore-dedupe）：新书按 uuid → ISBN → 书名 + 作者（`cleanup::DupIndex`，只用确定规则，不用模糊匹配）与书库里已有的书比对，默认跳过并在报告里列出对应的书，字段核对不把它们算作缺失；预览里可勾选"仍然导入重复的书"（CLI `--import-duplicates`）；
 - 豆瓣来源；
 - Rust 端任务错误信息仍是中文。
 

@@ -165,7 +165,7 @@ impl Library {
         Ok(out)
     }
 
-    fn dup_inputs(&self) -> Result<Vec<DupInput>> {
+    pub(crate) fn dup_inputs(&self) -> Result<Vec<DupInput>> {
         let c = self.conn();
         let mut m: BTreeMap<i64, DupInput> = BTreeMap::new();
         for r in c.prepare("SELECT id, title FROM book WHERE deleted=0")?.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {

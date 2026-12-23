@@ -6,7 +6,7 @@ import { closeOverlay, openOverlay, get, set, useStore } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'
 import { shelfMigratePreview, shelfMigrateStart, shelfMigrateReport, shelfImportCancel, onImportProgress, onMigrateDone, pickCalibre } from '../../api.js'
 import { createLib, switchLib } from '../../shell/libraries.js'
-import { t } from '../../i18n.js'
+import { t, tn } from '../../i18n.js'
 import './library.css'
 import './migrate.css'
 import { errMsg } from '../../errors.js'
@@ -34,6 +34,7 @@ export function MigratePanel({ source: initial, report }) {
   const [source, setSource] = useState(initial || null)
   const [pv, setPv] = useState(null), [err, setErr] = useState(null), [busy, setBusy] = useState(false)
   const [job, setJob] = useState(null), [prog, setProg] = useState(null), [done, setDone] = useState(null)
+  const [importDup, setImportDup] = useState(false)
   const writable = lib?.kind === 'bookshelf'
 
   useEffect(() => {
@@ -54,8 +55,8 @@ export function MigratePanel({ source: initial, report }) {
   const pick = async () => { const p = await pickCalibre(); if (p) setSource(p) }
   const start = async () => {
     try {
-      const j = await shelfMigrateStart(source)
-      setJob(j); setProg({ job_id: j, total: pv.new + pv.changed, done: 0, imported: 0, duplicates: 0, failed: 0, current: '', state: 'running' })
+      const j = await shelfMigrateStart(source, importDup)
+      setJob(j); setProg({ job_id: j, total: pv.new + pv.changed - (importDup ? 0 : pv.duplicates || 0), done: 0, imported: 0, duplicates: 0, failed: 0, current: '', state: 'running' })
       watchJob(j)
     } catch (e) { setErr(e) }
   }
@@ -80,7 +81,7 @@ export function MigratePanel({ source: initial, report }) {
     </div>
     <footer><span className="sp" /><button className="btn" onClick={lastReport}>{t('上次的迁移报告')}</button><button className="btn" onClick={closeOverlay}>{t('取消')}</button></footer>
   </>
-  else body = <PreviewView {...{ pv, err, busy, start, source, setSource }} />
+  else body = <PreviewView {...{ pv, err, busy, start, source, setSource, importDup, setImportDup }} />
 
   return <div className="overlay lib-imp-ov" onMouseDown={e => { if (e.target === e.currentTarget) closeOverlay() }}>
     <div className="dialog lib-imp mig" role="dialog" aria-label={t('从 Calibre 迁移')}>
@@ -118,13 +119,14 @@ function Stat({ label, n, warn }) {
   return <div className={'mig-stat' + (warn && n ? ' warn' : '')}><b>{Number(n || 0).toLocaleString()}</b><span>{label}</span></div>
 }
 
-function PreviewView({ pv, err, busy, start, source, setSource }) {
+function PreviewView({ pv, err, busy, start, source, setSource, importDup, setImportDup }) {
   if (err) return <>
     <div className="lib-imp-body pad err">{errMsg(err)}</div>
     <footer><span className="sp" /><button className="btn" onClick={() => setSource(null)}>{t('换一个书库')}</button></footer>
   </>
   if (busy || !pv) return <div className="lib-imp-body pad muted">{t('正在读取 Calibre 书库（只读）…')}</div>
-  const work = pv.new + pv.changed
+  const dups = pv.duplicates || 0
+  const work = pv.new + pv.changed - (importDup ? 0 : dups)
   const short = pv.free_bytes != null && pv.bytes > pv.free_bytes
   const composite = pv.custom_columns.filter(c => !c.field).length
   return <>
@@ -132,7 +134,8 @@ function PreviewView({ pv, err, busy, start, source, setSource }) {
     <div className="lib-imp-body pad">
       <div className="mig-stats">
         <Stat label={t('Calibre 中的书')} n={pv.books} />
-        <Stat label={t('新书')} n={pv.new} />
+        <Stat label={t('新书')} n={pv.new - dups} />
+        <Stat label={t('已在书库中（跳过）')} n={dups} warn />
         <Stat label={t('有更新')} n={pv.changed} />
         <Stat label={t('未变化（跳过）')} n={pv.unchanged} />
         <Stat label={t('在 Bookshelf 改过（保留）')} n={pv.conflicts} warn />
@@ -145,6 +148,8 @@ function PreviewView({ pv, err, busy, start, source, setSource }) {
         <li>{t('保存的搜索 {s} 个、虚拟书库 {v} 个 → 智能书架', { s: pv.saved_searches, v: pv.virtual_libraries })}</li>
         <li>{t('Calibre 阅读器的高亮、书签和阅读位置 {n} 条', { n: pv.annotations })}</li>
         {pv.access && pv.access !== 'direct' && <li className="muted">{t('Calibre 正在使用这个书库，将读取它的快照')}</li>}
+        {dups > 0 && <li>{t('{n} 本新书已在这个书库里（uuid、ISBN 或书名 + 作者相同），默认不导入，报告里会列出对应的书', { n: dups.toLocaleString() })}
+          <label className="mig-dup"><input type="checkbox" checked={importDup} onChange={e => setImportDup(e.target.checked)} />{t('仍然导入重复的书')}</label></li>}
       </ul>
     </div>
     <footer>
@@ -181,6 +186,8 @@ function Progress({ p, onCancel }) {
   </>
 }
 
+const dupWhy = w => ({ uuid: t('uuid 相同'), isbn: t('ISBN 相同'), title_authors: t('书名和作者相同') }[w] || w)
+
 /** The full text report in the UI language (same content as the English one Rust saves in .bookshelf/reports). */
 function fullReport(r) {
   const c = r.coverage, L = []
@@ -200,6 +207,8 @@ function fullReport(r) {
   for (const x of cols.filter(x => x.status !== 'migrated')) L.push('  ' + t('跳过 #{label}（{name}，{type}）：{reason}', { label: x.label, name: x.name, type: x.datatype, reason: x.reason || '' }))
   L.push(t('智能书架：{count} 个（保存的搜索 / 虚拟书库）', { count: r.shelves.length }))
   L.push(t('阅读数据：高亮 {h}，书签 {b}，阅读位置 {p}，无法映射 {s}', { h: a.highlights, b: a.bookmarks, p: a.positions, s: a.skipped }))
+  const dupl = r.duplicates || []
+  if (dupl.length) { L.push(t('已在书库中，未导入（{count}）：', { count: dupl.length })); for (const x of dupl.slice(0, 50)) L.push(`  #${x.calibre_id} ${x.title} = ${t('书 {id}《{title}》（{why}）', { id: x.book_id, title: x.book_title, why: dupWhy(x.why) })}`) }
   if (r.skipped.length) { L.push(t('跳过的项目（{count}）：', { count: r.skipped.length })); for (const k of r.skipped.slice(0, 50)) L.push(`  ${k.what}: ${errMsg(k.reason)}`) }
   if (r.warnings.length) { L.push(t('警告（{count}）：', { count: r.warnings.length })); for (const w of r.warnings.slice(0, 50)) L.push('  ' + errMsg(w)) }
   if (c.mismatches.length) {
@@ -230,6 +239,7 @@ function Report({ d }) {
           <Stat label={t('新增')} n={r.new} />
           <Stat label={t('更新')} n={r.updated} />
           <Stat label={t('未变化')} n={r.unchanged} />
+          <Stat label={t('已在书库中（跳过）')} n={(r.duplicates || []).length} warn />
           <Stat label={t('冲突（保留 Bookshelf 的修改）')} n={r.conflicts} warn />
           <Stat label={t('失败')} n={r.failed} warn />
           <Stat label={t('已从 Calibre 删除（未删除）')} n={r.deleted_in_source.length} warn />
@@ -240,6 +250,8 @@ function Report({ d }) {
           <li>{t('高亮 {h}、书签 {b}、阅读位置 {p}', { h: r.annotations.highlights, b: r.annotations.bookmarks, p: r.annotations.positions })}
             {merged && (merged.annotations + merged.positions + merged.carried) ? t('（本次写入阅读数据 {n} 条）', { n: merged.annotations + merged.positions + merged.carried }) : ''}</li>
         </ul>
+        {r.duplicates?.length > 0 && <><h4>{t('已在书库中，未导入')}</h4><ul className="mig-notes">{r.duplicates.slice(0, 50).map((x, k) => <li key={k}><b>{x.title}</b> <span className="muted">= 《{x.book_title}》 · {dupWhy(x.why)}</span></li>)}
+          {r.duplicates.length > 50 && <li className="muted">{tn('另有 {n} 项', r.duplicates.length - 50)}</li>}</ul></>}
         {r.skipped.length > 0 && <><h4>{t('跳过的项目')}</h4><ul className="mig-notes">{r.skipped.slice(0, 50).map((s, k) => <li key={k}><b>{s.what}</b> <span className="muted">{errMsg(s.reason)}</span></li>)}</ul></>}
         {r.warnings.length > 0 && <><h4>{t('警告')}</h4><ul className="mig-notes warn">{r.warnings.slice(0, 50).map((w, k) => <li key={k}>{errMsg(w)}</li>)}</ul></>}
         {c.mismatches.length > 0 && <><h4>{t('不一致的字段')}</h4><ul className="mig-notes">{c.mismatches.slice(0, 30).map((m, k) => <li key={k}>《{m.title}》 {m.field}: <span className="muted">{m.source} → {m.target}</span></li>)}</ul></>}

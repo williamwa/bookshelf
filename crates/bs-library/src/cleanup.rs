@@ -714,9 +714,6 @@ pub fn find_duplicates(books: &[DupInput]) -> Vec<DupPair> {
             by_title.entry(k.as_str()).or_default().push(i);
         }
     }
-    let series_conflict = |x: &DupInput, y: &DupInput| {
-        x.series.iter().any(|(n, i)| y.series.iter().any(|(m, j)| n == m && (i - j).abs() > 1e-9))
-    };
     for idx in by_title.values() {
         if idx.len() > 50 {
             continue; // "Untitled", "Poems": not a duplicate signal
@@ -769,6 +766,51 @@ pub fn find_duplicates(books: &[DupInput]) -> Vec<DupPair> {
     let mut v: Vec<DupPair> = pairs.into_values().collect();
     v.sort_by(|x, y| (x.a, x.b).cmp(&(y.a, y.b)));
     v
+}
+
+/// Same series, different index: different books.
+fn series_conflict(x: &DupInput, y: &DupInput) -> bool {
+    x.series.iter().any(|(n, i)| y.series.iter().any(|(m, j)| n == m && (i - j).abs() > 1e-9))
+}
+
+/// Look up one incoming book against a set of existing ones (Calibre
+/// migration into a library that already has books): the confident rules of
+/// [`find_duplicates`] only, ISBN first, then the same title key with
+/// matching authors (no fuzzy titles, no author-less matches: a skipped
+/// book is not imported, so a false positive costs more than a miss).
+pub struct DupIndex<'a> {
+    books: &'a [DupInput],
+    by_isbn: HashMap<&'a str, usize>,
+    by_title: HashMap<String, Vec<usize>>,
+}
+
+impl<'a> DupIndex<'a> {
+    pub fn new(books: &'a [DupInput]) -> Self {
+        let mut by_isbn = HashMap::new();
+        let mut by_title: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, b) in books.iter().enumerate() {
+            for x in b.isbns.iter().filter(|x| x.len() >= 10) {
+                by_isbn.entry(x.as_str()).or_insert(i);
+            }
+            let k = title_key(&b.title);
+            if k.chars().count() >= 2 {
+                by_title.entry(k).or_default().push(i);
+            }
+        }
+        DupIndex { books, by_isbn, by_title }
+    }
+
+    /// The existing book `b` duplicates, and why: `"isbn"` | `"title_authors"`.
+    pub fn find(&self, b: &DupInput) -> Option<(i64, &'static str)> {
+        if let Some(&i) = b.isbns.iter().filter(|x| x.len() >= 10).find_map(|x| self.by_isbn.get(x.as_str())) {
+            return Some((self.books[i].id, "isbn"));
+        }
+        if b.authors.is_empty() {
+            return None;
+        }
+        let idx = self.by_title.get(&title_key(&b.title))?;
+        idx.iter().map(|&i| &self.books[i]).find(|q| !q.authors.is_empty() && !series_conflict(b, q) && !volume_differs(&b.title, &q.title) && authors_match(&b.authors, &q.authors)).map(|q| (q.id, "title_authors"))
+    }
 }
 
 // ------------------------------------------------------------------ book text sample
@@ -1052,6 +1094,20 @@ mod tests {
         assert!(has(10, 11).is_none(), "volume numbers differ");
         assert!(has(12, 13).is_some() == false, "Chinese volume markers inside brackets are dropped, but 一/二 differ");
         assert!(has(14, 15).is_some(), "& vs and with reversed author");
+    }
+
+    #[test]
+    fn dup_index() {
+        let d = |id: i64, t: &str, a: &[&str], isbn: &[&str], series: &[(&str, f64)]| DupInput { id, title: t.into(), authors: a.iter().map(|s| s.to_string()).collect(), isbns: isbn.iter().map(|s| s.to_string()).collect(), series: series.iter().map(|(n, i)| (n.to_string(), *i)).collect() };
+        let have = vec![d(1, "The Three-Body Problem", &["Cixin Liu"], &[], &[]), d(2, "Dune", &["Frank Herbert"], &["9780441172719"], &[]), d(3, "Foundation", &["Isaac Asimov"], &[], &[("Foundation", 1.0)]), d(4, "Untitled", &[], &[], &[])];
+        let ix = DupIndex::new(&have);
+        assert_eq!(ix.find(&d(0, "Something else entirely", &["X Y"], &["9780441172719"], &[])), Some((2, "isbn")));
+        assert_eq!(ix.find(&d(0, "Three-Body Problem (Remembrance of Earth's Past)", &["Liu Cixin"], &[], &[])), Some((1, "title_authors")));
+        assert_eq!(ix.find(&d(0, "Dune", &["Someone Else"], &[], &[])), None, "same title, other author");
+        assert_eq!(ix.find(&d(0, "Dune Messiah", &["Frank Herbert"], &[], &[])), None, "no fuzzy titles");
+        assert_eq!(ix.find(&d(0, "Foundation", &["Isaac Asimov"], &[], &[("Foundation", 2.0)])), None, "same series, other index");
+        assert_eq!(ix.find(&d(0, "Untitled", &[], &[], &[])), None, "no author-less matches");
+        assert_eq!(ix.find(&d(0, "Untitled", &["A B"], &[], &[])), None);
     }
 
     #[test]

@@ -5,6 +5,7 @@ import { libraries, libraryAdd, librarySwitch, libraryRemove, pickFolder, shelfC
 import { toast } from '../ui/kit.jsx'
 import { t, tn } from '../i18n.js'
 import { errMsg } from '../errors.js'
+import { offerRebuild } from './rebuild.js'
 
 // Getters so `KIND[kind]` is translated at read time (not frozen at import).
 export const KIND = {
@@ -26,23 +27,32 @@ export async function createLib(path) {
   } catch (err) { toast(t('无法新建书库：{err}', { err: errMsg(err) }), { icon: 'x', ms: 6000 }) }
 }
 
+let first = true
 export async function refreshLibs() {
   try {
     const r = await libraries()
-    set({ libs: r.libs, lib: r.libs.find(l => l.id === r.current) || get().lib })
+    const lib = r.libs.find(l => l.id === r.current) || get().lib
+    set({ libs: r.libs, lib })
+    // at startup: a library whose library.db is gone or unreadable gets the rebuild offer
+    if (first) { first = false; if (lib) whenLoaded(get().libEpoch, lib.name, true) }
     return r
   } catch (e) { console.warn('libraries', e) }
 }
 
-// Poll until the backend has loaded the active library (or failed), then report.
-async function whenLoaded(epoch, name) {
+// Poll until the backend has loaded the active library (or failed), then report (`quiet`: only failures).
+async function whenLoaded(epoch, name, quiet = false) {
   for (let i = 0; i < 240; i++) {
     await new Promise(r => setTimeout(r, i < 8 ? 120 : 500))
     if (get().libEpoch !== epoch) return
     const r = await libraries().catch(() => null)
     if (!r) continue
-    if (r.error) { set({ status: '' }); toast(t('无法打开「{name}」：{error}', { name, error: errMsg(r.error) }), { icon: 'x', ms: 6000 }); return }
-    if (r.books != null) { set({ status: '', libTotal: r.books }); toast(tn('已切换到「{name}」· {n} 本书', r.books, { name }), { icon: 'lib' }); return }
+    if (r.error) {
+      set({ status: '' })
+      if (await offerRebuild(r.error, r.libs.find(l => l.id === r.current))) return
+      if (!quiet) toast(t('无法打开「{name}」：{error}', { name, error: errMsg(r.error) }), { icon: 'x', ms: 6000 })
+      return
+    }
+    if (r.books != null) { set({ status: '', libTotal: r.books }); if (!quiet) toast(tn('已切换到「{name}」· {n} 本书', r.books, { name }), { icon: 'lib' }); return }
   }
 }
 

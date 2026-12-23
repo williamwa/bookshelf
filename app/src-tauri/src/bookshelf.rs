@@ -27,14 +27,16 @@ pub(crate) type St<'a> = tauri::State<'a, Arc<AppState>>;
 /// import is still running in after a switch — that import keeps its `Arc`).
 static OPEN: Mutex<Option<Arc<Shelf>>> = Mutex::new(None);
 
+/// A Bookshelf library, also one whose library.db is gone (it opens with
+/// `E:DB_UNREADABLE` and the UI offers to rebuild it from the OPFs).
 pub fn is_shelf(p: &Path) -> bool {
-    bs_library::is_library(p)
+    bs_library::is_library(p) || (p.join(bs_library::META_DIR).is_dir() && p.join(bs_library::BOOKS).is_dir())
 }
 
 /// Registry id of a Bookshelf library: its own uuid, so moving the folder
 /// keeps reading data (userdata.db is keyed by `(lib id, book uuid)`).
 pub fn lib_id(p: &Path) -> Option<String> {
-    bs_library::peek_uuid(p).map(|u| format!("bs-{u}"))
+    bs_library::peek_uuid(p).or_else(|| bs_library::restore::saved_uuid(p)).map(|u| format!("bs-{u}"))
 }
 
 pub(crate) fn e(x: anyhow::Error) -> String {
@@ -70,10 +72,17 @@ fn open(root: &Path) -> Result<Arc<Shelf>, String> {
         return Ok(l.clone());
     }
     *g = None;
-    let l = Arc::new(Shelf::open(root, Options::default()).map_err(e)?);
+    let l = Arc::new(Shelf::open(root, Options::default()).map_err(|x| unreadable(root).unwrap_or_else(|| e(x)))?);
     l.set_hook(Some(pdf_hook()));
     *g = Some(l.clone());
     Ok(l)
+}
+
+/// `E:DB_UNREADABLE` when library.db is missing or not a database (the
+/// books and their metadata.opf are there: the UI offers to rebuild it).
+fn unreadable(root: &Path) -> Option<String> {
+    let d = bs_library::restore::db_problem(root)?;
+    Some(format!("E:DB_UNREADABLE|{}", serde_json::json!({"path": root.display().to_string(), "detail": d})))
 }
 
 /// Release the writer lock when another kind of library becomes active.
