@@ -20,7 +20,7 @@
 //!
 //! Environment (all optional; used by bench/run.py):
 //!   BS_LIB        library dir (Calibre or folder) to open at startup; overrides
-//!                 the registry's current library (default: registry, else data/synth/lib-50k)
+//!                 the registry's current library (default: registry, else data/synth/lib-2k)
 //!   BS_CORPUS     corpus dir for book://         (default data/corpus)
 //!   BS_DATA_DIR   Bookshelf data dir (sidecars)  (default: platform app-data dir)
 //!   BS_THUMBS     thumbnail cache dir            (default <sidecar>/thumbs)
@@ -958,7 +958,7 @@ fn main() {
     let pick = std::env::var_os("BS_LIB")
         .map(PathBuf::from)
         .or_else(|| registry.current.as_ref().and_then(|c| registry.libs.iter().find(|x| &x.id == c)).map(|x| x.path.clone()))
-        .unwrap_or_else(|| PathBuf::from("data/synth/lib-50k"));
+        .unwrap_or_else(|| PathBuf::from("data/synth/lib-2k"));
     let entry = detect(&pick).unwrap_or_else(|e| {
         eprintln!("[lib] {e}");
         // keep going: the UI shows the error and lets the user pick another library

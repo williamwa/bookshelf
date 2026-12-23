@@ -5,7 +5,7 @@ Runs the spike benches, collects their JSON, checks DESIGN.md §5.2 targets and
 writes bench/results/<stamp>-<profile>-<os>.{json,md}.
 
   python3 -I bench/run.py --profile smoke        # CI: tiny generated library, no corpus needed
-  python3 -I bench/run.py --profile full         # reference machine: 50k/100k libs, corpus, app
+  python3 -I bench/run.py --profile full         # reference machine: data/synth/lib-2k, corpus, app
   python3 -I bench/run.py --profile full --only calibre,app-startup
 
 Prerequisites (built by CI / by hand):
@@ -15,6 +15,8 @@ Prerequisites (built by CI / by hand):
   python3 -I tools/corpus/fetch.py                              # for corpus-based steps
 
 Steps whose prerequisites are missing are recorded as skipped, never failed.
+Work dirs in bench/tmp are deleted after the run (--keep-tmp keeps them); logs,
+app reports and the small generated bench/tmp/ci-lib stay.
 Only stdlib; runs on macOS, Linux and Windows.
 """
 import argparse
@@ -133,7 +135,7 @@ def ensure_lib(args):
     if (lib / "metadata.db").exists():
         return lib
     if args.profile != "smoke":
-        raise RuntimeError(f"{lib} missing; generate with tools/synth-library (see README)")
+        raise RuntimeError(f"{lib} missing; generate with tools/synth-library (see docs/testing.md §4)")
     synth = BIN / f"synth-library{EXE}"
     cmd = [synth, "--out", lib, "--count", args.count, "--force"]
     ol = ROOT / "data" / "ol" / "sample-100k.jsonl"
@@ -175,7 +177,7 @@ def step_search(args, R):
     corpus = ROOT / "data" / "corpus"
     body = args.body_books if corpus.is_dir() else 0
     d, _ = run_json([BIN / f"search-bench{EXE}", "--lib", lib, "--corpus", corpus, "--work", TMP / "search",
-                     "--body-books", body, "--fts-body-books", min(body, 1000), "--iters", 20], timeout=7200)
+                     "--body-books", body, "--fts-body-books", min(body, 1000), "--iters", 20, *(["--keep"] if args.keep_tmp else [])], timeout=7200)
     R["search"] = d
 
 
@@ -396,7 +398,7 @@ def step_library(args, R):
     duplicates; then ~1000 generated EPUBs for throughput (needs target/release/bslib).
     Phase 2 (fresh process) checks persistence. Phase "migrate" (no corpus needed):
     a synthetic Calibre library migrated into a new Bookshelf library (F-202).
-    Everything lives under bench/tmp."""
+    Everything lives under bench/tmp and is deleted afterwards (1.5 GB)."""
     if not app_bin():
         R["app_library"] = {"skipped": "app not built"}
         return
@@ -492,10 +494,9 @@ def step_bg(args, R):
     if not app_bin():
         R["app_bg"] = {"skipped": "app not built"}
         return
-    big = ROOT / "data" / "synth" / "lib-50k"
-    lib = big if (big / "metadata.db").exists() else ensure_lib(args)
+    lib = ensure_lib(args)
     env = {"BS_LIB": lib, "BS_DATA_DIR": TMP / "bg-data", "BS_THUMBS": TMP / "bg-thumbs",
-           "BS_BENCH_PARAMS": json.dumps({"wait_s": 60, "reps": 7})}
+           "BS_BENCH_PARAMS": json.dumps({"wait_s": 60, "reps": 51})}
     R["app_bg"] = {**run_app("bg-task", env, timeout=400), "lib": str(lib)}
 
 
@@ -519,6 +520,27 @@ STEPS = {
     "app-csp": lambda a, R: step_csp(a, R),
     "app-bg": lambda a, R: step_bg(a, R),
 }
+
+
+# Work dirs in bench/tmp per step, deleted right after the step.
+SCRATCH = {
+    "search": ["search"],
+    "app-reload": ["reload"],
+    "app-userdata": ["ud-data"],
+    "app-reader-ui": ["ui-reader-data"],
+    "app-reader-adapter": ["reader-adapter-corpus", "reader-adapter-data"],
+    "app-library": ["library"],
+    "app-csp": ["csp-samples", "csp-data-malicious", "csp-data-malicious_app_csp_only", "csp-data-corpus"],
+    "app-bg": ["bg-data", "bg-thumbs"],
+}
+# Shared by the app-startup/search/scroll/hl steps (startup fills the thumbnails), deleted at the end.
+SCRATCH_SHARED = ["thumbs-bench", "data"]
+
+
+def clean(args, names):
+    if not args.keep_tmp:
+        for n in names:
+            shutil.rmtree(TMP / n, ignore_errors=True)
 
 
 # ----------------------------------------------------------------- summary
@@ -682,15 +704,15 @@ def main():
     ap.add_argument("--skip", default="")
     ap.add_argument("--runs", type=int)
     ap.add_argument("--lib")
-    ap.add_argument("--big-lib")
+    ap.add_argument("--big-lib", help="also run calibre/cold on this larger library (off by default)")
+    ap.add_argument("--keep-tmp", action="store_true", help="keep the steps' work dirs in bench/tmp")
     ap.add_argument("--count", type=int, default=2000, help="smoke: generated library size")
     ap.add_argument("--body-books", type=int)
     ap.add_argument("--out", default=str(ROOT / "bench" / "results"))
     args = ap.parse_args()
     smoke = args.profile == "smoke"
     args.runs = args.runs or (3 if smoke else 5)
-    args.lib = args.lib or str(ROOT / ("bench/tmp/ci-lib" if smoke else "data/synth/lib-50k"))
-    args.big_lib = args.big_lib if args.big_lib is not None else (None if smoke else str(ROOT / "data/synth/lib-100k"))
+    args.lib = args.lib or str(ROOT / ("bench/tmp/ci-lib" if smoke else "data/synth/lib-2k"))
     args.body_books = args.body_books if args.body_books is not None else (200 if smoke else 5000)
     TMP.mkdir(parents=True, exist_ok=True)
     # Spotlight indexing the library copies made here used ~2.5 cores during app runs
@@ -699,12 +721,17 @@ def main():
     steps = args.only.split(",") if args.only else list(STEPS)
     steps = [s for s in steps if s not in args.skip.split(",")]
     R, errors = {}, {}
-    for s in steps:
-        try:
-            STEPS[s](args, R)
-        except Exception as e:  # record and continue: one broken step must not hide the others
-            errors[s] = str(e)[:1500]
-            log("step failed:", s, e)
+    try:
+        for s in steps:
+            try:
+                STEPS[s](args, R)
+            except Exception as e:  # record and continue: one broken step must not hide the others
+                errors[s] = str(e)[:1500]
+                log("step failed:", s, e)
+            finally:
+                clean(args, SCRATCH.get(s, []))
+    finally:
+        clean(args, SCRATCH_SHARED)
     try:
         S, verdicts = summarize(R)
     except Exception as e:  # never lose the raw results to a summary bug

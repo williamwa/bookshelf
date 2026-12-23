@@ -11,7 +11,7 @@ screen. With BS_BENCH_VISIBLE=1 the window is shown and captured with
 Recording permission for the terminal). App data goes to a
 temp dir; the user's UI prefs are saved/restored by app/src/shotMode.js.
 """
-import argparse, json, os, shutil, subprocess, sys, tempfile, time
+import argparse, atexit, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,6 +63,8 @@ def main():
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="bs-shots-"))
+    if not os.environ.get("BS_SHOTS_KEEP"):
+        atexit.register(shutil.rmtree, tmp, ignore_errors=True)  # also on error / Ctrl-C
     (tmp / "w.swift").write_text(SWIFT)
     swift_bin = str(tmp / "wins")
     subprocess.run(["swiftc", "-O", "-o", swift_bin, str(tmp / "w.swift")], check=True)
@@ -110,7 +112,6 @@ def main():
         for line in log.read_text(errors="replace").splitlines():
             if "error" in line.lower() or "fatal" in line.lower():
                 print("  ", line[:300])
-    if not os.environ.get("BS_SHOTS_KEEP"): shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

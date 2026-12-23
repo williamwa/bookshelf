@@ -25,7 +25,8 @@
 | Windows | 4 核 i5 第 10 代或同级 / 16GB / NVMe，实体机（非 VM） | **尚未有**；临时用 GitHub Actions runner 出第一批数据（不作门槛，D9） |
 | Linux | 任一实体机或 VM，WebKitGTK | 只记录，不设门槛 |
 
-- **基准书库**：合成 Calibre 书库，5 万本标准档、10 万本压力档（生成方法见 §4）。
+- **基准书库**：合成 Calibre 书库 `data/synth/lib-2k`（2000 本，生成方法见 §4）。书库相关的测试和基准默认都只用它（2026-12-23 起）。5 万本标准档和 10 万本压力档为节省磁盘已删除，**不再重新生成**；它们的实测结果保留在 [M1-PROGRESS.md](M1-PROGRESS.md) 和 [M0-REPORT.md](M0-REPORT.md)。
+- **局限**：N-x 指标按 5 万本（N-13 按 10 万本）定义，在 lib-2k 上通过**不等于**达标，只能用来发现回退。
 - **对照**：同机测 Calibre 对应场景，结果写入对比报告。
 
 **测量口径**：统一用 P95；每项至少 30 次；记录机器型号、系统版本、电源模式、是否刚构建（M0 发现新构建二进制首次运行有 759ms 的一次性开销）。
@@ -45,13 +46,15 @@
 
 ## 4. 合成书库（性能与规模测试）
 
-- **元数据来源**：Open Library 官方数据转储（editions / works / authors 的月度 dump，CC0），从中抽样 5 万（标准档）和 10 万（压力档）条记录。抽样时保留真实分布：多作者、长简介、丛书和序号、多语种（含中日韩）、多标识符（ISBN/OCLC）、缺失字段。
+- **元数据来源**：Open Library 官方数据转储（editions / works / authors 的月度 dump，CC0），从中抽样（样本 10 万条，生成 lib-2k 时取用其中一部分）。抽样时保留真实分布：多作者、长简介、丛书和序号、多语种（含中日韩）、多标识符（ISBN/OCLC）、缺失字段。
 - **生成器**（`tools/synth-library`，Rust，可复现，固定随机种子）：
   - 直接写出 **Calibre 格式的 `metadata.db`** 加书目文件夹结构（`作者/标题 (id)/`、`cover.jpg`、`metadata.opf`），表结构对齐目标 Calibre 版本（M0 用 9.21 的 schema）。生成后用真实 Calibre 打开校验，确认 Calibre 认可这个书库；
   - 额外生成 20 个各类型自定义列、保存的搜索、Calibre `annotations` 记录，覆盖迁移路径；
-  - **文件复用**：几百本真实书（来自 §3.1）按格式轮流分配给 5 万到 10 万条书目。默认用硬链接或 reflink 指向同一份文件，避免 TB 级体积；需要真实 IO 时再展开为独立副本；
+  - **文件复用**：几百本真实书（来自 §3.1）按格式轮流分配给各条书目。默认用硬链接或 reflink 指向同一份文件，避免体积膨胀；需要真实 IO 时再展开为独立副本；
   - 封面：Open Library Covers 只用于小规模样本（遵守其限流政策，禁止批量抓取）。大规模封面由程序生成（纯色加书名渲染，尺寸和长宽比随机），以测试缩略图管线；
   - 多个 Calibre 版本的 schema 变体（6.x–9.x）各生成一份小书库作为 fixture。
+- **生成 lib-2k**（只在缺失时需要）：`cargo run --release -p synth-library -- --out data/synth/lib-2k --count 2000 --ol-sample data/ol/sample-100k.jsonl --files data/corpus`。APFS 上文件是克隆，`du` 显示约 7.5GB，实际占用小得多。
+- **临时数据**：测试用 `tempfile`，结束即删。`bench/run.py` 每步结束后删除自己在 `bench/tmp` 的工作目录（`--keep-tmp` 保留），只留日志、报告和小书库 `ci-lib`；`bench/cold.sh`、`search-bench`、`ftsbench` 也会删除自己的磁盘映像和索引（后两个可加 `--keep`）。新增的测试和基准也必须这样做。
 - **产物管理**：合成书库不入 Git，CI 按种子现场生成或从缓存拉取；入 Git 的只有生成器、种子和清单。
 - **局限**（M0 报告 §5）：合成书库不能代表真实书库的“脏数据”（插件写入的列、损坏记录、超长路径）；正文语料是用 11 本真实书的段落合成的。因此 M0 收尾与 M1 要加入真实书库（风险 R19）。
 - **许可说明**：`schema/calibre-9.21.sql` 是从 Calibre（GPL-3）导出的 schema，只用于测试工具，不随应用分发（ADR-0015）。

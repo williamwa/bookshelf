@@ -265,12 +265,18 @@ fn rejects_non_libraries_and_data_dir_inside_library() {
     assert_same(&before, &tree(&f.lib));
 }
 
-/// Same check on a big synthetic library: `BS_TEST_LIB=data/synth/lib-50k
-/// cargo test --release -p bs-calibre -- --ignored`.
+/// Same check on a whole library on disk: data/synth/lib-2k, or the absolute
+/// path in `BS_TEST_LIB`. `cargo test --release -p bs-calibre -- --ignored`.
 #[test]
 #[ignore]
-fn big_library_untouched() {
-    let Some(root) = std::env::var_os("BS_TEST_LIB").map(PathBuf::from) else { return };
+fn library_on_disk_untouched() {
+    let root = std::env::var_os("BS_TEST_LIB")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/synth/lib-2k"));
+    if !root.join("metadata.db").exists() {
+        eprintln!("skipped: no library at {}", root.display());
+        return;
+    }
     let data = tempfile::tempdir().unwrap();
     let before = tree(&root);
     let a = Attached::attach(&root, data.path()).unwrap();

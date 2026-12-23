@@ -31,7 +31,7 @@ struct Args {
     #[arg(long)]
     out: PathBuf,
     /// Number of books
-    #[arg(long, default_value_t = 50_000)]
+    #[arg(long, default_value_t = 2_000)]
     count: usize,
     #[arg(long, default_value_t = 42)]
     seed: u64,

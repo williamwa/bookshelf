@@ -1,6 +1,6 @@
 # M0 技术验证结论
 
-分支 `William/m0-spikes`，2026-12-21。原始数据见 `bench/results/m0-reference/`（`20261221-084856` 为屏幕点亮、窗口可见时的完整一轮，作为本报告主数据；`20261220-*` 两轮是锁屏下的结果），可用 `python3 -I bench/run.py --profile full` 复现。
+分支 `William/m0-spikes`，2026-12-21。原始数据见 `bench/results/m0-reference/`（`20261221-084856` 为屏幕点亮、窗口可见时的完整一轮，作为本报告主数据；`20261220-*` 两轮是锁屏下的结果），可用 `python3 -I bench/run.py --profile full` 复现（2026-12-23 起该命令默认只用 lib-2k，5 万/10 万本书库已删除，见 [testing.md §2](testing.md#2-参考机与基准书库)）。
 
 ## 1. 结论
 

@@ -1,7 +1,7 @@
 //! Spike ① benchmark: one process = one cold-ish start.
 //! Prints a JSON object to stdout (consumed by bench/run.py).
 //!
-//!   calibre-bench --lib data/synth/lib-50k [--search-iters 50] [--sorts]
+//!   calibre-bench --lib data/synth/lib-2k [--search-iters 50] [--sorts]
 
 use anyhow::Result;
 use bs_calibre::{sort::Key, Library};
@@ -68,7 +68,7 @@ fn max_rss_bytes() -> u64 {
 
 fn main() -> Result<()> {
     let proc_t0 = Instant::now();
-    let mut lib_path = PathBuf::from("data/synth/lib-50k");
+    let mut lib_path = PathBuf::from("data/synth/lib-2k");
     let mut iters = 50usize;
     let mut sorts = false;
     let mut args = std::env::args().skip(1);
