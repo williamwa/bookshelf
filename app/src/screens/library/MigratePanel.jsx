@@ -129,6 +129,7 @@ function PreviewView({ pv, err, busy, start, source, setSource, importDup, setIm
   const work = pv.new + pv.changed - (importDup ? 0 : dups)
   const short = pv.free_bytes != null && pv.bytes > pv.free_bytes
   const composite = pv.custom_columns.filter(c => !c.field).length
+  const sd = pv.self_duplicates || []
   return <>
     <div className="lib-imp-sum"><span className="muted ell" title={source}>{source}</span></div>
     <div className="lib-imp-body pad">
@@ -150,7 +151,9 @@ function PreviewView({ pv, err, busy, start, source, setSource, importDup, setIm
         {pv.access && pv.access !== 'direct' && <li className="muted">{t('Calibre 正在使用这个书库，将读取它的快照')}</li>}
         {dups > 0 && <li>{t('{n} 本新书已在这个书库里（uuid、ISBN 或书名 + 作者相同），默认不导入，报告里会列出对应的书', { n: dups.toLocaleString() })}
           <label className="mig-dup"><input type="checkbox" checked={importDup} onChange={e => setImportDup(e.target.checked)} />{t('仍然导入重复的书')}</label></li>}
+        {sd.length > 0 && <li>{t('{n} 组共 {books} 条 Calibre 记录看起来是同一本书（ISBN 或书名 + 作者相同）：都会照常导入，不会合并，报告里会列出', { n: sd.length.toLocaleString(), books: selfBooks(sd).toLocaleString() })}</li>}
       </ul>
+      {sd.length > 0 && <><h4>{t('Calibre 书库内疑似重复的书')}</h4><SelfDups groups={sd} /></>}
     </div>
     <footer>
       {short && <span className="err">{t('磁盘空间不足：需要 {need}，可用 {free}', { need: mb(pv.bytes), free: mb(pv.free_bytes) })}</span>}
@@ -187,6 +190,19 @@ function Progress({ p, onCancel }) {
 }
 
 const dupWhy = w => ({ uuid: t('uuid 相同'), isbn: t('ISBN 相同'), title_authors: t('书名和作者相同') }[w] || w)
+const selfWhy = g => (g.why || []).map(dupWhy).join(' / ')
+const selfBooks = groups => groups.reduce((n, g) => n + g.books.length, 0)
+
+/** Probable duplicates within the Calibre library (all imported, listed for review). */
+function SelfDups({ groups }) {
+  return <ul className="mig-notes">
+    {groups.slice(0, 50).map((g, k) => <li key={k}>
+      {g.books.map((b, i) => <span key={b.calibre_id}>{i ? ' · ' : ''}<b>《{b.title}》</b> <span className="muted">{b.authors.join(', ')} #{b.calibre_id}{b.formats.length ? ' ' + b.formats.join(', ') : ''}</span></span>)}
+      <span className="muted"> — {selfWhy(g)}</span>
+    </li>)}
+    {groups.length > 50 && <li className="muted">{tn('另有 {n} 项', groups.length - 50)}</li>}
+  </ul>
+}
 
 /** The full text report in the UI language (same content as the English one Rust saves in .bookshelf/reports). */
 function fullReport(r) {
@@ -209,6 +225,9 @@ function fullReport(r) {
   L.push(t('阅读数据：高亮 {h}，书签 {b}，阅读位置 {p}，无法映射 {s}', { h: a.highlights, b: a.bookmarks, p: a.positions, s: a.skipped }))
   const dupl = r.duplicates || []
   if (dupl.length) { L.push(t('已在书库中，未导入（{count}）：', { count: dupl.length })); for (const x of dupl.slice(0, 50)) L.push(`  #${x.calibre_id} ${x.title} = ${t('书 {id}《{title}》（{why}）', { id: x.book_id, title: x.book_title, why: dupWhy(x.why) })}`) }
+  const sd = r.self_duplicates || []
+  L.push(t('Calibre 书库内疑似重复：{groups} 组，{books} 本（都已导入）', { groups: sd.length, books: selfBooks(sd) }))
+  for (const g of sd.slice(0, 50)) L.push(`  ${selfWhy(g)}: ${g.books.map(b => `#${b.calibre_id} ${b.title} [${b.formats.join(', ')}]`).join('; ')}`)
   if (r.skipped.length) { L.push(t('跳过的项目（{count}）：', { count: r.skipped.length })); for (const k of r.skipped.slice(0, 50)) L.push(`  ${k.what}: ${errMsg(k.reason)}`) }
   if (r.warnings.length) { L.push(t('警告（{count}）：', { count: r.warnings.length })); for (const w of r.warnings.slice(0, 50)) L.push('  ' + errMsg(w)) }
   if (c.mismatches.length) {
@@ -252,6 +271,9 @@ function Report({ d }) {
         </ul>
         {r.duplicates?.length > 0 && <><h4>{t('已在书库中，未导入')}</h4><ul className="mig-notes">{r.duplicates.slice(0, 50).map((x, k) => <li key={k}><b>{x.title}</b> <span className="muted">= 《{x.book_title}》 · {dupWhy(x.why)}</span></li>)}
           {r.duplicates.length > 50 && <li className="muted">{tn('另有 {n} 项', r.duplicates.length - 50)}</li>}</ul></>}
+        {r.self_duplicates?.length > 0 && <><h4>{t('Calibre 书库内疑似重复的书')}</h4>
+          <p className="muted sm">{t('{n} 组共 {books} 条 Calibre 记录看起来是同一本书，都已导入、没有合并；需要的话可以在书库里合并', { n: r.self_duplicates.length.toLocaleString(), books: selfBooks(r.self_duplicates).toLocaleString() })}</p>
+          <SelfDups groups={r.self_duplicates} /></>}
         {r.skipped.length > 0 && <><h4>{t('跳过的项目')}</h4><ul className="mig-notes">{r.skipped.slice(0, 50).map((s, k) => <li key={k}><b>{s.what}</b> <span className="muted">{errMsg(s.reason)}</span></li>)}</ul></>}
         {r.warnings.length > 0 && <><h4>{t('警告')}</h4><ul className="mig-notes warn">{r.warnings.slice(0, 50).map((w, k) => <li key={k}>{errMsg(w)}</li>)}</ul></>}
         {c.mismatches.length > 0 && <><h4>{t('不一致的字段')}</h4><ul className="mig-notes">{c.mismatches.slice(0, 30).map((m, k) => <li key={k}>《{m.title}》 {m.field}: <span className="muted">{m.source} → {m.target}</span></li>)}</ul></>}

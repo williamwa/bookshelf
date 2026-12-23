@@ -31,6 +31,7 @@ M2 后续（不阻塞合并）：
 - 2 万本迁移耗时波动（340–478 s）；
 - 非 EPUB 的 Calibre 批注；
 - ~~迁移时与已有书去重~~ 已完成（m3/restore-dedupe）：新书按 uuid → ISBN → 书名 + 作者（`cleanup::DupIndex`，只用确定规则，不用模糊匹配）与书库里已有的书比对，默认跳过并在报告里列出对应的书，字段核对不把它们算作缺失；预览里可勾选"仍然导入重复的书"（CLI `--import-duplicates`）；
+- ~~迁移时找出 Calibre 书库内部的重复~~ 已完成（m3/calibre-self-dups）：同一个 Calibre 书库里 ISBN 相同、或书名 + 作者相同的记录（`cleanup::DupIndex::groups`，规则同上，按 ISBN / 书名键哈希分桶并查集，线性，2 万本几十毫秒）照常全部导入、不合并不跳过（有人有意保留不同版本），在预览和报告里按组列出（书名、Calibre id、格式、原因），文本报告有一行计数；`tools/synth-library` 默认把最后 count/1000 本做成前面某本的重复（`--self-dups`，独立随机种子，其余书不变）；
 - 豆瓣来源；
 - ~~Rust 端任务错误信息仍是中文~~（已做，M3 PR #11 / #13 错误码本地化）。
 

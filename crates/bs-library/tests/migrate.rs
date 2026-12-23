@@ -81,6 +81,10 @@ fn corpus(dir: &Path) -> PathBuf {
 
 /// A synthetic Calibre library of `n` books under `dir/cal`.
 fn calibre(dir: &Path, n: usize, seed: u64) -> PathBuf {
+    calibre_with(dir, n, seed, &[])
+}
+
+fn calibre_with(dir: &Path, n: usize, seed: u64, extra: &[&str]) -> PathBuf {
     let c = corpus(dir);
     let out = dir.join("cal");
     let st = Command::new(synth_bin())
@@ -96,6 +100,7 @@ fn calibre(dir: &Path, n: usize, seed: u64) -> PathBuf {
         ])
         .arg("--files")
         .arg(&c)
+        .args(extra)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -599,4 +604,70 @@ fn duplicates_skipped_and_reported() {
     assert_eq!(rep.coverage.books_migrated, n);
     drop(lib);
     assert_eq!(check(&bs), 2 * n as i64);
+}
+
+/// Probable duplicates within the Calibre library itself (synth-library's
+/// deliberate ones: a later record with the same title + authors, or the same
+/// ISBN, as an earlier one) are all imported, never merged or skipped, and
+/// listed as groups in the preview, the report and the text summary.
+#[test]
+fn self_duplicates_imported_and_reported() {
+    let d = tempfile::tempdir().unwrap();
+    let n = 60;
+    let cal = calibre_with(d.path(), n, 11, &["--self-dups", "6"]);
+    let gen: serde_json::Value = serde_json::from_slice(&std::fs::read(cal.with_extension("gen.json")).unwrap()).unwrap();
+    let made: Vec<(i64, i64, String)> = gen["self_dups"].as_array().unwrap().iter().map(|x| (x[0].as_i64().unwrap(), x[1].as_i64().unwrap(), x[2].as_str().unwrap().to_string())).collect();
+    assert_eq!(made.len(), 6, "{gen}");
+    assert!(made.iter().any(|m| m.2 == "isbn") && made.iter().any(|m| m.2 == "title_authors"), "{made:?}");
+    // an intentional other edition that is not a duplicate: same title + author, other series index
+    let (a, b) = (made[0].0, made[0].1);
+    calibre_sql(&cal, &[
+        "INSERT INTO series(name) VALUES ('Zz Series')",
+        &format!("DELETE FROM books_series_link WHERE book IN ({a},{b})"),
+        &format!("INSERT INTO books_series_link(book, series) VALUES ({a}, (SELECT id FROM series WHERE name='Zz Series')), ({b}, (SELECT id FROM series WHERE name='Zz Series'))"),
+        &format!("UPDATE books SET series_index=1 WHERE id={a}"),
+        &format!("UPDATE books SET series_index=2 WHERE id={b}"),
+    ]);
+    let made = &made[1..];
+    let bs = d.path().join("bs");
+    let lib = Library::create(&bs, Options::default()).unwrap();
+    let pv = lib.migrate_preview(&cal).unwrap();
+    let group_of = |groups: &[bs_library::migrate::SelfDupGroup], id: i64| groups.iter().position(|g| g.books.iter().any(|x| x.calibre_id == id));
+    for (x, y, why) in made {
+        let g = group_of(&pv.self_duplicates, *x).unwrap_or_else(|| panic!("#{x} not grouped: {:?}", pv.self_duplicates));
+        assert_eq!(group_of(&pv.self_duplicates, *y), Some(g), "#{x} and #{y}");
+        assert!(pv.self_duplicates[g].why.contains(why), "{:?}", pv.self_duplicates[g]);
+        let bk = pv.self_duplicates[g].books.iter().find(|k| k.calibre_id == *y).unwrap();
+        assert!(!bk.title.is_empty() && !bk.authors.is_empty());
+    }
+    assert!(group_of(&pv.self_duplicates, a).is_none() || group_of(&pv.self_duplicates, a) != group_of(&pv.self_duplicates, b), "other series index: not the same book");
+    for g in &pv.self_duplicates {
+        assert!(g.books.len() >= 2 && !g.why.is_empty(), "{g:?}");
+        assert!(g.books.windows(2).all(|w| w[0].calibre_id < w[1].calibre_id));
+    }
+    // no cross-library duplicates in an empty library: everything is imported, duplicates included
+    assert_eq!((pv.new, pv.duplicates), (n, 0));
+    let rep = lib.migrate(&cal, 2, &|_| {}).unwrap();
+    assert_eq!((rep.new, rep.failed, rep.duplicates.len()), (n, 0, 0), "{}", rep.summary());
+    assert_eq!(rep.self_duplicates, pv.self_duplicates);
+    assert_eq!(one_conn(&lib, "SELECT count(*) FROM book WHERE deleted=0"), n as i64);
+    // both records of every pair are separate live books
+    let uuid = |id: i64| -> String { rusqlite::Connection::open(cal.join("metadata.db")).unwrap().query_row("SELECT uuid FROM books WHERE id=?", [id], |r| r.get(0)).unwrap() };
+    for (x, y, _) in made {
+        let q = format!("SELECT count(DISTINCT cs.book_id) FROM calibre_source cs JOIN book b ON b.id=cs.book_id WHERE b.deleted=0 AND cs.calibre_uuid IN ('{}','{}')", uuid(*x), uuid(*y));
+        assert_eq!(one_conn(&lib, &q), 2, "#{x} #{y}");
+    }
+    let books: usize = rep.self_duplicates.iter().map(|g| g.books.len()).sum();
+    let line = format!("Probable duplicates within the Calibre library: {} groups, {books} books (all imported)", rep.self_duplicates.len());
+    assert!(rep.summary().contains(&line), "{}", rep.summary());
+    assert!(rep.coverage.percent >= 99.0, "{}", rep.summary());
+    // the saved JSON report carries the groups
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(bs.join(".bookshelf/reports").join(format!("migrate-{}.json", rep.job_id))).unwrap()).unwrap();
+    assert_eq!(saved["self_duplicates"].as_array().unwrap().len(), rep.self_duplicates.len());
+    // re-run: nothing to do, the groups are still reported
+    let rep2 = lib.migrate(&cal, 2, &|_| {}).unwrap();
+    assert_eq!((rep2.new, rep2.unchanged), (0, n));
+    assert_eq!(rep2.self_duplicates, rep.self_duplicates);
+    drop(lib);
+    assert_eq!(check(&bs), n as i64);
 }

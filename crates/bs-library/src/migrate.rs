@@ -730,6 +730,10 @@ pub struct MigratePreview {
     /// uuid, ISBN, or title + authors): skipped unless imported anyway
     #[serde(default)]
     pub duplicates: usize,
+    /// Calibre books that look like the same book as another Calibre book of
+    /// this library (same ISBN, or title + authors): all imported, listed only
+    #[serde(default)]
+    pub self_duplicates: Vec<SelfDupGroup>,
     pub deleted: Vec<DeletedBook>,
     pub formats: usize,
     pub missing_files: usize,
@@ -817,6 +821,47 @@ fn cal_dup_input(b: &CalBook) -> DupInput {
     }
 }
 
+/// One Calibre book of a [`SelfDupGroup`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SelfDupBook {
+    pub calibre_id: i64,
+    pub title: String,
+    pub authors: Vec<String>,
+    /// Calibre formats ("EPUB", "PDF", …)
+    pub formats: Vec<String>,
+}
+
+/// Calibre books of the source library that look like the same book
+/// ([`DupIndex::groups`]: same ISBN, or the same title key with matching
+/// authors). Not merged and not skipped (separate editions are often kept on
+/// purpose): every one is imported, the group is only reported.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SelfDupGroup {
+    pub books: Vec<SelfDupBook>,
+    /// "isbn" | "title_authors"
+    pub why: Vec<String>,
+}
+
+/// Probable duplicates within the Calibre library itself (hash grouping, linear).
+pub fn self_duplicates(books: &[CalBook]) -> Vec<SelfDupGroup> {
+    let inputs: Vec<DupInput> = books.iter().enumerate().map(|(i, b)| DupInput { id: i as i64, ..cal_dup_input(b) }).collect();
+    DupIndex::new(&inputs)
+        .groups()
+        .into_iter()
+        .map(|g| SelfDupGroup {
+            books: g
+                .ids
+                .iter()
+                .map(|&i| {
+                    let b = &books[i as usize];
+                    SelfDupBook { calibre_id: b.id, title: b.title.clone(), authors: b.authors.iter().map(|a| a.0.clone()).collect(), formats: b.formats.iter().map(|f| f.0.clone()).collect() }
+                })
+                .collect(),
+            why: g.why.iter().map(|w| w.to_string()).collect(),
+        })
+        .collect()
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct ItemPayload {
     cid: i64,
@@ -839,6 +884,9 @@ struct JobPayload {
     /// Calibre column id → custom_field id
     fields: BTreeMap<i64, i64>,
     shelves: Vec<ShelfReport>,
+    /// probable duplicates within the Calibre library, found when planning
+    #[serde(default)]
+    self_dups: Vec<SelfDupGroup>,
 }
 
 struct Known {
@@ -1023,6 +1071,10 @@ pub struct MigrateReport {
     /// new books skipped because they are already in the library
     #[serde(default)]
     pub duplicates: Vec<DupSkip>,
+    /// Calibre books that look like the same book as another one of the
+    /// same Calibre library (all imported; for the user to review)
+    #[serde(default)]
+    pub self_duplicates: Vec<SelfDupGroup>,
     pub warnings: Vec<String>,
 }
 
@@ -1127,6 +1179,16 @@ impl MigrateReport {
                     d.why.replace('_', " + ")
                 );
             }
+        }
+        let _ = writeln!(
+            s,
+            "Probable duplicates within the Calibre library: {} groups, {} books (all imported)",
+            self.self_duplicates.len(),
+            self.self_duplicates.iter().map(|g| g.books.len()).sum::<usize>()
+        );
+        for g in self.self_duplicates.iter().take(50) {
+            let books: Vec<String> = g.books.iter().map(|b| format!("#{} {} [{}]", b.calibre_id, b.title, b.formats.join(", "))).collect();
+            let _ = writeln!(s, "  same {}: {}", g.why.iter().map(|w| w.replace('_', " + ")).collect::<Vec<_>>().join(" / "), books.join("; "));
         }
         if !self.skipped.is_empty() {
             let _ = writeln!(s, "Skipped items ({}):", self.skipped.len());
@@ -1407,6 +1469,7 @@ impl Library {
             unchanged,
             conflicts,
             duplicates,
+            self_duplicates: self_duplicates(&source.books),
             deleted,
             formats,
             missing_files: missing,
@@ -1525,6 +1588,7 @@ impl Library {
             columns,
             fields,
             shelves,
+            self_dups: self_duplicates(&source.books),
         };
         tx.execute(
             "INSERT INTO job(uuid, kind, payload, state, total, created_at, updated_at) VALUES (?1, 'migrate', ?2, 'queued', ?3, ?4, ?4)",
@@ -2096,6 +2160,7 @@ impl Library {
             deleted_in_source: pay.deleted.clone(),
             custom_columns: pay.columns.clone(),
             shelves: pay.shelves.clone(),
+            self_duplicates: pay.self_dups.clone(),
             ..Default::default()
         };
         for col in pay.columns.iter().filter(|c| c.status != "migrated") {
