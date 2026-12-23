@@ -20,6 +20,7 @@
 mod eject;
 pub mod kindle;
 pub mod kobo;
+pub mod kobo_loc;
 mod matcher;
 
 pub use eject::{eject, EjectError};

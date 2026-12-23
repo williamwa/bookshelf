@@ -96,7 +96,7 @@ App（`app/src-tauri/src/devices.rs`）：
 ### 取舍
 
 - 折角和书签解析了但不导入：没有能在我们的阅读器里定位的位置。
-- 导入的高亮 `cfi` 为空：笔记页能看到；阅读器侧栏也能列出，但不会画在正文上，点击后也不会跳转。
+- ~~导入的高亮 `cfi` 为空~~（m3/kobo-cfi 已补）：Kindle 高亮仍为空；Kobo 高亮见下方「Kobo 高亮定位」，定位不到的仍为空，笔记页能看到但阅读器不会画在正文上。
 - Kobo 的百分比进度只显示在设备页，不写进我们的阅读进度（没有 CFI）。
 - Kindle 通过 USB 读不到阅读进度。
 - 从 Kobo 删掉的书，在设备重新扫描之前仍留在它的数据库里（Kobo 自己会清理）。
@@ -220,3 +220,11 @@ App（`app/src-tauri/src/devices.rs`）：
 - KEPUB 依赖 `bs_epubout` 骨架，目前只是复制文件；等 bs-epubout 实现 kepub span 后自动生效。
 - `bookshelf://` scheme 注册与深链接打开。
 - 批量发送暂时每本书一封邮件；以后可以合并成一封多附件的邮件（总大小仍受 50 MB 限制）。
+
+## Kobo 高亮定位（m3/kobo-cfi）
+
+导入 Kobo 高亮时，在**库里**阅读器打开的那本 EPUB（无 EPUB 时用 KEPUB）上算出 foliate-js 格式的范围 CFI（`epubcfi(/6/N!/4/…,/1:a,/1:b)`）。算到的高亮以 CFI 作为 id 与位置（和阅读器自己的高亮、Calibre 迁移一致），`extra` 记 `index`、`koboId`；阅读器能画出并闪烁，笔记导出带 `loc` 返回链接。以前导入的 `kobo-<id>` 空位置记录会改成新 id，保留用户改过的颜色/笔记。
+
+- `bs_epubout::cfi`：按 foliate epubcfi.js 的规则（相对 `<html>`、元素偶数步带 `[id]`、相邻文本合并、UTF-16 偏移、`buildRange` 公共前缀）生成 CFI；`kepub::span_map` 给出我们 KEPUB 写出的每个 `kobo.N.M` span 对应源文档的字节范围（写出是确定性的）。
+- `bs_device::kobo_loc::locate` 顺序：ContentID 给出章节 → `StartContainerPath`/`EndContainerPath`（koboSpan id 或步进路径）+ 偏移映射，并用高亮文字核对；不符则在该章（或 `chapter_index` 章）搜文字，多处时取最接近 `ChapterProgress` 的；章节不明时全书搜索，只接受唯一命中；都不中则不写 CFI。
+- 待真机确认：`StartOffset` 的单位（UTF-16 / 码点 / 字节；有文字核对与搜索兜底）；KEPUB 和普通 EPUB 的真实 ContentID 格式；普通 EPUB（RMSDK）容器路径的含义；非我们生成的 KEPUB（Kobo 商店、kepubify）只能靠文字搜索；非 XML 的 `text/html` 章节无法解析。

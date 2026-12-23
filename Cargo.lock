@@ -462,6 +462,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "url",
+ "zip",
 ]
 
 [[package]]
