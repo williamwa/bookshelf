@@ -46,7 +46,7 @@ export function Inbox() {
   }, [list])
 
   if (err) return <div className="ibx"><div className="ibx-empty">{isNotShelf(err) ? <>
-    <Icon name="inbox" size={28} /><b>{t('待整理只适用于 Bookshelf 书库')}</b><p className="muted">{t('Calibre 书库和普通文件夹是只读的；新建或切换到 Bookshelf 书库后，这里会列出需要整理的书。')}</p>
+    <Icon name="inbox" size={28} /><b>{t('待整理只适用于书屿书库')}</b><p className="muted">{t('Calibre 书库和普通文件夹是只读的；新建或切换到书屿书库后，这里会列出需要整理的书。')}</p>
   </> : errMsg(err)}</div></div>
   if (!list) return <div className="ibx"><div className="ibx-empty muted">{t('加载中…')}</div></div>
 

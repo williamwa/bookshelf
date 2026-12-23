@@ -22,7 +22,7 @@
 | Q13 | 首发语言与市场 | FEATURES §10 #9 已定中英双语界面；“中文元数据源”部分未定 | [ADR-0022](adr/0022-metadata-sources.md) |
 | Q14 | 插件系统时机与技术 | 未定（v1 后） | 推荐不变：1.0 之后，WASM 组件模型 |
 | Q15 | 移动端技术路线 | 未定 | [ADR-0014](adr/0014-mobile.md) |
-| Q16 | 产品名 | 已定 Bookshelf | 后续行动（商标、域名）见 [real-world-setup §2](real-world-setup.md#2-账号与基础设施) |
+| Q16 | 产品名 | 已定 Shelfmere · 书屿（原名 Bookshelf，2026-12-23 改名） | 后续行动（商标、域名）见 [real-world-setup §2](real-world-setup.md#2-账号与基础设施) |
 | Q17 | 团队与投入 | 未定 | M1 后用 Alpha 反馈决定；推荐不变 |
 
 ## 2. 本次复核新发现的问题

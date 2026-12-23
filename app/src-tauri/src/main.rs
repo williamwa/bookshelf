@@ -1,4 +1,4 @@
-//! Bookshelf desktop shell.
+//! Shelfmere desktop shell.
 //!
 //! Startup (M1): the Calibre library is attached read-only
 //! ([`bs_calibre::attach`]); the first screen is served from one SQL query
@@ -22,7 +22,7 @@
 //!   BS_LIB        library dir (Calibre or folder) to open at startup; overrides
 //!                 the registry's current library (default: registry, else data/synth/lib-2k)
 //!   BS_CORPUS     corpus dir for book://         (default data/corpus)
-//!   BS_DATA_DIR   Bookshelf data dir (sidecars)  (default: platform app-data dir)
+//!   BS_DATA_DIR   Shelfmere data dir (sidecars)  (default: platform app-data dir)
 //!   BS_THUMBS     thumbnail cache dir            (default <sidecar>/thumbs)
 //!   BS_BENCH      bench mode: startup|scroll|search|hl-write|hl-verify
 //!   BS_BENCH_OUT  where bench_report writes JSON
@@ -54,6 +54,7 @@ mod export;
 mod devices;
 mod menu;
 mod deeplink;
+mod rename;
 
 use bs_calibre::attach::{first_page, Attached, FirstRow};
 use bs_calibre::{folder, sort::Key, Library};
@@ -742,7 +743,7 @@ fn open_library(st: &AppState, app: Option<&tauri::AppHandle>, entry: &LibEntry,
                 if a.epoch != epoch {
                     return;
                 }
-                // a Bookshelf library publishes its own changes (no polling)
+                // a Shelfmere library publishes its own changes (no polling)
                 a.src = if shelf { Src::None } else { Src::Folder { root: entry.path.clone(), fp } };
                 let n = l.lib.len();
                 st.fast.set(Ok(Arc::new(f)));
@@ -995,12 +996,13 @@ fn main() {
     let pool = Arc::new(rayon::ThreadPoolBuilder::new().num_threads(6).thread_name(|i| format!("cover-{i}")).build().unwrap());
     let pool2 = pool.clone();
 
+    rename::webview_storage(bench); // before the first WebView
     crash::install(prefs::get().crash_reports);
     let mut ctx = tauri::generate_context!();
     let updater = updates::configure(&mut ctx);
     let mut builder = tauri::Builder::default();
     if !bench {
-        // must be the first plugin: a second launch (e.g. a clicked bookshelf:// link on Windows/Linux)
+        // must be the first plugin: a second launch (e.g. a clicked shelfmere:// link on Windows/Linux)
         // hands its argv to this instance (→ deep-link plugin → deeplink::handle) and exits.
         // Benches skip it so they run next to a user's instance.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| deeplink::focus_main(app)));

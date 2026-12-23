@@ -11,7 +11,7 @@
 //!                            location: { cfi|null, fraction|null },
 //!                            created, updated (ISO-8601 UTC|null), link }] }] }
 //! ```
-//! `link` is `bookshelf://open?book=<uuid>&loc=<percent-encoded cfi>`.
+//! `link` is `shelfmere://open?book=<uuid>&loc=<percent-encoded cfi>`.
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -64,7 +64,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { notes: true, chapters: true, colors: false, dates: true, title: "My notes".into(), intro: "Exported from Bookshelf · {n} highlights · {books} books".into() }
+        Options { notes: true, chapters: true, colors: false, dates: true, title: "My notes".into(), intro: "Exported from Shelfmere · {n} highlights · {books} books".into() }
     }
 }
 
@@ -91,9 +91,9 @@ pub fn exporter(id: &str) -> Option<Box<dyn Exporter + Send + Sync>> {
     }
 }
 
-/// `bookshelf://open?book=<uuid>&loc=<cfi>` back-link.
+/// `shelfmere://open?book=<uuid>&loc=<cfi>` back-link.
 pub fn backlink(book: &str, cfi: &str) -> String {
-    let mut s = format!("bookshelf://open?book={}", pct(book));
+    let mut s = format!("shelfmere://open?book={}", pct(book));
     if !cfi.is_empty() {
         s.push_str("&loc=");
         s.push_str(&pct(cfi));
@@ -162,7 +162,7 @@ impl Exporter for Json {
             })
             .collect();
         let count: usize = books.iter().map(|b| b["highlights"].as_array().map_or(0, Vec::len)).sum();
-        let v = json!({ "schema": SCHEMA, "app": "Bookshelf", "exported_at": iso(now_ms), "count": count, "books": books });
+        let v = json!({ "schema": SCHEMA, "app": "Shelfmere", "exported_at": iso(now_ms), "count": count, "books": books });
         Ok(serde_json::to_string_pretty(&v)? + "\n")
     }
 }
@@ -260,8 +260,8 @@ mod tests {
         assert_eq!(iso(0), None);
         assert_eq!(iso(1_700_000_000_000).as_deref(), Some("2023-11-14T22:13:20Z"));
         assert_eq!(iso(951_782_400_000).as_deref(), Some("2000-02-29T00:00:00Z"));
-        assert_eq!(backlink("u-1", "epubcfi(/6/4!/4:0)"), "bookshelf://open?book=u-1&loc=epubcfi%28%2F6%2F4%21%2F4%3A0%29");
-        assert_eq!(backlink("u-1", ""), "bookshelf://open?book=u-1");
+        assert_eq!(backlink("u-1", "epubcfi(/6/4!/4:0)"), "shelfmere://open?book=u-1&loc=epubcfi%28%2F6%2F4%21%2F4%3A0%29");
+        assert_eq!(backlink("u-1", ""), "shelfmere://open?book=u-1");
         assert!(exporter("md").is_some() && exporter("json").is_some() && exporter("myatoms").is_none());
     }
 
@@ -270,7 +270,7 @@ mod tests {
         let s = Json.render(&sample(), &Options::default(), 1_700_000_000_000).unwrap();
         let v: serde_json::Value = serde_json::from_str(&s).unwrap();
         assert_eq!(v["schema"], SCHEMA);
-        assert_eq!(v["app"], "Bookshelf");
+        assert_eq!(v["app"], "Shelfmere");
         assert_eq!(v["exported_at"], "2023-11-14T22:13:20Z");
         assert_eq!(v["count"], 3);
         let keys = |o: &serde_json::Value| o.as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(",");
@@ -284,7 +284,7 @@ mod tests {
         assert_eq!(h["note"], "傲慢才是");
         assert_eq!(h["location"]["cfi"], "epubcfi(/6/4!/4/2/1:0)");
         assert_eq!(h["updated"], "2023-11-14T22:21:40Z");
-        assert!(h["link"].as_str().unwrap().starts_with("bookshelf://open?book=0b1c-uuid&loc=epubcfi%28"));
+        assert!(h["link"].as_str().unwrap().starts_with("shelfmere://open?book=0b1c-uuid&loc=epubcfi%28"));
         // empty values are null, not "" — and every key is still present
         let e = &v["books"][1]["highlights"][0];
         assert_eq!((e["note"].is_null(), e["chapter"].is_null(), e["color"].is_null(), e["created"].is_null(), e["location"]["cfi"].is_null()), (true, true, true, true, true));
@@ -293,11 +293,11 @@ mod tests {
 
     #[test]
     fn markdown_snapshot() {
-        let o = Options { title: "我的笔记".into(), intro: "导出自 Bookshelf · {n} 条高亮 · {books} 本书".into(), ..Default::default() };
+        let o = Options { title: "我的笔记".into(), intro: "导出自 Shelfmere · {n} 条高亮 · {books} 本书".into(), ..Default::default() };
         let s = Markdown.render(&sample(), &o, 0).unwrap();
         let want = "# 我的笔记
 
-> 导出自 Bookshelf · 3 条高亮 · 2 本书
+> 导出自 Shelfmere · 3 条高亮 · 2 本书
 
 ## 三体
 *刘慈欣*

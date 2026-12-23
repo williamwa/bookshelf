@@ -17,7 +17,7 @@
 //!   user data ([`Ctx::reading`]). `unread` = neither reading nor done.
 //! * `cover:true|false`, and `author|tag|series|publisher|format|isbn|lang|pubdate:true|false`
 //!   (has a value / is empty)
-//! * custom columns (Calibre custom columns, Bookshelf `custom_field`s; the
+//! * custom columns (Calibre custom columns, Shelfmere `custom_field`s; the
 //!   label without `#`): `#genre:sf` (substring), `#genre:=SF` (exact),
 //!   `#pages:>=300`, `#myrating:>=4` (stars), `#read:true|false` (bool columns:
 //!   true / false-or-empty; other columns: has a value / is empty),

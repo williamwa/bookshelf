@@ -1,5 +1,5 @@
 //! Build an in-memory [`Library`] index from plain records, for library
-//! kinds other than Calibre (Bookshelf's own `library.db`, M2). Rows get the
+//! kinds other than Calibre (Shelfmere's own `library.db`, M2). Rows get the
 //! same per-row extras as a folder library ([`FolderData`]), so `comments`,
 //! `format_files`, `raw_dates` and `cover_path` work without touching SQLite.
 

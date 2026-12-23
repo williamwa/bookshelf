@@ -647,7 +647,7 @@ function NoteBox({ at, initial, isDemo, onSave, onCancel }) {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onSave(v.trim())
         if (e.key === 'Escape') onCancel()
       }} />
-    <div className="row"><span>{isDemo ? t('示例书的笔记不会保存') : t('笔记保存在本机 Bookshelf 数据中')}</span><span><button className="rd-obtn" onClick={onCancel}>{t('取消')}</button> <button className="rd-pbtn" onClick={() => onSave(v.trim())}>{t('保存')}</button></span></div>
+    <div className="row"><span>{isDemo ? t('示例书的笔记不会保存') : t('笔记保存在本机书屿数据中')}</span><span><button className="rd-obtn" onClick={onCancel}>{t('取消')}</button> <button className="rd-pbtn" onClick={() => onSave(v.trim())}>{t('保存')}</button></span></div>
   </div>
 }
 

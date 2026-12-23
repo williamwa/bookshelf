@@ -70,14 +70,14 @@ export function ConvertDialog({ ids = [], target: initial = 'EPUB' }) {
       <header><b>{t('转换格式')}</b><span className="muted">{tn('{n} 本', ids.length)}</span><span className="sp" />
         <button className="icon-btn" title={t('关闭 (Esc)')} onClick={closeOverlay}><Icon name="x" /></button></header>
       {!info || !books ? <div className="pad muted">{t('加载中…')}</div> : <div className="snd-body">
-        {readOnly && <div className="snd-hint warn"><Icon name="lib" /><span>{readOnlyReason()} {t('转换结果需要保存到 Bookshelf 书库。')}</span></div>}
+        {readOnly && <div className="snd-hint warn"><Icon name="lib" /><span>{readOnlyReason()} {t('转换结果需要保存到书屿书库。')}</span></div>}
         <div className="snd-sec">{t('转换为')}</div>
         <div className="snd-targets" role="radiogroup">
           {info.targets.map(f => <button key={f} type="button" role="radio" aria-checked={f === target} className={'snd-target' + (f === target ? ' on' : '')} onClick={() => setTarget(f)}>
             <b>{f}</b><small>{note()[f] || ''}</small></button>)}
         </div>
         {missing ? <div className="snd-hint warn"><Icon name="sync" />
-          <span>{t('转换 {fmt} 需要 Calibre 的 ebook-convert，但没有找到。Bookshelf 不附带 Calibre；安装 Calibre（免费）后重新打开这个对话框即可。', { fmt: target })}</span>
+          <span>{t('转换 {fmt} 需要 Calibre 的 ebook-convert，但没有找到。书屿不附带 Calibre；安装 Calibre（免费）后重新打开这个对话框即可。', { fmt: target })}</span>
           <button className="btn sm" onClick={() => openExternal(CALIBRE_URL)}>{t('下载 Calibre')}</button></div>
           : !builtin && <p className="muted sm">{t('使用 {v}', { v: info.version || info.exe })}</p>}
         <div className="snd-sec">{t('书籍')}<span className="muted sm">{tn('{n} 本可转换', ok.length)}</span></div>

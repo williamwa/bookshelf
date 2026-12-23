@@ -110,17 +110,17 @@ function Library() {
     <div className="st-lib">
       <div className="ic"><Icon name={lib?.kind === 'folder' ? 'folder' : 'lib'} size={22} /></div>
       <div className="body">
-        <div className="t"><b>{lib?.name || t('书库')}</b><Pill kind="acc">{lib?.kind === 'bookshelf' ? t('Bookshelf 书库') : lib?.kind === 'folder' ? t('文件夹 · 只读') : t('只读附加')}</Pill>{!isTauri && <Pill kind="mute">{t('浏览器预览 · 示例数据')}</Pill>}</div>
+        <div className="t"><b>{lib?.name || t('书库')}</b><Pill kind="acc">{lib?.kind === 'bookshelf' ? t('书屿书库') : lib?.kind === 'folder' ? t('文件夹 · 只读') : t('只读附加')}</Pill>{!isTauri && <Pill kind="mute">{t('浏览器预览 · 示例数据')}</Pill>}</div>
         <div className="sub"><span className="st-path sm">{lib?.path}</span></div>
-        <div className="sub">{total != null ? tn('{n} 本书', total) : t('正在读取…')} · {lib?.kind === 'bookshelf' ? t('Bookshelf 自己管理的书库：导入的书复制进书库文件夹，原文件不动')
+        <div className="sub">{total != null ? tn('{n} 本书', total) : t('正在读取…')} · {lib?.kind === 'bookshelf' ? t('书屿自己管理的书库：导入的书复制进书库文件夹，原文件不动')
           : lib?.kind === 'folder'
           ? t('扫描文件夹中的 EPUB/PDF/MOBI 等文件，同名不同格式合并为一本；文件变化会自动刷新')
           : t('打开时直接读取 metadata.db，书库变化会自动刷新')}</div>
         <div className="ro"><Icon name="done" size={14} />{lib?.kind === 'bookshelf'
           ? t('每本书一个文件夹（书名 - 作者.格式），附 metadata.opf；改元数据不会重命名文件，可随时“整理文件名”。删除的书先进废纸篓。')
           : lib?.kind === 'folder'
-          ? t('只读：不会在该文件夹中写入、移动或重命名任何文件。封面缓存、阅读进度与笔记保存在 Bookshelf 自己的数据中。')
-          : t('只读附加，不会修改 Calibre 书库。编辑元数据、阅读进度与笔记将保存在 Bookshelf 自己的数据中。')}</div>
+          ? t('只读：不会在该文件夹中写入、移动或重命名任何文件。封面缓存、阅读进度与笔记保存在书屿自己的数据中。')
+          : t('只读附加，不会修改 Calibre 书库。编辑元数据、阅读进度与笔记将保存在书屿自己的数据中。')}</div>
       </div>
       <div className="acts">
         <button className="btn" onClick={e => openLibMenu(e.currentTarget)}>{t('切换…')}</button>
@@ -129,7 +129,7 @@ function Library() {
     <Group title={t('所有书库')}>
       {libs.map(l => <Row key={l.id} label={<span className="st-libname"><Icon name={l.kind === 'folder' ? 'folder' : 'lib'} />{l.name}</span>}
         hint={<span className="st-path sm">{l.path}</span>}>
-        <Pill kind="mute">{l.kind === 'bookshelf' ? t('Bookshelf 书库') : l.kind === 'folder' ? t('文件夹') : t('Calibre 书库')}</Pill>
+        <Pill kind="mute">{l.kind === 'bookshelf' ? t('书屿书库') : l.kind === 'folder' ? t('文件夹') : t('Calibre 书库')}</Pill>
         {l.id === lib?.id ? <Pill kind="ok">{t('当前')}</Pill> : <>
           <button className="btn" onClick={() => switchLib(l.id)}>{t('切换')}</button>
           <button className="btn ghost" title={t('从列表移除（不会删除任何文件）')} onClick={() => removeLib(l.id)}><Icon name="x" size={12} /></button>
@@ -138,19 +138,19 @@ function Library() {
       <Row label={t('添加书库')} hint={t('选择一个 Calibre 书库（含 metadata.db）或任意存放电子书的文件夹，自动识别类型')}>
         <button className="btn primary" onClick={() => addLib()}><Icon name="plus" />{t('添加…')}</button>
       </Row>
-      <Row label={t('新建 Bookshelf 书库')} hint={t('在一个空文件夹里新建 Bookshelf 自己的书库，可以导入、编辑和整理')}>
+      <Row label={t('新建书屿书库')} hint={t('在一个空文件夹里新建书屿自己的书库，可以导入、编辑和整理')}>
         <button className="btn" onClick={() => createLib()}><Icon name="plus" />{t('新建…')}</button>
       </Row>
     </Group>
     {lib?.kind === 'bookshelf' && <ShelfTools />}
     <div className="st-mig">
-      <div><b>{t('迁移到 Bookshelf 书库')}</b><span>{t('获得完整的编辑、整理与导入功能。原 Calibre 书库保持不变，可随时回退。')}</span></div>
+      <div><b>{t('迁移到书屿书库')}</b><span>{t('获得完整的编辑、整理与导入功能。原 Calibre 书库保持不变，可随时回退。')}</span></div>
       <button className="btn primary" onClick={() => nav('onboarding')}>{t('开始迁移…')}</button>
     </div>
 
-    <Group title={t('Bookshelf 书库（迁移后可用）')}>
+    <Group title={t('书屿书库（迁移后可用）')}>
       <div className="st-disabled">
-        <Row label={t('位置')}><span className="st-path">~/Bookshelf</span><button className="btn" disabled>{t('移动…')}</button></Row>
+        <Row label={t('位置')}><span className="st-path">~/Shelfmere</span><button className="btn" disabled>{t('移动…')}</button></Row>
         <Row label={t('文件组织')} hint={<>{t('预览：')}<span className="st-path sm">{preview}</span></>}>
           <input className="ctl-input mono" style={{ width: 200 }} value={p.tpl} onChange={e => s('tpl')(e.target.value)} />
         </Row>
@@ -249,7 +249,7 @@ function DevicesTab() {
     <H sub={t('电子书阅读器与 Send to Kindle。')}>{t('设备')}</H>
     <h3 className="st-g">{t('已知设备')}</h3>
     <div className="ctl-card st-card">
-      {!devices.length && <div className="st-dev"><div className="ic off"><Icon name="dev" /></div><div className="b"><b>{t('还没有发现电子阅读器')}</b><small>{t('用 USB 线连接 Kobo 或 Kindle 并解锁，Bookshelf 会自动识别。')}</small></div></div>}
+      {!devices.length && <div className="st-dev"><div className="ic off"><Icon name="dev" /></div><div className="b"><b>{t('还没有发现电子阅读器')}</b><small>{t('用 USB 线连接 Kobo 或 Kindle 并解锁，书屿会自动识别。')}</small></div></div>}
       {devices.map(d => <div key={d.id} className="st-dev" onClick={() => nav('devices', { id: d.id, title: d.name })}>
         <div className={'ic' + (d.connected ? '' : ' off')}><Icon name={d.kind === 'email' ? 'mail' : 'dev'} /></div>
         <div className="b"><b>{d.name}</b><small>{d.kind === 'email' ? (d.address || t('邮件发送')) : d.kind === 'mtp' ? t('MTP · 暂不支持，请改用 Send to Kindle 邮件发送') : d.connected ? t('USB · 设备上 {n} 本 · 剩余 {free}', { n: d.books ?? 0, free: size(d.free) }) : t('未连接 · 上次 {when}', { when: when(d) })}</small></div>
@@ -304,7 +304,7 @@ function AI() {
   const [p, setP] = useLocal('st-ai', { on: false, provider: 'local', model: 'qwen2.5:7b', key: '', palette: true, tags: true, summary: false, upload: false })
   const s = k => v => setP({ ...p, [k]: v })
   return <>
-    <H sub={t('可选功能。关闭时 Bookshelf 不会发起任何 AI 请求。')}>AI <Demo /></H>
+    <H sub={t('可选功能。关闭时书屿不会发起任何 AI 请求。')}>AI <Demo /></H>
     <Group title={t('服务')}>
       <Row label={t('启用 AI 功能')}><Toggle on={p.on} onChange={s('on')} /></Row>
       <div className={p.on ? '' : 'st-disabled'}>
@@ -358,7 +358,7 @@ function Advanced() {
 
 const PANES = { general: General, library: Library, reading: Reading, notes: NotesTab, devices: DevicesTab, metadata: Metadata, ai: AI, advanced: Advanced }
 
-// Bookshelf library maintenance (M2 slice 1): tidy file names, trash.
+// Shelfmere library maintenance (M2 slice 1): tidy file names, trash.
 function ShelfTools() {
   const [trash, setTrash] = useState(null)
   const load = () => shelfTrashList().then(setTrash).catch(() => setTrash([]))
@@ -374,7 +374,7 @@ function ShelfTools() {
   const restoreAll = async () => {
     try { await shelfRestore(trash.map(x => x.id)); toast(t('已恢复 {n} 本书', { n: trash.length }), { icon: 'done' }); load() } catch (e) { toast(errMsg(e), { icon: 'x', ms: 6000 }) }
   }
-  return <Group title={t('Bookshelf 书库')}>
+  return <Group title={t('书屿书库')}>
     <Row label={t('整理文件名')} hint={t('按当前书名和作者重命名书的文件夹和文件（“书名 - 作者.格式”）。修改元数据时不会自动重命名。可撤销。')}>
       <button className="btn" onClick={tidy}>{t('整理…')}</button>
     </Row>

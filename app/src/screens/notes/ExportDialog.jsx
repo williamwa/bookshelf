@@ -44,7 +44,7 @@ export function build(fmt, notes, o) {
         source: n.source || 'reader',
       })),
     }))
-    return JSON.stringify({ app: 'Bookshelf', version: 1, exported: new Date().toISOString(), count: notes.length, books }, null, 2) + '\n'
+    return JSON.stringify({ app: 'Shelfmere', version: 1, exported: new Date().toISOString(), count: notes.length, books }, null, 2) + '\n'
   }
   if (fmt === 'anki') return ['front,back,tags', ...notes.map(n => [csv(n.text), csv((o.notes && n.note ? n.note + '<br>' : '') + '— ' + (n.chapter ? t('{book}，{chapter}', { book: n.bookTitle, chapter: n.chapter }) : n.bookTitle)), csv(['bookshelf', ...(n.tags || [])].join(' '))].join(','))].join('\n')
   if (fmt === 'readwise') return ['Highlight,Title,Author,Note,Location,Date', ...notes.map(n => [csv(n.text), csv(n.bookTitle), csv(n.author), csv(o.notes ? n.note : ''), csv(n.chapter), csv(d10(n.at))].join(','))].join('\n')
@@ -64,7 +64,7 @@ export function build(fmt, notes, o) {
   }
   // md / pdf / notion all preview as Markdown
   const out = []
-  if (fmt !== 'notion') out.push('# ' + t('我的笔记'), '', '> ' + t('导出自 Bookshelf · {n} 条高亮 · {books} 本书', { n: notes.length, books: byBook.size }), '')
+  if (fmt !== 'notion') out.push('# ' + t('我的笔记'), '', '> ' + t('导出自书屿 · {n} 条高亮 · {books} 本书', { n: notes.length, books: byBook.size }), '')
   for (const [, items] of byBook) {
     const b = items[0]
     out.push(`${fmt === 'notion' ? '#' : '##'} ${b.bookTitle}`, ...(b.author ? [`*${b.author}*`] : []), '')
@@ -112,14 +112,14 @@ export function ExportDialog({ scope = 'all', bookId, bookKey, title, all = fals
 
   const notes = useMemo(() => source.filter(n => (range !== 'book' || inBook(n)) && (!o.onlyNotes || n.note)), [source, range, bookId, bookKey, o.onlyNotes]) // eslint-disable-line react-hooks/exhaustive-deps
   // M3 F-306: in the app, Markdown / JSON come from bs_send::notes (stable `bookshelf.notes/1` schema with
-  // bookshelf://open back-links); build() stays as the browser-preview / fallback renderer.
+  // shelfmere://open back-links); build() stays as the browser-preview / fallback renderer.
   const [rich, setRich] = useState(null)
   const backend = isTauri && (fmt === 'md' || fmt === 'json') && notes.length > 0 && notes.every(n => n.lib && n.lib !== 'active' && n.book && n.id)
   useEffect(() => {
     setRich(null)
     if (!backend) return
     let alive = true
-    notesExport(fmt, notes.map(n => ({ lib: n.lib, book: n.book, id: n.id })), { notes: o.notes, chapters: o.chapters, colors: o.colors, dates: o.dates, title: t('我的笔记'), intro: t('导出自 Bookshelf · {n} 条高亮 · {books} 本书') })
+    notesExport(fmt, notes.map(n => ({ lib: n.lib, book: n.book, id: n.id })), { notes: o.notes, chapters: o.chapters, colors: o.colors, dates: o.dates, title: t('我的笔记'), intro: t('导出自书屿 · {n} 条高亮 · {books} 本书') })
       .then(s => alive && setRich({ fmt, notes, o, s }), e => console.warn('notes_export', e))
     return () => { alive = false }
   }, [backend, fmt, notes, o])

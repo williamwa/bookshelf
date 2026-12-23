@@ -1,9 +1,9 @@
-// Bench mode `library` (M2 slice 1): the Bookshelf library end to end in the real app.
+// Bench mode `library` (M2 slice 1): the Shelfmere library end to end in the real app.
 // phase 'import' (BS_LIB = a plain folder): import is refused there → shelf_create + library_switch →
 //   preview → import job (progress events) → wall/detail/cover → edit + undo/redo → trash/restore →
 //   re-preview says "all duplicates" → optional big import (params.big) for throughput.
 // phase 'verify' (fresh process, BS_LIB = the new library): books, history and reading data persisted.
-// phase 'migrate' (BS_LIB = a synthetic Calibre library): Calibre → Bookshelf migration (F-202).
+// phase 'migrate' (BS_LIB = a synthetic Calibre library): Calibre → Shelfmere migration (F-202).
 import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
@@ -160,11 +160,11 @@ export async function runLibProbe(cfg) {
     R.row = { id: row.id, title0 }
     R.expect_total = (await windowTotal(null)).total
   } else if (p.phase === 'migrate') {
-    // F-202 (M2 slice 3): active library = a synthetic Calibre library → new Bookshelf library →
+    // F-202 (M2 slice 3): active library = a synthetic Calibre library → new Shelfmere library →
     // migrate it (job + import-progress + migrate-done) → wall + coverage → re-run is all unchanged.
     let err = null
     try { await invoke('shelf_migrate_preview', { source: p.calibre }) } catch (e) { err = String(e) }
-    ok('migrate needs a Bookshelf target', err && err.startsWith('NOT_BOOKSHELF:calibre'), err)
+    ok('migrate needs a Shelfmere target', err && err.startsWith('NOT_BOOKSHELF:calibre'), err)
     const e = await invoke('shelf_create', { path: p.newlib })
     await invoke('library_switch', { id: e.id })
     await windowTotal(0)
@@ -188,7 +188,7 @@ export async function runLibProbe(cfg) {
     R.migrate = { ms: a.ms, events: a.events, ok: a.d.ok, error: a.d.error, new: r?.new, failed: r?.failed, coverage: r?.coverage?.percent, checked: r?.coverage?.checked, shelves: r?.shelves?.length, books_per_s: r ? +(r.new / (a.ms / 1000)).toFixed(1) : null }
     ok('migration done', a.d.ok && r.state === 'done' && r.new === pv.books && r.failed === 0, R.migrate)
     ok('coverage >= 99%', r?.coverage?.percent >= 99, r?.coverage?.percent)
-    ok('summary text', /Calibre → Bookshelf/.test(a.d.report?.summary || ''))
+    ok('summary text', /Calibre → Shelfmere/.test(a.d.report?.summary || ''))
     const w = await windowTotal(pv.books, 30000)
     ok('wall shows migrated books', w.total === pv.books, w.total)
     const b = await run()
@@ -196,7 +196,7 @@ export async function runLibProbe(cfg) {
     R.rerun = { ms: b.ms, unchanged: r2?.unchanged, new: r2?.new, updated: r2?.updated }
     ok('re-run: all unchanged', b.d.ok && r2.unchanged === pv.books && r2.new === 0 && r2.updated === 0, R.rerun)
   } else {
-    // verify: fresh process opened straight into the Bookshelf library
+    // verify: fresh process opened straight into the Shelfmere library
     const w = await windowTotal(p.expect_total, 20000)
     ok('books persisted', w.total === p.expect_total, { total: w.total, expect: p.expect_total })
     const st = await invoke('shelf_status')

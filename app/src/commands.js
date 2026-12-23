@@ -84,7 +84,7 @@ export function getCommands() {
     { id: 'lib.import', title: t('导入书籍…'), group: G.lib, icon: 'import', keys: M + 'O', accel: 'CmdOrCtrl+O', run: () => openOverlay('import') },
     { id: 'lib.export', title: t('导出全部笔记…'), group: G.lib, icon: 'export', run: () => openOverlay('export', { scope: 'all' }) },
     { id: 'lib.smart', title: t('保存当前搜索为智能书架'), group: G.lib, icon: 'smart', when: s => !!s.query, run: () => openOverlay('shelf', { kind: 'smart', query: get().query.trim() }) },
-    { id: 'lib.new', title: t('新建 Bookshelf 书库…'), group: G.lib, icon: 'plus', run: () => createLib() },
+    { id: 'lib.new', title: t('新建书屿书库…'), group: G.lib, icon: 'plus', run: () => createLib() },
     { id: 'lib.add', title: t('添加书库（Calibre 书库或电子书文件夹）…'), group: G.lib, icon: 'plus', run: () => addLib() },
     { id: 'lib.manage', title: t('管理书库…'), group: G.lib, icon: 'gear', run: () => nav('settings', { tab: 'library' }) },
     { id: 'lib.migrate', title: t('重新运行迁移向导…'), group: G.lib, icon: 'sync', run: () => nav('onboarding') },

@@ -1,7 +1,7 @@
-//! Calibre → Bookshelf migration in the app (M2 slice 3, F-202).
+//! Calibre → Shelfmere migration in the app (M2 slice 3, F-202).
 //!
 //! The engine is [`bs_library::migrate`]; this module runs it on the active
-//! Bookshelf library. Progress arrives as `import-progress` events (same
+//! Shelfmere library. Progress arrives as `import-progress` events (same
 //! shape and throttling as imports, so the wall fills while it runs); when
 //! the job ends, the reading data is merged into `userdata.db` and
 //! `migrate-done` carries the report:
@@ -59,7 +59,7 @@ fn check_source(source: &str) -> Result<std::path::PathBuf, String> {
     Ok(p)
 }
 
-/// What migrating the Calibre library at `source` into the active Bookshelf
+/// What migrating the Calibre library at `source` into the active Shelfmere
 /// library would do. Never writes to either library's data (a WAL-mode
 /// `metadata.db` is snapshotted into the target's `.bookshelf/migrate/`).
 #[tauri::command]
@@ -72,7 +72,7 @@ pub async fn shelf_migrate_preview(state: St<'_>, source: String) -> Result<Migr
     .await
 }
 
-/// Plan (or resume) a migration into the active Bookshelf library and run
+/// Plan (or resume) a migration into the active Shelfmere library and run
 /// it in the background. Returns the job id at once. New Calibre books
 /// already in the library (same uuid, ISBN, or title + authors) are skipped
 /// and listed in the report unless `import_duplicates`.

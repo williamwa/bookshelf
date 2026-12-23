@@ -63,7 +63,7 @@ export function KindleSettings({ Group }) {
         <button className="btn" disabled={!addr.trim()} onClick={add}><Icon name="plus" />{t('添加')}</button>
       </div>
     </Group>
-    <Group title={t('发件邮箱（SMTP）')} note={t('邮件通过你自己的邮箱发送，Bookshelf 不经过任何中转服务器。密码保存在系统钥匙串中。单个文件不能超过 50 MB；MOBI/AZW 已不被亚马逊接收，请先转换为 EPUB。')}>
+    <Group title={t('发件邮箱（SMTP）')} note={t('邮件通过你自己的邮箱发送，书屿不经过任何中转服务器。密码保存在系统钥匙串中。单个文件不能超过 50 MB；MOBI/AZW 已不被亚马逊接收，请先转换为 EPUB。')}>
       <Row label={t('邮箱服务商')} hint={appPasswordHint(smtp.preset)}>
         <Select value={cfg.presets.some(p => p.id === smtp.preset) ? smtp.preset : 'custom'} onChange={pick}
           options={[...cfg.presets.map(p => [p.id, p.name]), ['custom', t('其他（手动填写）')]]} /></Row>

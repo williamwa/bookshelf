@@ -38,7 +38,7 @@ test('comboOf follows AppKit key equivalents', () => {
 })
 
 const SPEC = [
-  { label: 'Bookshelf', items: [{ native: 'about' }, { id: 'go.settings', label: 'Settings…', accel: 'CmdOrCtrl+,' }, { native: 'quit' }] },
+  { label: 'Shelfmere', items: [{ native: 'about' }, { id: 'go.settings', label: 'Settings…', accel: 'CmdOrCtrl+,' }, { native: 'quit' }] },
   { label: 'Edit', items: [{ id: 'edit.undo', label: 'Undo: Edit metadata', accel: 'CmdOrCtrl+Z', enabled: true }, { id: 'edit.redo', label: 'Redo', accel: 'CmdOrCtrl+Shift+Z', enabled: true }, { sep: true }, { native: 'copy' }, { native: 'select_all' }] },
   { label: 'View', items: [{ id: 'view.sidebar', label: 'Toggle sidebar', accel: 'CmdOrCtrl+Alt+S' }, { id: 'view.wall', label: 'Covers', accel: 'CmdOrCtrl+1', checked: true },
     { label: 'Switch library', items: [{ id: 'lib.switch.a', label: 'A', checked: true }] }] },

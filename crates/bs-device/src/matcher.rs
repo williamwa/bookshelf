@@ -1,7 +1,7 @@
 //! Map a book found on a device back to a library book.
 //!
 //! Order: an identifier on the device file equal to the library book's uuid
-//! (Bookshelf writes the uuid into every file it sends; the scheme is ignored)
+//! (Shelfmere writes the uuid into every file it sends; the scheme is ignored)
 //! → ISBN → title key + author key → a unique title key when the device has
 //! no usable author. Title/author keys are `bs_library::cleanup`'s, so
 //! "Herbert, Frank" = "Frank Herbert" and "The Dune (Penguin)" = "Dune".

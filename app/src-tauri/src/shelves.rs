@@ -3,7 +3,7 @@
 //! ([`bs_library::shelves::BUILTINS`]: recently added, reading, unread, no
 //! cover, missing metadata).
 //!
-//! Storage: a Bookshelf library keeps its shelves in its own `library.db`
+//! Storage: a Shelfmere library keeps its shelves in its own `library.db`
 //! ([`bs_library::shelves`]); Calibre libraries and folders are read-only, so
 //! theirs live in the app's `userdata.db` (tables `shelves`/`shelf_books`,
 //! keyed by registry id + book key — uuid, or `id:<n>`).
@@ -46,7 +46,7 @@ pub struct ShelfDto {
 
 /// Members of a manual list, in list order.
 enum Members {
-    /// Bookshelf library: book ids (= row ids).
+    /// Shelfmere library: book ids (= row ids).
     Ids(Vec<i64>),
     /// Read-only library: book keys.
     Keys(Vec<String>),

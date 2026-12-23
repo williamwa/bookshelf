@@ -429,43 +429,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bookshelf-app"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "block2",
- "bs-calibre",
- "bs-device",
- "bs-epubout",
- "bs-library",
- "bs-online",
- "bs-pdf",
- "bs-search",
- "bs-send",
- "bs-text",
- "image",
- "keyring",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "objc2-web-kit",
- "rayon",
- "rusqlite",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-deep-link",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tempfile",
- "url",
- "zip",
-]
-
-[[package]]
 name = "brotli"
 version = "9.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4670,6 +4633,43 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.2",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "shelfmere"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "block2",
+ "bs-calibre",
+ "bs-device",
+ "bs-epubout",
+ "bs-library",
+ "bs-online",
+ "bs-pdf",
+ "bs-search",
+ "bs-send",
+ "bs-text",
+ "image",
+ "keyring",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
+ "rayon",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-deep-link",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tempfile",
+ "url",
+ "zip",
 ]
 
 [[package]]

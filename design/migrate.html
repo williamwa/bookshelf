@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bookshelf · 首次启动与 Calibre 迁移原型</title>
+<title>Shelfmere · 首次启动与 Calibre 迁移原型</title>
 <style>
 :root{
   --bg:#F7F5F1; --bg-side:#EFECE6; --surface:#FFFFFF; --line:#E2DDD4; --line-2:#D6D0C5;
@@ -141,7 +141,7 @@ h3{font-size:13px;margin:26px 0 10px;color:var(--text-2);font-weight:600}
 </style>
 </head>
 <body>
-<div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Bookshelf · 欢迎<button class="theme" id="theme" title="切换主题">◐ 主题</button></div>
+<div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Shelfmere · 欢迎<button class="theme" id="theme" title="切换主题">◐ 主题</button></div>
 <div class="wrap">
   <nav class="steps" id="steps" style="position:relative"></nav>
   <main class="main" id="main"></main>
@@ -174,7 +174,7 @@ function totSize(){return +selLibs().reduce((a,l)=>a+l.size,0).toFixed(1)}
 
 function renderSteps(){
   const skipLib=LIBS.length<2;
-  document.getElementById("steps").innerHTML=`<div class="brand"><span class="logo">${ICON.book}</span>Bookshelf</div>`+
+  document.getElementById("steps").innerHTML=`<div class="brand"><span class="logo">${ICON.book}</span>Shelfmere</div>`+
    STEPS.map((n,i)=>{let c=i===S.step?"on":i<S.step?"done":"";return `<div class="st ${c}" data-i="${i}" style="${S.started&&i<4?'cursor:default':''}"><span class="n">${i<S.step?ICON.check:i+1}</span>${n}</div>`}).join("")+
    `<div class="foot">原 Calibre 书库不会被修改。<br>迁移随时可以中断，下次启动继续。</div>`;
 }
@@ -184,7 +184,7 @@ const V={};
 V[0]=()=>{
   if(S.detected===null){setTimeout(()=>{S.detected=true;render()},700)}
   const scanning=S.detected===null;
-  return `<h1>欢迎使用 Bookshelf</h1><p class="lead">一个安静、快速的书房。先把你的书搬进来。</p>
+  return `<h1>欢迎使用 Shelfmere</h1><p class="lead">一个安静、快速的书房。先把你的书搬进来。</p>
   <div class="scan">${scanning?'<span class="spin"></span>正在查找已有的 Calibre 书库…':S.detected?`<span class="check">${ICON.check}</span>找到 ${LIBS.length} 个 Calibre 书库（读取自 Calibre 设置，未扫描磁盘）`:'未发现 Calibre 书库'}</div>
   ${scanning?`<div class="card" style="height:92px;opacity:.5"></div>`:S.detected?`
    <div class="card detect"><div class="big">${ICON.book}</div><div><b>${LIBS[0].nm}</b> <span class="meta mono">${LIBS[0].path}</span>
@@ -195,7 +195,7 @@ V[0]=()=>{
    `<div class="card detect"><div class="big">${ICON.folder}</div><div><b>从一个空书库开始</b><div class="meta">之后可以把文件或文件夹直接拖进窗口。</div></div></div>
    <div class="actions"><button class="btn pri" onclick="toLib('empty')">新建书库</button><span class="spacer"></span><span class="lnk" onclick="S.detected=true;render()">我的 Calibre 书库在别处…</span></div>`}`;
 };
-V[1]=()=>`<h1>选择要迁移的书库</h1><p class="lead">勾选多个时，会合并为一个 Bookshelf 书库；来源会记录为标签 <span class="mono">来源/书库名</span>，重复的书自动合并。</p>
+V[1]=()=>`<h1>选择要迁移的书库</h1><p class="lead">勾选多个时，会合并为一个 Shelfmere 书库；来源会记录为标签 <span class="mono">来源/书库名</span>，重复的书自动合并。</p>
   <div class="libs">${LIBS.map((l,i)=>`<div class="lib ${S.libs[i]?'on':''}" data-i="${i}"><span class="cb">${ICON.check}</span><div><div class="nm">${l.nm}${l.note?` <span class="pill warn">${l.note}</span>`:""}</div><div class="meta mono">${l.path}</div></div><div class="r">${fmt(l.books)} 本 · ${l.size} GB<br>最近使用：${l.last}</div></div>`).join("")}</div>
   <p class="hint">已选 ${selLibs().length} 个书库 · ${fmt(totBooks())} 本书 · ${totSize()} GB${selLibs().length>1?" · 预计约 3% 为重复书（按 ISBN + 书名作者判断，迁移后可在 待整理 中确认）":""}</p>
   <div class="actions"><button class="btn" onclick="prev()">← 返回</button><span class="spacer"></span><button class="btn pri" onclick="next()" ${selLibs().length?"":"disabled"}>继续</button></div>`;
@@ -203,11 +203,11 @@ V[2]=()=>{
   const need=S.mode==="copy"?totSize():0.3, free=210;
   return `<h1>文件怎么处理？</h1><p class="lead">两种方式都不会修改 Calibre 书库里的任何文件。</p>
   <div class="opts">
-   <button class="opt ${S.mode==='copy'?'on':''}" data-m="copy"><span class="rec">推荐</span><span class="ic">${ICON.copy}</span><h4>复制到 Bookshelf</h4><p>Bookshelf 拥有一份独立副本，Calibre 保持原样，两边互不影响。</p><ul><li>需要额外 ${totSize()} GB</li><li>复制在后台进行，不用等</li><li>以后可安全卸载 Calibre</li></ul></button>
-   <button class="opt ${S.mode==='inplace'?'on':''}" data-m="inplace"><span class="ic">${ICON.link}</span><h4>原地使用</h4><p>不复制文件，Bookshelf 只读地引用 Calibre 文件夹里的书。</p><ul><li>几乎不占额外空间</li><li>在 Calibre 里删书/改名后，这边会显示“文件缺失”</li><li>以后可随时一键“收进书库”</li></ul></button>
+   <button class="opt ${S.mode==='copy'?'on':''}" data-m="copy"><span class="rec">推荐</span><span class="ic">${ICON.copy}</span><h4>复制到 Shelfmere</h4><p>Shelfmere 拥有一份独立副本，Calibre 保持原样，两边互不影响。</p><ul><li>需要额外 ${totSize()} GB</li><li>复制在后台进行，不用等</li><li>以后可安全卸载 Calibre</li></ul></button>
+   <button class="opt ${S.mode==='inplace'?'on':''}" data-m="inplace"><span class="ic">${ICON.link}</span><h4>原地使用</h4><p>不复制文件，Shelfmere 只读地引用 Calibre 文件夹里的书。</p><ul><li>几乎不占额外空间</li><li>在 Calibre 里删书/改名后，这边会显示“文件缺失”</li><li>以后可随时一键“收进书库”</li></ul></button>
   </div>
   <div class="disk"><span>磁盘</span><div class="diskbar"><i style="width:${(500-free)/500*100}%;background:var(--text-3)"></i><i style="width:${need/500*100}%;background:var(--accent)"></i></div><span>需要 ${need} GB · 剩余 ${free} GB <span style="color:var(--ok)">✓</span></span></div>
-  ${S.mode==='copy'?`<h3>Bookshelf 书库位置</h3><div class="loc"><div class="field mono">~/Books/Bookshelf</div><button class="btn">更改…</button></div><p class="hint">书库内按 <span class="mono">作者/书名/</span> 存放原始文件，并为每本书写一份 metadata.opf，离开 Bookshelf 也能读懂。</p>`:""}
+  ${S.mode==='copy'?`<h3>Shelfmere 书库位置</h3><div class="loc"><div class="field mono">~/Books/Shelfmere</div><button class="btn">更改…</button></div><p class="hint">书库内按 <span class="mono">作者/书名/</span> 存放原始文件，并为每本书写一份 metadata.opf，离开 Shelfmere 也能读懂。</p>`:""}
   <div class="actions"><button class="btn" onclick="prev()">← 返回</button><span class="spacer"></span><button class="btn pri" onclick="next()">继续</button></div>`;
 };
 const COLS=[
@@ -240,7 +240,7 @@ V[3]=()=>`<h1>确认怎么对应</h1><p class="lead">大部分已自动匹配好
   <details class="sec"><summary>${ICON.chev}其他<span class="sum">插件数据、设备、偏好</span></summary>
    <div class="row">${ICON.info}<div style="flex:1">插件数据（Goodreads Sync、Count Pages）<div class="meta">插件写入自定义列的数据会迁移；插件本身的设置不会迁移</div></div></div>
    <div class="row">${ICON.info}<div style="flex:1">设备与发送设置<div class="meta">已识别 Kindle Paperwhite（上次连接 12-14）；插入时会自动以“已同步的书”状态识别</div></div></div>
-   <div class="row">${ICON.info}<div style="flex:1">转换偏好、元数据下载源、列布局<div class="meta">Bookshelf 使用自己的默认值，不迁移</div></div></div>
+   <div class="row">${ICON.info}<div style="flex:1">转换偏好、元数据下载源、列布局<div class="meta">Shelfmere 使用自己的默认值，不迁移</div></div></div>
   </details>
   <div class="actions"><button class="btn" onclick="prev()">← 返回</button><span class="spacer"></span><span class="meta" style="margin-right:6px">${fmt(totBooks())} 本 · ${S.mode==='copy'?'复制 '+totSize()+' GB':'原地使用'}</span><button class="btn pri" onclick="start()">开始迁移</button></div>`;
 function progRow(label,val,max,unit,state,extra){

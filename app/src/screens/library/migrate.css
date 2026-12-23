@@ -1,4 +1,4 @@
-/* Calibre → Bookshelf migration panel (MigratePanel.jsx); layout reuses .lib-imp from library.css */
+/* Calibre → Shelfmere migration panel (MigratePanel.jsx); layout reuses .lib-imp from library.css */
 .lib-imp.mig .pad{padding:14px 18px}
 .mig-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .mig-stat{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}

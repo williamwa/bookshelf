@@ -1,5 +1,5 @@
 //! Library doctor in the app (F-212, Settings › 书库 › 维护): examine the
-//! active Bookshelf library, apply the fixes the user ticks, and rebuild
+//! active Shelfmere library, apply the fixes the user ticks, and rebuild
 //! library.db from the metadata.opf sidecars.
 
 use crate::bookshelf::{active, blocking, close, e, mutate, reload, St};
@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// Examine the active Bookshelf library. `deep` also hashes every file.
+/// Examine the active Shelfmere library. `deep` also hashes every file.
 /// When it does not open (library.db missing or unreadable) the examination
 /// runs on the folder alone, read-only, so the UI still shows the problem.
 #[tauri::command]

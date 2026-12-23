@@ -145,7 +145,7 @@ function Single({ id }) {
       : <p className="muted sm">{rd || !nHl ? t('还没有笔记。在阅读器中选中文字即可高亮。') : '…'}</p>}
     {hls.length > 3 && <span className="link sm" onClick={() => nav('book', ref)}>{tn('还有 {n} 条', hls.length - 3)} ›</span>}
     {d?.demo ? <p className="muted xs">{t('示例数据（浏览器预览）')}</p>
-      : editable ? <p className="muted xs">{t('Bookshelf 书库 · 按 F2 编辑元数据')}</p>
+      : editable ? <p className="muted xs">{t('书屿书库 · 按 F2 编辑元数据')}</p>
       : <p className="ed-ro" title={readOnlyReason()}>{readOnlyReason()}</p>}
   </div>
 }

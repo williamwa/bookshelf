@@ -229,7 +229,7 @@ pub fn scrub(s: &str, home: &str) -> String {
 }
 
 fn text(r: &Report) -> String {
-    let mut s = format!("Bookshelf {} crash report ({})\nid: {}\nos: {} {}\n", r.version, r.kind, r.id, r.os, r.arch);
+    let mut s = format!("Shelfmere {} crash report ({})\nid: {}\nos: {} {}\n", r.version, r.kind, r.id, r.os, r.arch);
     if !r.thread.is_empty() {
         s += &format!("thread: {}\n", r.thread);
     }

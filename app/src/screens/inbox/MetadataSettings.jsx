@@ -21,7 +21,7 @@ export function MetadataSettings({ H, Group }) {
   const noShelf = p.auto_rules == null
   return <>
     <H sub={t('整理规则只给建议，放进“待整理”，由你决定是否接受。')}>{t('元数据')}</H>
-    <Group title={t('清理规则')} note={noShelf ? t('当前书库不是 Bookshelf 书库（只读），规则不会运行。') : t('文件名识别、大小写、作者姓名顺序、空白与标点、识别语言、疑似重复、损坏的文件。')}>
+    <Group title={t('清理规则')} note={noShelf ? t('当前书库不是书屿书库（只读），规则不会运行。') : t('文件名识别、大小写、作者姓名顺序、空白与标点、识别语言、疑似重复、损坏的文件。')}>
       <Row label={t('导入新书后自动检查')} hint={t('只针对当前书库')}><Toggle on={!!p.auto_rules} disabled={noShelf} onChange={v => save({ auto_rules: v })} /></Row>
       <Row label={t('检查整个书库')}><button className="btn" disabled={noShelf || busy} onClick={scan}><Icon name="sync" />{busy ? t('正在检查…') : t('立即检查')}</button></Row>
     </Group>

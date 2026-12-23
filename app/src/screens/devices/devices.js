@@ -20,7 +20,7 @@ const sub = f => (subs.add(f), () => subs.delete(f))
 export const useDevices = () => useSyncExternalStore(sub, () => list)
 export const getDevices = () => list
 
-/** Connected devices Bookshelf can send to (USB Kobo / Kindle; the browser preview's mock USB device). */
+/** Connected devices Shelfmere can send to (USB Kobo / Kindle; the browser preview's mock USB device). */
 export const usable = () => list.filter(d => d.connected && d.supported !== false && d.kind !== 'email')
 
 let seen = null // ids connected at the last update (null = first load: no "connected" toast)

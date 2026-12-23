@@ -1,6 +1,6 @@
 [package]
 name = "bs-send"
-description = "Getting books and notes out of Bookshelf (M3): Send to Kindle by e-mail (F-302), Calibre ebook-convert (F-305), notes export (F-306)"
+description = "Getting books and notes out of Shelfmere (M3): Send to Kindle by e-mail (F-302), Calibre ebook-convert (F-305), notes export (F-306)"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

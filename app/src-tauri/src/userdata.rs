@@ -1,4 +1,4 @@
-//! Bookshelf's own reading data: progress, reading status, highlights, notes
+//! Shelfmere's own reading data: progress, reading status, highlights, notes
 //! and bookmarks. One SQLite file in the data dir (`<data>/userdata.db`),
 //! never inside a library — attached libraries stay strictly read-only.
 //!
@@ -487,7 +487,7 @@ impl Store {
         Ok(true)
     }
 
-    /// Carry a book's reading data to another key (Calibre → Bookshelf
+    /// Carry a book's reading data to another key (Calibre → Shelfmere
     /// migration). Data already at the target wins: progress/status fill
     /// only empty fields, annotations with the same id are kept. Returns
     /// the number of annotations copied.

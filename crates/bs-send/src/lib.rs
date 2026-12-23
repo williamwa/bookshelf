@@ -1,4 +1,4 @@
-//! Getting books and notes out of Bookshelf (M3).
+//! Getting books and notes out of Shelfmere (M3).
 //!
 //! * [`kindle`] — Send to Kindle by e-mail (F-302): address validation, the
 //!   formats Amazon accepts, the 50 MB limit, SMTP presets and sending (lettre,

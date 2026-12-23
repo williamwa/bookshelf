@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bookshelf M0 benchmark harness.
+"""Shelfmere M0 benchmark harness.
 
 Runs the spike benches, collects their JSON, checks DESIGN.md §5.2 targets and
 writes bench/results/<stamp>-<profile>-<os>.{json,md}.
@@ -194,7 +194,7 @@ def step_pdf(args, R):
 
 
 def app_bin():
-    p = BIN / f"bookshelf-app{EXE}"
+    p = BIN / f"shelfmere{EXE}"
     return p if p.exists() else None
 
 
@@ -392,12 +392,12 @@ def step_reader_adapter(args, R):
 
 
 def step_library(args, R):
-    """M2 slice 1 — the Bookshelf library in the real app: refuse import into a
+    """M2 slice 1 — the Shelfmere library in the real app: refuse import into a
     folder library, create one, preview + import the corpus (job + progress
     events), wall/detail/cover, edit + undo/redo, trash/restore, re-import =
     duplicates; then ~1000 generated EPUBs for throughput (needs target/release/bslib).
     Phase 2 (fresh process) checks persistence. Phase "migrate" (no corpus needed):
-    a synthetic Calibre library migrated into a new Bookshelf library (F-202).
+    a synthetic Calibre library migrated into a new Shelfmere library (F-202).
     Everything lives under bench/tmp and is deleted afterwards (1.5 GB)."""
     if not app_bin():
         R["app_library"] = {"skipped": "app not built"}
@@ -405,7 +405,7 @@ def step_library(args, R):
     work = TMP / "library"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    # Calibre → Bookshelf migration (M2 slice 3): synthetic Calibre library (no book files needed)
+    # Calibre → Shelfmere migration (M2 slice 3): synthetic Calibre library (no book files needed)
     mig = {"skipped": "synth-library not built"}
     synth = BIN / f"synth-library{EXE}"
     if synth.exists():

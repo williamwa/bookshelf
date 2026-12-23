@@ -32,7 +32,7 @@ CONFIGS = [
 ]
 # --i18n: layout check in other UI languages (long German words, CJK glyphs, RTL)
 I18N_SCENES = ["wall", "list", "book", "home", "notes", "settings", "devices", "palette", "menu", "onboarding", "reader"]
-# --m2: M2 screens on a Bookshelf library (edit, batch, inbox, trash, shelves, full-text, migrate, activity, doctor)
+# --m2: M2 screens on a Shelfmere library (edit, batch, inbox, trash, shelves, full-text, migrate, activity, doctor)
 M2_SCENES = ["wall", "home", "edit", "batch", "inbox", "trash", "content", "shelf", "migrate", "activity", "maint", "menu"]
 M3_SCENES = ["devices", "devkobo", "devkindle", "mtp", "devsettings", "kindle", "convert", "notes"]
 CONFIGS_M2 = [{"name": l, "lang": l, "theme": "light", "scenes": M2_SCENES} for l in ["zh", "en"]]
@@ -40,7 +40,7 @@ CONFIGS_I18N = [{"name": l, "lang": l, "theme": "light", "scenes": I18N_SCENES, 
 
 
 def app_bin():
-    for p in [ROOT / "target/release/bookshelf-app"]:
+    for p in [ROOT / "target/release/shelfmere"]:
         if p.exists():
             return p
     sys.exit("build first: cd app && pnpm tauri build --no-bundle")
@@ -58,7 +58,7 @@ def main():
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--i18n", action="store_true", help="UI-language layout check (ja/de/ar…) instead of README shots")
     ap.add_argument("--m3", action="store_true", help="M3 screens (set BS_DEVICE_DIRS for fake devices; a fake MTP Kindle is added via BS_FAKE_MTP)")
-    ap.add_argument("--m2", action="store_true", help="M2 screens (use a Bookshelf library) in zh/en, or --langs")
+    ap.add_argument("--m2", action="store_true", help="M2 screens (use a Shelfmere library) in zh/en, or --langs")
     ap.add_argument("--langs", nargs="*", help="with --i18n: languages to shoot (default ja de ar)")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)

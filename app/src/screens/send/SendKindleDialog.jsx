@@ -84,7 +84,7 @@ export function SendKindleDialog({ ids = [] }) {
           <span>{tn('{n} 本只有 MOBI/AZW 格式。亚马逊从 2022 年起不再接收这些格式，可以先转换为 EPUB。', old.length)}</span>
           <button className="btn sm" onClick={convert}>{t('转换为 EPUB…')}</button></div>}
       </div>}
-      <footer><span className="muted sm">{t('通过你自己的邮箱发送，不经过 Bookshelf 的服务器')}</span><span className="sp" />
+      <footer><span className="muted sm">{t('通过你自己的邮箱发送，不经过书屿的服务器')}</span><span className="sp" />
         <button className="btn" onClick={closeOverlay}>{t('取消')}</button>
         <button className="btn primary" disabled={!ready || !to.length || !ok.length || busy} onClick={go}><Icon name="mail" />
           {busy ? t('正在开始…') : tn('发送 {n} 本', ok.length)}</button></footer>

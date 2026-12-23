@@ -20,7 +20,7 @@ export function NoDevices() {
   return <div className="dv-off">
     <div className="art"><Icon name="dev" size={44} /><i /></div>
     <b>{t('还没有发现电子阅读器')}</b>
-    <span>{t('用 USB 线连接 Kobo 或 Kindle 并解锁，Bookshelf 会自动识别。')}</span>
+    <span>{t('用 USB 线连接 Kobo 或 Kindle 并解锁，书屿会自动识别。')}</span>
   </div>
 }
 
@@ -61,8 +61,8 @@ function Connected({ d }) {
       <b>{job.done}/{job.total || '…'}</b>
       <button className="icon-btn" title={t('取消')} onClick={() => cancelJob(job.id)}>✕</button>
     </div>}
-    {d.kind === 'kindle' && conv === null && <div className="dv-callout">{t('只有 EPUB 的书需要转换成 AZW3 才能用 USB 发送到 Kindle。安装 Calibre（提供 ebook-convert）后 Bookshelf 会自动转换；也可以改用 Send to Kindle 邮件发送 EPUB。')}</div>}
-    {d.kind === 'kobo' && <div className="dv-hint muted">{t('书会放在设备的 Bookshelf 文件夹；EPUB 以 Kepub 格式发送。拔下设备后 Kobo 会自动导入。')}</div>}
+    {d.kind === 'kindle' && conv === null && <div className="dv-callout">{t('只有 EPUB 的书需要转换成 AZW3 才能用 USB 发送到 Kindle。安装 Calibre（提供 ebook-convert）后书屿会自动转换；也可以改用 Send to Kindle 邮件发送 EPUB。')}</div>}
+    {d.kind === 'kobo' && <div className="dv-hint muted">{t('书会放在设备的 {dir} 文件夹；EPUB 以 Kepub 格式发送。拔下设备后 Kobo 会自动导入。', { dir: d.dir || 'Shelfmere' })}</div>}
     <div className="dv-body"><Books d={d} /></div>
   </>
 }
@@ -115,7 +115,7 @@ function Mtp({ d }) {
     <div className="dv-off dv-mtp">
       <div className="art"><Icon name="dev" size={44} /><i /></div>
       <b>{t('暂不支持通过 MTP 连接的设备')}</b>
-      <span>{t('较新的 Kindle（2024 年起的型号）通过 MTP 而不是 U 盘模式连接，Bookshelf 还不能直接读写。可以先用 Send to Kindle 邮件发送书籍。')}</span>
+      <span>{t('较新的 Kindle（2024 年起的型号）通过 MTP 而不是 U 盘模式连接，书屿还不能直接读写。可以先用 Send to Kindle 邮件发送书籍。')}</span>
       <ol className="dv-steps">
         <li>{t('在 设置 › 设备 中填写 Kindle 邮箱和发件邮箱')}</li>
         <li>{t('把发件地址加入亚马逊的“已认可的发件人电子邮箱列表”')}</li>
@@ -136,7 +136,7 @@ function Offline({ d }) {
     <div className="dv-off">
       <div className="art"><Icon name="dev" size={44} /><i /></div>
       <b>{t('{name} 未连接', { name: d.name })}</b>
-      <span>{t('用 USB 线连接并解锁设备，Bookshelf 会自动识别。')}</span>
+      <span>{t('用 USB 线连接并解锁设备，书屿会自动识别。')}</span>
       <div className="facts">
         <div><em>{t('类型')}</em><b>{kindName(d)}</b></div>
         <div><em>{t('设备上的书')}</em><b>{d.books != null ? tn('{n} 本', d.books) : '—'}</b></div>

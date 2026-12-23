@@ -172,7 +172,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
     let t0 = Instant::now();
     let mut rep = Report { deep, schema_latest: schema::MIGRATIONS.len() as i64, ..Default::default() };
     let mut cx = Ctx { out: Vec::new() };
-    anyhow::ensure!(root.join(BOOKS).is_dir() || root.join(DB_NAME).is_file(), "{} is not a Bookshelf library", root.display());
+    anyhow::ensure!(root.join(BOOKS).is_dir() || root.join(DB_NAME).is_file(), "{} is not a Shelfmere library", root.display());
     // ---- database
     let db = root.join(DB_NAME);
     let opened = Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(anyhow::Error::from).and_then(|c| {
@@ -196,7 +196,7 @@ pub fn examine(root: &Path, deep: bool) -> Result<Report> {
     rep.schema_version = schema::version(&c)?;
     if rep.schema_version > rep.schema_latest {
         let d = format!("v{} > v{}", rep.schema_version, rep.schema_latest);
-        cx.push("schema_newer", "version", "error", None, DB_NAME, d.clone(), None, format!("database is from a newer Bookshelf ({d}); update the app"));
+        cx.push("schema_newer", "version", "error", None, DB_NAME, d.clone(), None, format!("database is from a newer Shelfmere ({d}); update the app"));
     } else if rep.schema_version < rep.schema_latest {
         let d = format!("v{} < v{}", rep.schema_version, rep.schema_latest);
         cx.push("schema_older", "version", "info", None, DB_NAME, d.clone(), None, format!("database not upgraded yet ({d}); it is upgraded when the library opens"));

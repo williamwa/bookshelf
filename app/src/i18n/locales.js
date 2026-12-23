@@ -1,4 +1,4 @@
-// Locale registry: every UI language Bookshelf ships.
+// Locale registry: every UI language Shelfmere ships.
 // Adding a language = one row here + one src/i18n/<code>.json (see docs/M1-PROGRESS.md "Slice 6").
 //   code     store/file code (also the name of src/i18n/<code>.json; 'zh' is the source and has no file)
 //   name     native name, shown in the language picker

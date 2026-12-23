@@ -58,7 +58,7 @@ pub struct Device {
     pub root: PathBuf,
     pub free: Option<u64>,
     pub total: Option<u64>,
-    /// Bookshelf can send/list/import (false for MTP).
+    /// Shelfmere can send/list/import (false for MTP).
     pub supported: bool,
     /// Formats the device reads natively, preferred first.
     pub formats: Vec<String>,
@@ -521,15 +521,27 @@ pub fn safe_name(s: &str, max: usize) -> String {
     }
 }
 
-/// Where a book is put on a device (relative path): Kobo `Bookshelf/<Title> - <Author>.<ext>`,
-/// Kindle `documents/<Title> - <Author>.<ext>`. Stable: the same book gets the
+/// Folder for books on a Kobo.
+const KOBO_DIR: &str = "Shelfmere";
+/// … and its name before the app was renamed (2026-12).
+const KOBO_DIR_OLD: &str = "Bookshelf";
+
+/// The folder of a device that sent books go into. A Kobo that already has our old
+/// `Bookshelf` folder keeps it: a Kobo knows a book by its path, so sending it to a new
+/// folder would leave two copies and lose the reading progress on the device.
+pub fn send_dir(d: &Device) -> &'static str {
+    match d.kind {
+        Kind::Kindle => "documents",
+        _ if d.root.join(KOBO_DIR_OLD).is_dir() => KOBO_DIR_OLD,
+        _ => KOBO_DIR,
+    }
+}
+
+/// Where a book is put on a device (relative path): `<dir>/<Title> - <Author>.<ext>`,
+/// `dir` from [`send_dir`]. Stable: the same book gets the
 /// same name, so sending again replaces it. `taken(rel)` says whether a path
 /// already holds a *different* book (then a short id is added).
-pub fn target_rel(kind: Kind, title: &str, authors: &[String], ext: &str, uuid: &str, taken: impl Fn(&str) -> bool) -> String {
-    let dir = match kind {
-        Kind::Kindle => "documents",
-        _ => "Bookshelf",
-    };
+pub fn target_rel(dir: &str, title: &str, authors: &[String], ext: &str, uuid: &str, taken: impl Fn(&str) -> bool) -> String {
     let a = authors.first().map(|a| if authors.len() > 1 { format!("{a} et al") } else { a.clone() }).unwrap_or_default();
     let base = if a.is_empty() { title.to_string() } else { format!("{title} - {a}") };
     let base = safe_name(&base, 100);
@@ -750,13 +762,35 @@ mod tests {
         assert_eq!(safe_name("con", 100), "_con");
         assert_eq!(safe_name(&"长".repeat(300), 100).chars().count(), 100);
         let a = vec!["刘慈欣".to_string()];
-        assert_eq!(target_rel(Kind::Kobo, "三体", &a, "kepub.epub", "abcd-1234-ef", |_| false), "Bookshelf/三体 - 刘慈欣.kepub.epub");
-        assert_eq!(target_rel(Kind::Kindle, "三体", &[], "azw3", "abcd-1234-ef", |_| true), "documents/三体 (abcd1234).azw3");
+        assert_eq!(target_rel(KOBO_DIR, "三体", &a, "kepub.epub", "abcd-1234-ef", |_| false), "Shelfmere/三体 - 刘慈欣.kepub.epub");
+        assert_eq!(target_rel("documents", "三体", &[], "azw3", "abcd-1234-ef", |_| true), "documents/三体 (abcd1234).azw3");
         let two = vec!["A".to_string(), "B".to_string()];
-        assert_eq!(target_rel(Kind::Kindle, "T", &two, "pdf", "u", |_| false), "documents/T - A et al.pdf");
+        assert_eq!(target_rel("documents", "T", &two, "pdf", "u", |_| false), "documents/T - A et al.pdf");
         assert_eq!(format_of("x.KEPUB.EPUB").as_deref(), Some("KEPUB"));
         assert_eq!(format_of("x.azw3").as_deref(), Some("AZW3"));
         assert_eq!(format_of("x.jpg"), None);
+    }
+
+    #[test]
+    fn a_kobo_keeps_the_folder_from_before_the_rename() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("KOBOeReader");
+        std::fs::create_dir_all(root.join(".kobo")).unwrap();
+        std::fs::write(root.join(".kobo/version"), "N1,4.1,4.38.21908,x,y,00000000-0000-0000-0000-000000000387").unwrap();
+        let d = probe(&root).unwrap();
+        assert_eq!(send_dir(&d), "Shelfmere");
+        // a book sent by the old app: sending it again replaces that file, no second copy
+        std::fs::create_dir_all(root.join("Bookshelf")).unwrap();
+        std::fs::write(root.join("Bookshelf/T - A.pdf"), b"old").unwrap();
+        assert_eq!(send_dir(&d), "Bookshelf");
+        let src = t.path().join("new.pdf");
+        std::fs::write(&src, b"%PDF-1.4 new").unwrap();
+        let rel = target_rel(send_dir(&d), "T", &["A".into()], "pdf", "u1", |_| false);
+        send_file(&d, &src, &rel).unwrap();
+        let books = list_books(&d, &mut MetaCache::default()).unwrap();
+        assert_eq!(books.iter().map(|b| b.path.as_str()).collect::<Vec<_>>(), ["Bookshelf/T - A.pdf"]);
+        assert!(!root.join("Shelfmere").exists());
+        assert_eq!(std::fs::read(root.join("Bookshelf/T - A.pdf")).unwrap(), b"%PDF-1.4 new");
     }
 
     #[test]
@@ -767,7 +801,7 @@ mod tests {
         let d = probe(&root).unwrap();
         let src = t.path().join("book.pdf");
         std::fs::write(&src, b"%PDF-1.4 fake").unwrap();
-        let rel = target_rel(d.kind, "Hello World", &["Ann Author".into()], "pdf", "u1", |_| false);
+        let rel = target_rel(send_dir(&d), "Hello World", &["Ann Author".into()], "pdf", "u1", |_| false);
         assert_eq!(send_file(&d, &src, &rel).unwrap(), 13);
         // resend replaces, no leftovers
         assert_eq!(send_file(&d, &src, &rel).unwrap(), 13);
@@ -820,7 +854,7 @@ mod tests {
         let out = t.path().join("out.kepub.epub");
         let meta = bs_epubout::OutMeta { title: "三体".into(), authors: vec!["刘慈欣".into()], uuid: Some("lib-uuid-42".into()), ..Default::default() };
         bs_epubout::prepare(&src, &out, &meta, None, &bs_epubout::Options { kepub: true }).unwrap();
-        let rel = target_rel(d.kind, "三体", &["刘慈欣".into()], "kepub.epub", "lib-uuid-42", |_| false);
+        let rel = target_rel(send_dir(&d), "三体", &["刘慈欣".into()], "kepub.epub", "lib-uuid-42", |_| false);
         send_file(&d, &out, &rel).unwrap();
         let books = list_books(&d, &mut MetaCache::default()).unwrap();
         assert_eq!(books.len(), 1);

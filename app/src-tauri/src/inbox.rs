@@ -1,5 +1,5 @@
 //! Inbox (F-205), cleanup rules (F-213), merge (F-206) and online metadata
-//! (F-204) commands for Bookshelf libraries.
+//! (F-204) commands for Shelfmere libraries.
 //!
 //! The rules and suggestion store live in `bs_library::inbox`; HTTP lives in
 //! `bs_online` (Rust side, so the webview's CSP stays closed). Online lookups
@@ -100,7 +100,7 @@ pub async fn shelf_inbox_list(state: St<'_>) -> Result<Vec<bs_library::inbox::Su
     blocking(move || active(&st)?.suggestions().map_err(e)).await
 }
 
-/// Open suggestion count (sidebar badge). 0 for non-Bookshelf libraries.
+/// Open suggestion count (sidebar badge). 0 for non-Shelfmere libraries.
 #[tauri::command]
 pub async fn shelf_inbox_count(state: St<'_>) -> Result<i64, String> {
     let st = state.inner().clone();

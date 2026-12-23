@@ -1,4 +1,4 @@
-//! `bslib` — command-line access to a Bookshelf library (tests, benchmarks,
+//! `bslib` — command-line access to a Shelfmere library (tests, benchmarks,
 //! the crash test). Output is JSON on stdout where useful.
 
 use std::io::{Read, Write};
@@ -10,7 +10,7 @@ use bs_library::{Durability, Library, Options};
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(about = "Bookshelf library tool")]
+#[command(about = "Shelfmere library tool")]
 struct Cli {
     /// Use synchronous=NORMAL instead of FULL (for measurement).
     #[arg(long, global = true)]
@@ -65,7 +65,7 @@ enum Cmd {
     /// Rebuild library.db from the books' metadata.opf sidecars (the old
     /// database is moved to .bookshelf/backup/). The library must be closed.
     Restore { root: PathBuf },
-    /// Migrate a Calibre library (read-only) into a Bookshelf library
+    /// Migrate a Calibre library (read-only) into a Shelfmere library
     /// (created when missing). Re-runs are incremental; an interrupted
     /// migration of the same source is resumed. Prints a JSON summary on
     /// stdout and the human-readable report on stderr.

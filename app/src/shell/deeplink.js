@@ -1,4 +1,4 @@
-// bookshelf://open?book=<uuid>&loc=<cfi> back-links (from notes export). Rust parses and queues them
+// shelfmere://open?book=<uuid>&loc=<cfi> back-links (from notes export). Rust parses and queues them
 // (src-tauri/src/deeplink.rs); here the queue is drained on start and on every `deeplink` event, the book is
 // looked up in the open library and the reader opens at the CFI. Only the newest link of a batch is opened.
 import { nav } from '../store.js'
