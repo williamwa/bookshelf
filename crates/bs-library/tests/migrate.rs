@@ -396,41 +396,71 @@ fn coverage_5k() {
     assert_eq!(tree(&cal), before, "the Calibre library was modified");
 }
 
+/// End of a kill epoch: a plain run completes the migration with every book
+/// exactly once, and a further run finds nothing to do.
+fn finish_migration(cal: &Path, bs: &Path, n: usize) {
+    let v = migrate(cal, bs);
+    assert_eq!(check(bs) as usize, n);
+    assert_eq!(v["failed"], 0, "{v}");
+    assert_eq!(v["coverage_percent"].as_f64().unwrap(), 100.0, "{v}");
+    assert_eq!(one(bs, "SELECT count(DISTINCT calibre_uuid) FROM calibre_source") as usize, n);
+    let v = migrate(cal, bs);
+    assert_eq!(v["unchanged"].as_u64().unwrap() as usize, n, "{v}");
+    let staging = bs.join(".bookshelf/staging");
+    assert!(!staging.exists() || std::fs::read_dir(&staging).unwrap().next().is_none());
+}
+
 /// SIGKILL `bslib migrate` at random moments; after every kill the library
 /// is consistent, the count never goes down, and a final run completes the
-/// migration with every book exactly once.
+/// migration with every book exactly once. Even kills come right after the
+/// n-th finished book, odd ones after a delay drawn from the duration of a
+/// measured uninterrupted migration; the target starts over once full, so
+/// (nearly) every kill hits a live migration.
 #[test]
 fn kill_during_migration() {
     const N: usize = 400;
-    let loops: usize = std::env::var("BS_CRASH_LOOPS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(10);
+    let loops: usize = std::env::var("BS_CRASH_LOOPS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
     let d = tempfile::tempdir().unwrap();
     let cal = calibre(d.path(), N, 3);
     let before = tree(&cal);
-    let bs = d.path().join("bs");
-    assert!(bslib()
-        .arg("create")
-        .arg(&bs)
-        .stdout(Stdio::null())
-        .status()
-        .unwrap()
-        .success());
-    let mut rng: u64 = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos() as u64
-        | 1;
+    let create = |bs: &Path| assert!(bslib().arg("create").arg(bs).stdout(Stdio::null()).status().unwrap().success());
+    // calibration: one uninterrupted migration, and a rerun with nothing to do
+    let (full, noop) = {
+        let bs = d.path().join("calibrate");
+        create(&bs);
+        let t = std::time::Instant::now();
+        migrate(&cal, &bs);
+        let full = t.elapsed();
+        let t = std::time::Instant::now();
+        migrate(&cal, &bs);
+        let noop = t.elapsed();
+        assert_eq!(check(&bs) as usize, N);
+        let _ = std::fs::remove_dir_all(&bs);
+        (full, noop)
+    };
+    eprintln!("uninterrupted migration of {N} books: {full:?} (rerun: {noop:?})");
+    let per_book = full.saturating_sub(noop) / N as u32;
+    let mut rng: u64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64 | 1;
     let mut next = move || {
         rng ^= rng << 13;
         rng ^= rng >> 7;
         rng ^= rng << 17;
         rng
     };
+    let mut epoch = 0;
+    let mut bs = d.path().join("bs0");
+    create(&bs);
     let mut last = 0;
-    let mut mid = 0;
+    let (mut mid, mut partial) = (0, 0);
     for k in 0..loops {
+        if last as usize == N {
+            finish_migration(&cal, &bs, N);
+            let _ = std::fs::remove_dir_all(&bs);
+            epoch += 1;
+            bs = d.path().join(format!("bs{epoch}"));
+            create(&bs);
+            last = 0;
+        }
         let mut child = bslib()
             .arg("migrate")
             .arg(&cal)
@@ -440,52 +470,51 @@ fn kill_during_migration() {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        // kill after a random number of finished books
-        let want = 1 + (next() % 60) as usize;
-        let mut seen = 0;
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-        while seen < want {
-            match lines.next() {
-                Some(Ok(l)) if l.starts_with("progress ") => seen += 1,
-                Some(Ok(_)) => {}
-                _ => break,
+        let what = if k % 2 == 0 {
+            // kill after a random number of finished books
+            let want = 1 + (next() % 60) as usize;
+            let mut seen = 0;
+            while seen < want {
+                match lines.next() {
+                    Some(Ok(l)) if l.starts_with("progress ") => seen += 1,
+                    Some(Ok(_)) => {}
+                    _ => break,
+                }
             }
-        }
+            format!("after {seen} books")
+        } else {
+            // kill uniformly within the expected duration (startup + remaining
+            // books, capped at a quarter of them so an epoch takes several kills);
+            // drain stdout meanwhile so the child never blocks on the pipe
+            let rem = (N - last as usize).min(N / 4) as u32;
+            let window = (noop + per_book * rem).as_micros().max(1000) as u64;
+            let delay = std::time::Duration::from_micros(next() % window);
+            std::thread::spawn(move || lines.for_each(drop));
+            std::thread::sleep(delay);
+            format!("after {:.1} ms", delay.as_secs_f64() * 1e3)
+        };
         let finished = child.try_wait().unwrap().is_some();
         let _ = child.kill();
         let _ = child.wait();
-        if !finished && seen == want {
-            mid += 1;
-        }
         let n = check(&bs);
         assert!(n >= last, "book count went down: {last} → {n}");
         assert!(n as usize <= N);
-        assert_eq!(
-            one(&bs, "SELECT count(*) FROM book"),
-            one(&bs, "SELECT count(*) FROM calibre_source"),
-            "book without its Calibre origin"
-        );
-        eprintln!("kill {k}: after {seen} books, {n} in library");
+        assert_eq!(one(&bs, "SELECT count(*) FROM book"), one(&bs, "SELECT count(*) FROM calibre_source"), "book without its Calibre origin");
+        if !finished {
+            mid += 1;
+            if (n as usize) < N {
+                partial += 1;
+            }
+        }
+        eprintln!("kill {k} (epoch {epoch}) {what}: {n} in library{}", if finished { " (had finished)" } else { "" });
         last = n;
     }
-    let v = migrate(&cal, &bs);
-    assert_eq!(check(&bs) as usize, N);
-    assert_eq!(v["failed"], 0, "{v}");
-    assert_eq!(v["coverage_percent"].as_f64().unwrap(), 100.0, "{v}");
-    assert_eq!(
-        one(
-            &bs,
-            "SELECT count(DISTINCT calibre_uuid) FROM calibre_source"
-        ) as usize,
-        N
-    );
-    // a further run finds nothing to do
-    let v = migrate(&cal, &bs);
-    assert_eq!(v["unchanged"].as_u64().unwrap() as usize, N, "{v}");
-    let staging = bs.join(".bookshelf/staging");
-    assert!(!staging.exists() || std::fs::read_dir(&staging).unwrap().next().is_none());
+    finish_migration(&cal, &bs, N);
     assert_eq!(tree(&cal), before, "the Calibre library was modified");
-    assert!(mid >= 1, "no kill landed mid-run");
+    eprintln!("{mid}/{loops} kills landed mid-run ({partial} left a partially migrated library); {} epochs", epoch + 1);
+    assert!(mid * 2 >= loops, "only {mid}/{loops} kills landed mid-run");
+    assert!(partial * 3 >= loops, "only {partial}/{loops} kills left a partially migrated library");
 }
 
 /// Saved searches / virtual libraries become shelves in our query language
