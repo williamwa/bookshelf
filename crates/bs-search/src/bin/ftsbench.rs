@@ -5,7 +5,7 @@
 //! Generates `n` EPUBs (~`kb` KiB of text each, `zh` share Chinese, 12 spine
 //! sections) in a temp dir, builds the index from scratch, runs a query set
 //! (p50/p95), then an incremental update (10 changed, 5 added, 5 removed)
-//! and a no-op update.
+//! and a no-op update. The dir is deleted at the end (also on error) unless --keep.
 
 use anyhow::Result;
 use bs_search::content::{write_epub, ContentIndex, DocSrc, UpdateOpts};
@@ -103,6 +103,8 @@ fn main() -> Result<()> {
         std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).saturating_sub(2).clamp(1, 4)
     });
     let tmp = tempfile_dir(arg(&args, "--dir"));
+    // declared before the index, so dropped after it is closed (Windows)
+    let _cleanup = (!args.iter().any(|a| a == "--keep")).then(|| Cleanup(tmp.clone()));
     let src = tmp.join("src");
     let ixd = tmp.join("fts");
     std::fs::create_dir_all(&src)?;
@@ -175,11 +177,15 @@ fn main() -> Result<()> {
             "incremental": inc, "noop": noop,
         }))?
     );
-    if !args.iter().any(|a| a == "--keep") {
-        drop(ix);
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
     Ok(())
+}
+
+struct Cleanup(PathBuf);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 fn tempfile_dir(d: Option<String>) -> PathBuf {

@@ -1,12 +1,14 @@
 //! Spike ⑤ benchmark. Prints JSON to stdout.
 //!
-//!   search-bench --lib data/synth/lib-50k --corpus data/corpus --work bench/tmp/search \
-//!                [--body-books 5000 --body-kb 120 --fts-body-books 1000 --iters 20]
+//!   search-bench --lib data/synth/lib-2k --corpus data/corpus --work bench/tmp/search \
+//!                [--body-books 5000 --body-kb 120 --fts-body-books 1000 --iters 20] [--keep]
+//!
+//! The indexes built in --work (100 MB+) are deleted at the end unless --keep.
 
 use anyhow::Result;
 use bs_search::{ms_since, synth_body, text::epub_text, Fts, Pools, Tv};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const META_QUERIES: &[&str] = &[
@@ -40,12 +42,29 @@ fn bench<T>(iters: usize, mut f: impl FnMut() -> Result<T>) -> Result<(T, f64, V
     Ok((first, first_ms, stats(v)))
 }
 
+/// Everything the bench writes into the work dir.
+const WORK_FILES: &[&str] = &["meta-trigram.db", "meta-unicode61.db", "meta-tantivy", "body-tantivy", "body-fts5-trigram.db"];
+
+/// Deletes the indexes on drop, so also when the bench fails half-way. Only
+/// our own names: --work may be a dir with other things in it.
+struct Cleanup<'a>(&'a Path);
+
+impl Drop for Cleanup<'_> {
+    fn drop(&mut self) {
+        for f in WORK_FILES {
+            let p = self.0.join(f);
+            let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        }
+        let _ = std::fs::remove_dir(self.0); // only if now empty
+    }
+}
+
 fn main() -> Result<()> {
-    let mut lib = PathBuf::from("data/synth/lib-50k");
+    let mut lib = PathBuf::from("data/synth/lib-2k");
     let mut corpus = PathBuf::from("data/corpus");
     let mut work = PathBuf::from("bench/tmp/search");
     let (mut body_books, mut body_kb, mut fts_body_books, mut iters) = (5000u64, 120usize, 1000u64, 20usize);
-    let mut skip_meta = false;
+    let (mut skip_meta, mut keep) = (false, false);
     let mut a = std::env::args().skip(1);
     while let Some(k) = a.next() {
         let mut v = || a.next().expect("value");
@@ -58,10 +77,13 @@ fn main() -> Result<()> {
             "--fts-body-books" => fts_body_books = v().parse()?,
             "--iters" => iters = v().parse()?,
             "--skip-meta" => skip_meta = true,
+            "--keep" => keep = true,
             o => anyhow::bail!("unknown arg {o}"),
         }
     }
     std::fs::create_dir_all(&work)?;
+    // declared before the indexes, so dropped after they are closed (Windows)
+    let _cleanup = (!keep).then(|| Cleanup(&work));
     let mut out = serde_json::Map::new();
     out.insert("bench".into(), json!("search"));
 
