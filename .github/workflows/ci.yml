@@ -30,17 +30,17 @@ jobs:
     # all pinned + sha256-checked by tools/corpus/fetch.py) and shared as an artifact.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: data/corpus
           key: corpus-${{ hashFiles('tools/corpus/manifest.toml', 'tools/corpus/fetch.py') }}
       - name: Fetch corpus-core
         run: python -I tools/corpus/fetch.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: corpus
           path: data/corpus
@@ -63,11 +63,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true        # app/public/foliate-js (pinned)
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -86,10 +86,10 @@ jobs:
         with:
           cache-on-failure: true   # keep the (slow) Windows build cached even when a bench step fails
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.20.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -104,7 +104,7 @@ jobs:
       - name: Fetch PDFium (pinned chromium/8179, sha256-checked)
         run: sh tools/pdfium/fetch.sh ${{ matrix.pdfium }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: corpus
           path: data/corpus
@@ -137,7 +137,7 @@ jobs:
             python -I bench/run.py --profile smoke --only app-startup,app-search,app-hl,app-scroll,app-reload,app-userdata
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: bench-${{ matrix.os }}
