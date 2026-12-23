@@ -36,7 +36,7 @@
 | N5 | ~~PDFium 二进制来源~~ ✅ 已定（2026-12-21）：开发用 bblanchon，公开发布前 CI 自建 | — | ADR-0008、D7 |
 | N6 | Calibre 自定义列在迁移后的形态（只读字段 vs 可编辑） | M2 | [requirements C8](requirements.md#4-文档之间的矛盾复核时发现) |
 | N7 | Google Books 共享 key 是否需要后端代理（会引入自有服务） | M2 | ADR-0022 |
-| N8 | 公开仓库的时间（M2 还是 1.0） | M2 前 | ADR-0015、D13 |
+| N8 | ~~公开仓库的时间（M2 还是 1.0）~~ ✅ 已定：仓库公开（William，2026-12-23） | — | ADR-0015、D10、D13 |
 | N9 | GPL-3.0-only 还是 or-later；CLA 形式 | 接受第一个外部贡献前 | ADR-0015、D13 |
 | N10 | 首页在 v1 的内容（去掉“今日回顾”后是否还默认显示） | M3 | [ADR-0023](adr/0023-product-ui-batch-review.md) |
 | N11 | 多个 Calibre 书库：一次合并 vs 分次迁移到同一书库 | M2 | ADR-0023、D15 |
