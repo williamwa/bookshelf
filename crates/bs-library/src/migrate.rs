@@ -1459,8 +1459,8 @@ struct Ctx<'a> {
     pay: &'a JobPayload,
 }
 
-/// New books per worker that share one durability barrier.
-const NEW_BATCH: usize = 16;
+/// New books per worker that share one durability barrier (import too).
+pub(crate) const NEW_BATCH: usize = 16;
 
 /// A new book moved into `books/` (marker still in place), not committed yet.
 struct StagedNew {

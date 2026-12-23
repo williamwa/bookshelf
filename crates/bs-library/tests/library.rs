@@ -278,6 +278,9 @@ fn batch_edit_cover_restore_undo() {
     let mut ids = lib.index().unwrap().ids.clone();
     ids.sort();
     assert!(ids.len() >= 5, "{ids:?}");
+    // books with authors (the trash check below wants them); ids follow import scheduling
+    ids.retain(|&i| !lib.book(i).unwrap().authors.is_empty());
+    assert!(ids.len() >= 4, "{ids:?}");
     let ids = &ids[..4];
     let snap = |lib: &Library| ids.iter().map(|&i| serde_json::to_value(lib.book(i).unwrap()).unwrap()).collect::<Vec<_>>();
     // modified_at moves on every change, trash_path is kept after a restore; compare metadata only
