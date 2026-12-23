@@ -4,7 +4,7 @@
 # Kills the app after BS_APP_TIMEOUT seconds (default 120) if it hangs.
 set -eu
 mode=$1; out=$2; shift 2
-bin=${BS_APP_BIN:-target/release/bookshelf-app}
+bin=${BS_APP_BIN:-target/release/shelfmere}
 [ -x "$bin" ] || bin="$bin.exe"
 rm -f "$out"
 t0=$(python3 -I -c 'import time;print(int(time.time()*1000))')

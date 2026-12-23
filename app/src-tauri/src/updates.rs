@@ -3,7 +3,7 @@
 //!
 //! - compile time: `BS_UPDATER_PUBKEY` (contents of the `.key.pub` file from
 //!   `tauri signer generate`) and `BS_UPDATER_ENDPOINT`, e.g.
-//!   `https://github.com/<owner>/bookshelf/releases/download/updater-{{channel}}/latest.json`
+//!   `https://github.com/<owner>/shelfmere/releases/download/updater-{{channel}}/latest.json`
 //!   (`{{channel}}` → `stable` | `beta`; `{{target}}`, `{{arch}}`,
 //!   `{{current_version}}` are filled in by the plugin), or
 //! - a `plugins.updater` block (`pubkey`, `endpoints`) in `tauri.conf.json`.

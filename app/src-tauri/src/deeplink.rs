@@ -1,5 +1,7 @@
-//! `bookshelf://` back-links (written by notes export, `bs_send::notes::backlink`):
-//! `bookshelf://open?book=<uuid>&loc=<percent-encoded epubcfi>`.
+//! `shelfmere://` back-links (written by notes export, `bs_send::notes::backlink`):
+//! `shelfmere://open?book=<uuid>&loc=<percent-encoded epubcfi>`.
+//! Notes exported before the rename carry the same links as `bookshelf://…`: that
+//! scheme stays registered (tauri.conf.json) and means exactly the same.
 //!
 //! URLs arrive from `tauri-plugin-deep-link` (macOS: Apple Events; Windows/Linux:
 //! argv of a fresh launch, forwarded to the running app by single-instance).
@@ -15,12 +17,13 @@ use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-pub const SCHEME: &str = "bookshelf";
+/// The scheme we write, then the ones we only read (the app was called Bookshelf until 2026-12).
+pub const SCHEMES: [&str; 2] = ["shelfmere", "bookshelf"];
 const MAX_URL: usize = 4096;
 const MAX_BOOK: usize = 64;
 const MAX_LOC: usize = 2048;
 
-/// A parsed `bookshelf://open` link.
+/// A parsed `shelfmere://open` link.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Link {
     pub book: String,
@@ -30,9 +33,9 @@ pub struct Link {
 /// Why a URL was not accepted.
 #[derive(Debug, PartialEq)]
 pub enum Reject {
-    /// Not a `bookshelf:` URL at all (e.g. a file the OS asked us to open): ignored silently.
+    /// Not a `shelfmere:` URL at all (e.g. a file the OS asked us to open): ignored silently.
     Foreign,
-    /// A `bookshelf:` URL we don't accept: reported to the user.
+    /// A `shelfmere:` URL we don't accept: reported to the user.
     Invalid(&'static str),
 }
 
@@ -46,14 +49,15 @@ fn valid_loc(s: &str) -> bool {
     s.len() <= MAX_LOC && s.starts_with("epubcfi(") && s.ends_with(')') && !s.chars().any(char::is_control)
 }
 
-/// Parse `bookshelf://open?book=<uuid>[&loc=<cfi>]`. Anything else is rejected.
+/// Parse `shelfmere://open?book=<uuid>[&loc=<cfi>]`. Anything else is rejected.
 pub fn parse(raw: &str) -> Result<Link, Reject> {
-    let ours = |why| if raw.get(..SCHEME.len() + 1).is_some_and(|p| p.eq_ignore_ascii_case("bookshelf:")) { Reject::Invalid(why) } else { Reject::Foreign };
+    let is_ours = raw.split_once(':').is_some_and(|(s, _)| SCHEMES.iter().any(|x| s.eq_ignore_ascii_case(x)));
+    let ours = |why| if is_ours { Reject::Invalid(why) } else { Reject::Foreign };
     if raw.len() > MAX_URL {
         return Err(ours("too long"));
     }
     let u = url::Url::parse(raw).map_err(|_| ours("malformed"))?;
-    if u.scheme() != SCHEME {
+    if !SCHEMES.contains(&u.scheme()) {
         return Err(Reject::Foreign);
     }
     if !u.host_str().is_some_and(|h| h.eq_ignore_ascii_case("open")) || !(u.path().is_empty() || u.path() == "/") {
@@ -83,7 +87,7 @@ pub fn parse(raw: &str) -> Result<Link, Reject> {
     Ok(Link { book, loc })
 }
 
-/// What the UI gets from [`deeplink_take`]: a link, or an error code for a rejected `bookshelf:` URL.
+/// What the UI gets from [`deeplink_take`]: a link, or an error code for a rejected `shelfmere:` URL.
 #[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum Pending {
@@ -137,7 +141,7 @@ pub fn install<R: Runtime>(app: &tauri::App<R>, bench: bool) {
     #[cfg(any(windows, target_os = "linux"))]
     if !bench {
         if let Err(e) = app.deep_link().register_all() {
-            eprintln!("[deeplink] register {SCHEME}:// failed: {e}");
+            eprintln!("[deeplink] register {SCHEMES:?} failed: {e}");
         }
     }
     #[cfg(not(any(windows, target_os = "linux")))]
@@ -198,15 +202,31 @@ mod tests {
         assert_eq!(parse(&backlink(uuid, cfi)), ok(uuid, Some(cfi)));
         assert_eq!(parse(&backlink(uuid, "")), ok(uuid, None));
         assert_eq!(parse(&backlink("f1a2b", "epubcfi(/6/2!/4:0)")), ok("f1a2b", Some("epubcfi(/6/2!/4:0)")));
-        assert_eq!(parse("bookshelf://open?book=u-1&loc=epubcfi%28%2F6%2F4%21%2F4%3A0%29"), ok("u-1", Some("epubcfi(/6/4!/4:0)")));
-        assert_eq!(parse("bookshelf://open/?book=u-1"), ok("u-1", None));
-        assert_eq!(parse("BOOKSHELF://OPEN?book=u-1"), ok("u-1", None)); // scheme and action are case-insensitive
-        assert_eq!(parse("bookshelf://open?book=u-1&loc="), ok("u-1", None));
+        assert_eq!(parse("shelfmere://open?book=u-1&loc=epubcfi%28%2F6%2F4%21%2F4%3A0%29"), ok("u-1", Some("epubcfi(/6/4!/4:0)")));
+        assert_eq!(parse("shelfmere://open/?book=u-1"), ok("u-1", None));
+        assert_eq!(parse("SHELFMERE://OPEN?book=u-1"), ok("u-1", None)); // scheme and action are case-insensitive
+        assert_eq!(parse("shelfmere://open?book=u-1&loc="), ok("u-1", None));
+    }
+
+    #[test]
+    fn links_from_before_the_rename_still_open() {
+        let uuid = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+        assert_eq!(parse(&format!("bookshelf://open?book={uuid}&loc=epubcfi%28%2F6%2F4%21%2F4%3A0%29")), ok(uuid, Some("epubcfi(/6/4!/4:0)")));
+        assert_eq!(parse("BOOKSHELF://OPEN?book=u-1"), ok("u-1", None));
+        assert!(matches!(parse("bookshelf://delete?book=u-1"), Err(Reject::Invalid(_))));
+        assert!(matches!(parse("bookshelf://open?book=../../etc/passwd"), Err(Reject::Invalid(_))));
+    }
+
+    /// The OS hands us a link only if its scheme is registered.
+    #[test]
+    fn every_scheme_is_registered() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["plugins"]["deep-link"]["desktop"]["schemes"], serde_json::json!(SCHEMES));
     }
 
     #[test]
     fn ignores_other_schemes() {
-        for u in ["file:///Users/x/book.epub", "https://example.com/open?book=u-1", "bookshelfx://open?book=u-1", "", "not a url", "/etc/passwd"] {
+        for u in ["file:///Users/x/book.epub", "https://example.com/open?book=u-1", "shelfmerex://open?book=u-1", "bookshelfx://open?book=u-1", "", "not a url", "/etc/passwd"] {
             assert_eq!(parse(u), Err(Reject::Foreign), "{u}");
         }
     }
@@ -214,41 +234,41 @@ mod tests {
     #[test]
     fn rejects_everything_else() {
         let bad = [
-            "bookshelf://delete?book=u-1",
-            "bookshelf://open/../../etc?book=u-1",
-            "bookshelf://open/x?book=u-1",
-            "bookshelf:open?book=u-1",
-            "bookshelf:///open?book=u-1",
-            "bookshelf://open",
-            "bookshelf://open?",
-            "bookshelf://open?book=",
-            "bookshelf://open?loc=epubcfi(/6/2)",
-            "bookshelf://open?book=u-1&book=u-2",
-            "bookshelf://open?book=u-1&loc=epubcfi(/6/2)&loc=epubcfi(/6/4)",
-            "bookshelf://open?book=u-1&path=/etc/passwd",
-            "bookshelf://open?book=u-1&cmd=rm",
-            "bookshelf://open?book=../../etc/passwd",
-            "bookshelf://open?book=%2Fetc%2Fpasswd",
-            "bookshelf://open?book=C:%5Cwin",
-            "bookshelf://open?book=id:12",
-            "bookshelf://open?book=u%201",
-            "bookshelf://open?book=u-1%00",
-            "bookshelf://open?book=u-1&loc=/etc/passwd",
-            "bookshelf://open?book=u-1&loc=javascript:alert(1)",
-            "bookshelf://open?book=u-1&loc=epubcfi(/6/2",
-            "bookshelf://open?book=u-1&loc=epubcfi(/6/2%0A)",
-            "bookshelf://open?book=u-1#frag",
-            "bookshelf://user:pw@open?book=u-1",
-            "bookshelf://open:80?book=u-1",
+            "shelfmere://delete?book=u-1",
+            "shelfmere://open/../../etc?book=u-1",
+            "shelfmere://open/x?book=u-1",
+            "shelfmere:open?book=u-1",
+            "shelfmere:///open?book=u-1",
+            "shelfmere://open",
+            "shelfmere://open?",
+            "shelfmere://open?book=",
+            "shelfmere://open?loc=epubcfi(/6/2)",
+            "shelfmere://open?book=u-1&book=u-2",
+            "shelfmere://open?book=u-1&loc=epubcfi(/6/2)&loc=epubcfi(/6/4)",
+            "shelfmere://open?book=u-1&path=/etc/passwd",
+            "shelfmere://open?book=u-1&cmd=rm",
+            "shelfmere://open?book=../../etc/passwd",
+            "shelfmere://open?book=%2Fetc%2Fpasswd",
+            "shelfmere://open?book=C:%5Cwin",
+            "shelfmere://open?book=id:12",
+            "shelfmere://open?book=u%201",
+            "shelfmere://open?book=u-1%00",
+            "shelfmere://open?book=u-1&loc=/etc/passwd",
+            "shelfmere://open?book=u-1&loc=javascript:alert(1)",
+            "shelfmere://open?book=u-1&loc=epubcfi(/6/2",
+            "shelfmere://open?book=u-1&loc=epubcfi(/6/2%0A)",
+            "shelfmere://open?book=u-1#frag",
+            "shelfmere://user:pw@open?book=u-1",
+            "shelfmere://open:80?book=u-1",
         ];
         for u in bad {
             assert!(matches!(parse(u), Err(Reject::Invalid(_))), "{u} -> {:?}", parse(u));
         }
-        let long = format!("bookshelf://open?book={}", "a".repeat(MAX_BOOK + 1));
+        let long = format!("shelfmere://open?book={}", "a".repeat(MAX_BOOK + 1));
         assert!(matches!(parse(&long), Err(Reject::Invalid(_))));
-        let long = format!("bookshelf://open?book=u-1&loc=epubcfi({})", "a".repeat(MAX_LOC));
+        let long = format!("shelfmere://open?book=u-1&loc=epubcfi({})", "a".repeat(MAX_LOC));
         assert!(matches!(parse(&long), Err(Reject::Invalid(_))));
-        let huge = format!("bookshelf://open?book=u-1&x={}", "a".repeat(MAX_URL));
+        let huge = format!("shelfmere://open?book=u-1&x={}", "a".repeat(MAX_URL));
         assert_eq!(parse(&huge), Err(Reject::Invalid("too long")));
     }
 }

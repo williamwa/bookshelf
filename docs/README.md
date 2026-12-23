@@ -1,4 +1,6 @@
-# Bookshelf 文档索引
+# Shelfmere 文档索引
+
+> 产品名 **Shelfmere**，中文名**书屿**；原名 Bookshelf，2026-12-23 改名。历史文档（M0-REPORT、M1–M3-PROGRESS、archive、adr）保留当时的叫法。为了不丢用户数据，应用标识、数据目录、书库内的 `.bookshelf/` 等仍用旧名，清单见 [architecture.md §改名后保留的旧标识](architecture.md#改名后保留的旧标识)。
 
 > 2026-12-21 重组。原 `docs/DESIGN.md` 已原样移到 [archive/DESIGN-v0.1.md](archive/DESIGN-v0.1.md)（保留 git 历史），内容拆分到下列文档；文件头有逐节对照表。
 > 写作顺序遵循“先总体，再细节”：愿景 → 需求 → 架构 → 决定 → 计划 → 风险。

@@ -52,7 +52,7 @@ const fmt = n => fmtNum(Number(n || 0))
 
 function markOnboarded() { try { localStorage.setItem('bs-onboarded', '1') } catch {} }
 function finish(to = ['home', {}]) { markOnboarded(); set({ onboarded: true }); nav(...to) }
-// New empty Bookshelf library (M2 slice 1): pick folder → create → switch → land in the (empty) library view.
+// New empty Shelfmere library (M2 slice 1): pick folder → create → switch → land in the (empty) library view.
 function newLib() { createLib().then(e => { if (e) { markOnboarded(); set({ onboarded: true }); nav('library', { filter: 'all' }) } }) }
 function skip() { markOnboarded(); set({ onboarded: true }); nav('library', { filter: 'all' }) }
 
@@ -125,14 +125,14 @@ export function Onboarding() {
   return <div className="ob">
     <div className="ob-tb" data-tauri-drag-region>
       {isMac && <div style={{ width: 64, flex: 'none' }} data-tauri-drag-region />}
-      <span data-tauri-drag-region>{t('Bookshelf · 欢迎')}</span>
+      <span data-tauri-drag-region>{t('书屿 · 欢迎')}</span>
       <span className="sp" data-tauri-drag-region />
       <button className="tbb" title={t('切换主题')} onClick={toggleTheme}><Svg n={theme === 'dark' || document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'} />{t('主题')}</button>
       <button className="tbb" title={t('跳过向导，直接进入书库')} onClick={skip}>{t('跳过')}</button>
     </div>
     <div className="ob-wrap">
       <nav className="steps">
-        <div className="brand"><span className="logo"><Svg n="book" /></span>Bookshelf</div>
+        <div className="brand"><img className="logo" src="/mark.svg" alt="" />{t('书屿')}</div>
         {STEPS().map((n, i) => {
           const locked = started && i < 4
           const c = i === step ? 'on' : i < step ? 'done' + (locked ? ' locked' : '') : ''
@@ -150,7 +150,7 @@ export function Onboarding() {
 function Welcome({ detected, setDetected, LIBS, real, next }) {
   const scanning = detected === null, L = LIBS[0]
   return <>
-    <h1>{t('欢迎使用 Bookshelf')}</h1>
+    <h1>{t('欢迎使用书屿')}</h1>
     <p className="lead">{t('一个安静、快速的书房。先把你的书搬进来。')}</p>
     <div className="scan">
       {scanning ? <><span className="ob-spin" />{t('正在查找已有的 Calibre 书库…')}</>
@@ -172,7 +172,7 @@ function Welcome({ detected, setDetected, LIBS, real, next }) {
         <span className="spacer" />
         <span className="lnk" onClick={() => toast(t('本构建中书库路径由环境变量 BS_LIB 指定；文件夹选择器开发中'), { icon: 'folder' })}>{t('书库在别处…')}</span>
       </div>
-      <div className="note-callout"><b>{t('不确定？')}</b>{t('Bookshelf 以只读方式附加 Calibre 书库，Calibre 照常可用。两边可以并行用一段时间，满意再离开。')}</div>
+      <div className="note-callout"><b>{t('不确定？')}</b>{t('书屿以只读方式附加 Calibre 书库，Calibre 照常可用。两边可以并行用一段时间，满意再离开。')}</div>
     </> : <>
       <div className="card detect">
         <div className="big"><Svg n="folder" /></div>
@@ -192,7 +192,7 @@ function ChooseLibs({ LIBS, libs, setLibs, selLibs, B, anyDemo, prev, next }) {
   const tot = +selLibs.reduce((a, l) => a + l.size, 0).toFixed(1)
   return <>
     <h1>{t('选择要迁移的书库')}</h1>
-    <p className="lead">{fill(t('勾选多个时，会合并为一个 Bookshelf 书库；来源会记录为标签 {tag}，重复的书自动合并。'), { tag: <span className="mono">{t('来源/书库名')}</span> })}</p>
+    <p className="lead">{fill(t('勾选多个时，会合并为一个书屿书库；来源会记录为标签 {tag}，重复的书自动合并。'), { tag: <span className="mono">{t('来源/书库名')}</span> })}</p>
     <div className="libs">
       {LIBS.map((l, i) => <div key={i} className={'lib' + (libs[i] ? ' on' : '')} onClick={() => setLibs(v => v.map((x, j) => j === i ? !x : x))}>
         <span className="cb"><Svg n="check" /></span>
@@ -221,13 +221,13 @@ function Mode({ prev, next }) {
       <button className="opt on">
         <span className="rec">{t('推荐')}</span><span className="ic"><Svg n="link" /></span>
         <h4>{t('只读附加')}</h4>
-        <p>{t('不复制文件，Bookshelf 只读地使用 Calibre 文件夹里的书和 metadata.db。在 Calibre 里的改动会自动同步过来。')}</p>
+        <p>{t('不复制文件，书屿只读地使用 Calibre 文件夹里的书和 metadata.db。在 Calibre 里的改动会自动同步过来。')}</p>
         <ul><li>{t('几乎不占额外空间（仅缩略图与索引）')}</li><li>{t('几秒即可开始使用')}</li><li>{t('以后可随时一键“收进书库”')}</li></ul>
       </button>
       <button className="opt" onClick={() => wip(t('导入副本'))}>
         <span className="rec wip">{t('开发中')}</span><span className="ic"><Svg n="copy" /></span>
         <h4>{t('导入副本')}</h4>
-        <p>{t('Bookshelf 拥有一份独立副本，Calibre 保持原样，两边互不影响。')}</p>
+        <p>{t('书屿拥有一份独立副本，Calibre 保持原样，两边互不影响。')}</p>
         <ul><li>{t('需要与书库同等的额外空间')}</li><li>{t('复制在后台进行，不用等')}</li><li>{t('以后可安全卸载 Calibre')}</li></ul>
       </button>
     </div>
@@ -238,7 +238,7 @@ function Mode({ prev, next }) {
     </div>
     <h3>{t('附加的 Calibre 书库')}</h3>
     <div className="loc"><div className="field mono">{isTauri ? '$BS_LIB' : t('~/Calibre 书库')}</div><button className="btn sm" onClick={() => wip(t('更改书库位置'))}>{t('更改…')}</button></div>
-    <p className="hint">{fill(t('本构建中书库目录由环境变量 {var} 配置。Bookshelf 自己的数据（阅读进度、笔记、缩略图）存放在独立的数据目录，不写入 Calibre 文件夹。'), { var: <span className="mono">BS_LIB</span> })}</p>
+    <p className="hint">{fill(t('本构建中书库目录由环境变量 {var} 配置。书屿自己的数据（阅读进度、笔记、缩略图）存放在独立的数据目录，不写入 Calibre 文件夹。'), { var: <span className="mono">BS_LIB</span> })}</p>
     <div className="actions"><button className="btn" onClick={prev}>{t('← 返回')}</button><span className="spacer" /><button className="btn pri" onClick={next}>{t('继续')}</button></div>
   </>
 }
@@ -283,7 +283,7 @@ function Mapping({ annots, setAnnots, myatoms, setMyatoms, B, prev, start }) {
       <summary><Svg n="chev" className="chev" />{t('其他')}<span className="sum">{t('插件数据、设备、偏好')}</span></summary>
       <div className="row"><Svg n="info" className="i-info" /><div style={{ flex: 1 }}>{t('插件数据（Goodreads Sync、Count Pages）')}<div className="meta">{t('插件写入自定义列的数据会迁移；插件本身的设置不会迁移')}</div></div></div>
       <div className="row"><Svg n="info" className="i-info" /><div style={{ flex: 1 }}>{t('设备与发送设置')}<div className="meta">{t('已识别 Kindle Paperwhite（上次连接 12-14）；插入时会自动以“已同步的书”状态识别')}</div></div></div>
-      <div className="row"><Svg n="info" className="i-info" /><div style={{ flex: 1 }}>{t('转换偏好、元数据下载源、列布局')}<div className="meta">{t('Bookshelf 使用自己的默认值，不迁移')}</div></div></div>
+      <div className="row"><Svg n="info" className="i-info" /><div style={{ flex: 1 }}>{t('转换偏好、元数据下载源、列布局')}<div className="meta">{t('书屿使用自己的默认值，不迁移')}</div></div></div>
     </details>
     <p className="hint">{t('映射预览为演示数据：当前构建只读使用 Calibre 的标准字段，自定义列映射将在后续版本生效。')}</p>
     <div className="actions">
@@ -345,6 +345,6 @@ function Report({ B, selLibs }) {
         <span className="go lnk" onClick={() => finish(['library', { filter: 'inbox' }])}>{t('在 待整理 中查看 →')}</span></div>
     </div>
     <p className="hint">{t('这份报告随时可以在 命令面板 → “重新运行迁移向导” 中再次打开。')}</p>
-    <div className="actions"><span className="spacer" /><button className="btn pri" onClick={() => finish()} autoFocus>{t('进入 Bookshelf')}</button></div>
+    <div className="actions"><span className="spacer" /><button className="btn pri" onClick={() => finish()} autoFocus>{t('进入书屿')}</button></div>
   </>
 }

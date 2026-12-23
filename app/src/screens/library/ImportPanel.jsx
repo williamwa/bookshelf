@@ -1,5 +1,5 @@
-// Import (F-201, UI.md §4.7): real preview → import job → progress, into the active Bookshelf library.
-// Calibre libraries and plain folders are read-only: the panel says so and offers to create a Bookshelf library.
+// Import (F-201, UI.md §4.7): real preview → import job → progress, into the active Shelfmere library.
+// Calibre libraries and plain folders are read-only: the panel says so and offers to create a Shelfmere library.
 // Paths come from drag-drop (full paths in the app), the native file/folder picker, or `files` props.
 // The TXT chapter-split preview below is still a demo on sample text.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -117,10 +117,10 @@ function ReadOnly({ lib, libs, paths }) {
   return <div className="lib-imp-ro">
     <Icon name="lib" style={{ width: 32, height: 32, color: 'var(--accent)' }} />
     <b>{t('「{name}」是只读的{kind}', { name: lib?.name || '', kind: KIND[lib?.kind] || '' })}</b>
-    <p className="muted">{t('Bookshelf 不会在 Calibre 书库或普通文件夹里写入任何文件。要导入书，请新建一个 Bookshelf 书库（或切换到已有的）——之后可以把 Calibre 书库也迁移过来。')}</p>
+    <p className="muted">{t('书屿不会在 Calibre 书库或普通文件夹里写入任何文件。要导入书，请新建一个书屿书库（或切换到已有的）——之后可以把 Calibre 书库也迁移过来。')}</p>
     <div className="acts">
-      {lib?.kind === 'calibre' && <button className="btn primary" onClick={() => openOverlay('migrate', { source: lib.path })}><Icon name="import" />{t('迁移到 Bookshelf 书库…')}</button>}
-      <button className={'btn' + (lib?.kind === 'calibre' ? '' : ' primary')} onClick={create}><Icon name="plus" />{t('新建 Bookshelf 书库…')}</button>
+      {lib?.kind === 'calibre' && <button className="btn primary" onClick={() => openOverlay('migrate', { source: lib.path })}><Icon name="import" />{t('迁移到书屿书库…')}</button>}
+      <button className={'btn' + (lib?.kind === 'calibre' ? '' : ' primary')} onClick={create}><Icon name="plus" />{t('新建书屿书库…')}</button>
       {shelves.map(l => <button key={l.id} className="btn" onClick={() => go(l.id)}>{t('切换到「{name}」', { name: l.name })}</button>)}
       <button className="btn" onClick={closeOverlay}>{t('取消')}</button>
     </div>

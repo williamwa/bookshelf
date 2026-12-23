@@ -4,7 +4,7 @@
 //! * Lookup by ISBN first, then title + author.
 //! * Only the ISBN, title and author are ever sent; nothing about the user.
 //! * HTTP runs in Rust (the webview's CSP allows no remote hosts): rustls
-//!   with the WebPKI roots, a generic `Bookshelf/<version>` User-Agent,
+//!   with the WebPKI roots, a generic `Shelfmere/<version>` User-Agent,
 //!   per-host rate limiting, timeouts, a size cap and a 7-day response cache.
 //! * Everything network-facing sits behind the [`Http`] trait, so tests run
 //!   on recorded fixtures without touching the network.
@@ -18,7 +18,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const USER_AGENT: &str = concat!("Bookshelf/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("Shelfmere/", env!("CARGO_PKG_VERSION"));
 const MAX_BODY: u64 = 10 << 20;
 
 // ------------------------------------------------------------------ types
@@ -31,7 +31,7 @@ pub struct Query {
     pub authors: Vec<String>,
 }
 
-/// One book record from a provider, in Bookshelf's field shapes.
+/// One book record from a provider, in Shelfmere's field shapes.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Candidate {
     /// "openlibrary" | "google"
@@ -617,7 +617,7 @@ mod tests {
         assert_eq!(enc("三体 a&b"), "%E4%B8%89%E4%BD%93+a%26b");
         assert_eq!(strip_key("https://x/v?q=a&key=SECRET&n=1"), "https://x/v?q=a&n=1");
         assert_eq!(host_of("https://user@Covers.OpenLibrary.org:443/b/id/1-L.jpg").as_deref(), Some("covers.openlibrary.org"));
-        assert!(USER_AGENT.starts_with("Bookshelf/"));
+        assert!(USER_AGENT.starts_with("Shelfmere/"));
     }
 
     #[test]

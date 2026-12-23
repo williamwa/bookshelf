@@ -1,4 +1,4 @@
-//! Bookshelf's own library (M2, F-201): `library.db` + a managed folder.
+//! Shelfmere's own library (M2, F-201): `library.db` + a managed folder.
 //!
 //! ```text
 //! <root>/
@@ -140,7 +140,7 @@ pub(crate) fn take_lock(root: &Path) -> Result<File> {
     let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)?;
     match lock.try_lock() {
         Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => bail!("library is open in another Bookshelf window or process ({})", lock_path.display()),
+        Err(std::fs::TryLockError::WouldBlock) => bail!("library is open in another Shelfmere window or process ({})", lock_path.display()),
         Err(std::fs::TryLockError::Error(e)) => return Err(e).context("lock library"),
     }
     let _ = lock.set_len(0);
@@ -164,7 +164,7 @@ impl Library {
             anyhow::ensure!(root.is_dir(), "{} is not a directory", root.display());
             let nonempty = std::fs::read_dir(root)?.flatten().any(|e| !e.file_name().to_string_lossy().starts_with('.'));
             if is_library(root) {
-                bail!("{} already is a Bookshelf library", root.display());
+                bail!("{} already is a Shelfmere library", root.display());
             }
             anyhow::ensure!(!nonempty, "{} is not empty; choose an empty or new folder", root.display());
             anyhow::ensure!(!root.join("metadata.db").exists(), "{} is a Calibre library", root.display());
@@ -187,7 +187,7 @@ impl Library {
 
     /// Open an existing library: take the writer lock, migrate, recover.
     pub fn open(root: &Path, opts: Options) -> Result<Library> {
-        anyhow::ensure!(is_library(root), "{} is not a Bookshelf library", root.display());
+        anyhow::ensure!(is_library(root), "{} is not a Shelfmere library", root.display());
         let lock = take_lock(root)?;
         let mut c = open_conn(&root.join(DB_NAME), opts.durability)?;
         // an empty file (truncated, or replaced) is not a fresh library: never migrate it into one and show 0 books

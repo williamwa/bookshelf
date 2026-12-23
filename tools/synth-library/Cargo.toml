@@ -1,6 +1,6 @@
 [package]
 name = "synth-library"
-description = "Synthetic Calibre library generator (Bookshelf M0)"
+description = "Synthetic Calibre library generator (Shelfmere M0)"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

@@ -1,4 +1,4 @@
-// 书库体检 (F-212): Settings › 书库 › 维护. Examine the active Bookshelf library, tick fixes, apply them
+// 书库体检 (F-212): Settings › 书库 › 维护. Examine the active Shelfmere library, tick fixes, apply them
 // (each one logged in .bookshelf/reports/), or rebuild library.db from the books' metadata.opf.
 import { useState } from 'react'
 import { toast } from '../../ui/kit.jsx'

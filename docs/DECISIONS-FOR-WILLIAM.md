@@ -22,7 +22,7 @@
 
 ### D3 ↺ 首次打开时，对 Calibre 书库默认做什么？ — ✅ 已回答（2026-12-21）：选 a
 - **矛盾**：DESIGN 说先只读挂载；FEATURES §10 #3 和原型说默认复制迁移。
-- **选项**：a) 默认只读挂载（秒开，不复制），“迁移为 Bookshelf 书库”是之后的单独动作；b) 默认复制迁移。
+- **选项**：a) 默认只读挂载（秒开，不复制），“迁移为 Shelfmere 书库”是之后的单独动作；b) 默认复制迁移。
 - **决定 a**（与推荐一致；改变了 FEATURES §10 #3 原来的“默认复制迁移”）。复制 1 万本书要几分钟、占双倍空间（Windows 上没有免空间复制），与“1 秒打开你的 Calibre 书库”的承诺冲突；挂载对书库零风险。
 - ADR-0009
 
@@ -47,7 +47,7 @@
 - ADR-0019、[real-world-setup §1](real-world-setup.md#1-测试设备)
 
 ### D10 GitHub 组织 / 仓库放在哪里？ — ✅ 已回答（2026-12-21）
-- **决定**：仓库放在 William 的个人账号下（`williamwa/bookshelf`，私有），暂不建组织。
+- **决定**：仓库放在 William 的个人账号下（`williamwa/shelfmere`，私有），暂不建组织。
 - 后果：CI 可以立即运行。以后若公开仓库或需要多人权限、组织级签名密钥，再迁到组织（GitHub 支持转移仓库并保留重定向）。
 - （原推荐是现在就建组织。）
 
@@ -88,7 +88,7 @@
 - ADR-0013
 
 ### D12 myatoms 的 API 现在支持什么？
-- Bookshelf 推送高亮需要：按外部 ID 幂等写入、删除、来源信息（书名、位置、回链）、令牌登录。本仓库里没有 myatoms 的 API 文档，我无法核实。
+- Shelfmere 推送高亮需要：按外部 ID 幂等写入、删除、来源信息（书名、位置、回链）、令牌登录。本仓库里没有 myatoms 的 API 文档，我无法核实。
 - **问题**：这些现在有吗？没有的话谁来补、什么时候？
 - **推荐**：v1 只做单向推送；如果 M3 前 API 没准备好，v1 先只提供 Markdown/JSON 导出。
 - ADR-0018
@@ -109,8 +109,8 @@
 ### D16 自动更新：需要你提供签名密钥和发布地址（F-211，脚手架已就绪）
 代码已接好 `tauri-plugin-updater`，但**没有配置时完全不启用**（插件不注册，设置页显示“未配置”，自动检查开关不可用）。要启用，需要你做这几件事：
 1. **生成 minisign 密钥对**（只做一次，在你自己的机器上）：
-   `cd app && pnpm tauri signer generate -w ~/.tauri/bookshelf.key`
-   会得到私钥 `~/.tauri/bookshelf.key`（带密码）和公钥 `~/.tauri/bookshelf.key.pub`。**私钥丢了就再也不能给已安装的用户推更新**，请离线备份。
+   `cd app && pnpm tauri signer generate -w ~/.tauri/shelfmere.key`
+   会得到私钥 `~/.tauri/shelfmere.key`（带密码）和公钥 `~/.tauri/shelfmere.key.pub`。**私钥丢了就再也不能给已安装的用户推更新**，请离线备份。
 2. **私钥放进 CI secret**（GitHub Actions → Settings → Secrets）：
    - `TAURI_SIGNING_PRIVATE_KEY`：私钥文件内容（或路径）；
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`：生成时设的密码。
@@ -119,7 +119,7 @@
    - 或在 `app/src-tauri/tauri.conf.json` 写 `"plugins": { "updater": { "pubkey": "…", "endpoints": ["https://…/{{channel}}/latest.json"] } }`。
 4. **打开更新包产物**：发布构建时在 `tauri.conf.json` 的 `bundle` 里加 `"createUpdaterArtifacts": true`（没有私钥时打开会让构建失败，所以现在没开）。构建会额外产出 `.app.tar.gz`（macOS）、`.nsis.zip` 或 `-setup.exe`（Windows）、`.AppImage`（Linux）以及对应的 `.sig`。
 5. **托管更新清单**（推荐 GitHub Releases，免费）：每个通道一个固定 tag 的 release（例如 `updater-stable`、`updater-beta`），里面放 `latest.json`，地址形如
-   `https://github.com/<owner>/bookshelf/releases/download/updater-{{channel}}/latest.json`。
+   `https://github.com/<owner>/shelfmere/releases/download/updater-{{channel}}/latest.json`。
    `latest.json` 格式（静态 JSON；`signature` 是对应 `.sig` 文件的**内容**）：
    ```json
    {
@@ -127,10 +127,10 @@
      "notes": "更新说明（可选）",
      "pub_date": "2027-01-15T12:00:00Z",
      "platforms": {
-       "darwin-aarch64": { "signature": "<.app.tar.gz.sig 的内容>", "url": "https://github.com/<owner>/bookshelf/releases/download/v0.3.0/Bookshelf_aarch64.app.tar.gz" },
-       "darwin-x86_64":  { "signature": "…", "url": "…/Bookshelf_x64.app.tar.gz" },
-       "windows-x86_64": { "signature": "…", "url": "…/Bookshelf_0.3.0_x64-setup.exe" },
-       "linux-x86_64":   { "signature": "…", "url": "…/Bookshelf_0.3.0_amd64.AppImage" }
+       "darwin-aarch64": { "signature": "<.app.tar.gz.sig 的内容>", "url": "https://github.com/<owner>/shelfmere/releases/download/v0.3.0/Shelfmere_aarch64.app.tar.gz" },
+       "darwin-x86_64":  { "signature": "…", "url": "…/Shelfmere_x64.app.tar.gz" },
+       "windows-x86_64": { "signature": "…", "url": "…/Shelfmere_0.3.0_x64-setup.exe" },
+       "linux-x86_64":   { "signature": "…", "url": "…/Shelfmere_0.3.0_amd64.AppImage" }
      }
    }
    ```

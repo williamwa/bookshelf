@@ -27,7 +27,7 @@
 | F-108 | 阅读排版（两种模式、四种主题）、目录、书签、脚注、书内搜索 | P0 | §3.5 |
 | F-109 | 高亮、批注、书签；重开后精确恢复；笔记面板 | P0 | §3.6 |
 | F-110 | 笔记导出 Markdown / JSON | P0 | §3.6 |
-| F-111 | Bookshelf 自己的数据（进度、高亮、缩略图）存在 Calibre 目录之外的 sidecar 库 | P0 | DESIGN §3.4 |
+| F-111 | Shelfmere 自己的数据（进度、高亮、缩略图）存在 Calibre 目录之外的 sidecar 库 | P0 | DESIGN §3.4 |
 | F-112 | 书内脚本禁用：严格 CSP（WebKit 上 iframe sandbox 无效，见 ADR-0020） | P0 | M0 报告 §4.7 |
 | F-113 | 中英文界面 | P1 | §10 #9 |
 
@@ -35,8 +35,8 @@
 
 | ID | 需求 | 优先级 |
 |---|---|---|
-| F-201 | 新建 Bookshelf 书库；导入文件（拖放、选择、文件夹递归、ZIP）；**默认复制进书库**（见 ADR-0011） | P0 |
-| F-202 | Calibre → Bookshelf 迁移：元数据、自定义列映射、保存的搜索 → 智能书架、Calibre 高亮与阅读位置；可重复增量执行；迁移报告 | P0 |
+| F-201 | 新建 Shelfmere 书库；导入文件（拖放、选择、文件夹递归、ZIP）；**默认复制进书库**（见 ADR-0011） | P0 |
+| F-202 | Calibre → Shelfmere 迁移：元数据、自定义列映射、保存的搜索 → 智能书架、Calibre 高亮与阅读位置；可重复增量执行；迁移报告 | P0 |
 | F-203 | 元数据编辑：原地编辑、批量编辑、撤销/重做、回收站 | P0 |
 | F-204 | 联网补全：Open Library、Google Books；字段锁 | P0 |
 | F-205 | 待整理（Inbox）：低置信元数据、可能重复、坏文件 | P1 |
@@ -138,7 +138,7 @@
 
 | # | 矛盾 | 出处 | 建议处理 |
 |---|---|---|---|
-| C1 | Calibre 首次使用：DESIGN 是“只读挂载（M1），迁移（M2）”；FEATURES/UI 原型是“默认复制迁移” | DESIGN §3.4、§7；FEATURES §3.1、§10 #3；`design/migrate.html` | **已定**（William 2026-12-21，D3 a）：首次启动默认**只读挂载**，“迁移为 Bookshelf 书库”是之后的单独动作（ADR-0009）。FEATURES §3.1 和 `design/migrate.html` 的首次流程需按此调整 |
+| C1 | Calibre 首次使用：DESIGN 是“只读挂载（M1），迁移（M2）”；FEATURES/UI 原型是“默认复制迁移” | DESIGN §3.4、§7；FEATURES §3.1、§10 #3；`design/migrate.html` | **已定**（William 2026-12-21，D3 a）：首次启动默认**只读挂载**，“迁移为 Shelfmere 书库”是之后的单独动作（ADR-0009）。FEATURES §3.1 和 `design/migrate.html` 的首次流程需按此调整 |
 | C2 | myatoms：DESIGN Q9 推荐 M2 单向；FEATURES §6.2 是双向，§10 #4 已决定删除语义 | DESIGN Q9；FEATURES §6.2、§7.2 | v1 单向；FEATURES 的双向设计保留为以后方案（ADR-0018） |
 | C3 | AI 默认：DESIGN Q11 推荐默认关闭；FEATURES §10 #5 已决定“默认开启本地/轻量功能” | DESIGN Q11；FEATURES §10 #5 | **已定**（William 2026-12-21，D5 a）：v1 不含 AI；元数据清理用规则实现（F-213，默认开）；以后加 AI 时默认关闭（ADR-0017）。替代 FEATURES §10 #5 |
 | C4 | 丛书：FEATURES §10 #8 决定一本书可属多个丛书；DESIGN 数据模型是 `book.series_id` 单值 | FEATURES §10 #8；DESIGN §3.3 | 数据模型改为 `book_series` 关联表（architecture.md 已改） |

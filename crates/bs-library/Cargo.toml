@@ -1,6 +1,6 @@
 [package]
 name = "bs-library"
-description = "Bookshelf's own library: schema, import, trash, undo (M2)"
+description = "Shelfmere's own library: schema, import, trash, undo (M2)"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

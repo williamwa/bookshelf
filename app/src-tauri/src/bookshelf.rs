@@ -1,4 +1,4 @@
-//! Bookshelf's own library in the app (M2 slice 1, F-201): registry kind
+//! Shelfmere's own library in the app (M2 slice 1, F-201): registry kind
 //! `bookshelf`, import (preview → job → progress events), trash, metadata
 //! edits with undo/redo, tidy file names.
 //!
@@ -23,17 +23,17 @@ use tauri::Emitter;
 
 pub(crate) type St<'a> = tauri::State<'a, Arc<AppState>>;
 
-/// The open Bookshelf library (at most one: the active one, or the one an
+/// The open Shelfmere library (at most one: the active one, or the one an
 /// import is still running in after a switch — that import keeps its `Arc`).
 static OPEN: Mutex<Option<Arc<Shelf>>> = Mutex::new(None);
 
-/// A Bookshelf library, also one whose library.db is gone (it opens with
+/// A Shelfmere library, also one whose library.db is gone (it opens with
 /// `E:DB_UNREADABLE` and the UI offers to rebuild it from the OPFs).
 pub fn is_shelf(p: &Path) -> bool {
     bs_library::is_library(p) || (p.join(bs_library::META_DIR).is_dir() && p.join(bs_library::BOOKS).is_dir())
 }
 
-/// Registry id of a Bookshelf library: its own uuid, so moving the folder
+/// Registry id of a Shelfmere library: its own uuid, so moving the folder
 /// keeps reading data (userdata.db is keyed by `(lib id, book uuid)`).
 pub fn lib_id(p: &Path) -> Option<String> {
     bs_library::peek_uuid(p).or_else(|| bs_library::restore::saved_uuid(p)).map(|u| format!("bs-{u}"))
@@ -135,7 +135,7 @@ pub(crate) fn reload(st: &AppState, app: &tauri::AppHandle, shelf: &Shelf) {
     }
 }
 
-/// The active library if it is a Bookshelf library. Calibre libraries and
+/// The active library if it is a Shelfmere library. Calibre libraries and
 /// folders are read-only: the error tells the UI to offer creating one.
 pub(crate) fn active(st: &AppState) -> Result<Arc<Shelf>, String> {
     let entry = st.active.lock().unwrap().entry.clone().ok_or("E:NO_LIBRARY")?;
@@ -151,7 +151,7 @@ pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, St
 
 // ---------------------------------------------------------------- library
 
-/// Create a new Bookshelf library at `path` (missing or empty folder) and
+/// Create a new Shelfmere library at `path` (missing or empty folder) and
 /// register it. The UI switches to it with `library_switch`.
 #[tauri::command]
 pub async fn shelf_create(state: St<'_>, path: String) -> Result<LibEntry, String> {
@@ -180,7 +180,7 @@ pub async fn shelf_create(state: St<'_>, path: String) -> Result<LibEntry, Strin
 
 #[derive(Serialize)]
 pub struct Status {
-    /// The active library is a Bookshelf library (import/edit allowed).
+    /// The active library is a Shelfmere library (import/edit allowed).
     writable: bool,
     kind: Option<String>,
     books: Option<i64>,

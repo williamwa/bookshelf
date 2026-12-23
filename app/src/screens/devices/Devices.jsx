@@ -214,7 +214,7 @@ function OfflineDevice({ d }) {
     <div className="dv-off">
       <div className="art"><Icon name="dev" size={44} /><i /></div>
       <b>{t('{name} 未连接', { name: d.name })}</b>
-      <span>{t('用 USB 线连接并解锁设备，Bookshelf 会自动识别，并回收笔记与阅读进度。')}</span>
+      <span>{t('用 USB 线连接并解锁设备，书屿会自动识别，并回收笔记与阅读进度。')}</span>
       <div className="facts">
         <div><em>{t('上次同步')}</em><b>{d.lastSeen || '—'}</b></div>
         <div><em>{t('设备上的书')}</em><b>{tn('{n} 本', 86)}</b></div>

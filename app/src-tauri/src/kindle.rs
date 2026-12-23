@@ -161,7 +161,7 @@ pub(crate) fn out_meta(lib: &bs_calibre::Library, r: usize) -> bs_epubout::OutMe
         tags: names(&lib.tags, &lib.dict_tags),
         isbn: isbn(lib, r),
         uuid: Some(lib.uuid.get(r).to_string()).filter(|s| !s.is_empty()),
-        // what the library says wins: tags/series removed in Bookshelf don't linger in the sent file
+        // what the library says wins: tags/series removed in Shelfmere don't linger in the sent file
         replace: true,
     }
 }

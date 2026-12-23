@@ -61,7 +61,7 @@ export async function runShots(cfg) {
     else if (s === 'settings') { nav('settings', {}); await scene(s, 1500) }
     else if (s === 'devices') { nav('devices', {}); await scene(s, 1500) }
     else if (s === 'onboarding') { nav('onboarding', {}); await scene(s, 1500) }
-    // M2 screens (need a Bookshelf library for edit/inbox/trash)
+    // M2 screens (need a Shelfmere library for edit/inbox/trash)
     else if (s === 'inbox' || s === 'trash' || s === 'content') { nav('library', { filter: s }); await scene(s, 2500) }
     else if (s === 'edit') {
       nav('library', {}); await sleep(1200); set({ selection: [book] })

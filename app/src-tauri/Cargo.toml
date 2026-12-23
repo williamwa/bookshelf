@@ -1,6 +1,6 @@
 [package]
-name = "bookshelf-app"
-description = "M0 spike 2/3: Tauri 2 shell — cover wall (cover://) + foliate-js reader"
+name = "shelfmere"
+description = "Shelfmere desktop app: Tauri 2 shell, cover wall (cover://) and foliate-js reader"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -30,7 +30,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
-# bookshelf:// back-links from notes export; a second launch forwards its URL to the running app
+# shelfmere:// back-links from notes export; a second launch forwards its URL to the running app
 tauri-plugin-deep-link = "2"
 url = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }

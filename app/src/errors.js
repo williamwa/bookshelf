@@ -13,8 +13,8 @@ import { t } from './i18n.js'
 
 /** Why this library can't be edited (shown in the inspector, in toasts and for NOT_BOOKSHELF errors). */
 export function readOnlyReason(kind = get().lib?.kind) {
-  if (kind === 'calibre') return t('Calibre 书库只读：Bookshelf 不写入 Calibre 的数据库。要编辑元数据，请把书迁移到 Bookshelf 书库。')
-  if (kind === 'folder') return t('文件夹书库只读：元数据来自文件本身。要编辑元数据，请把书导入 Bookshelf 书库。')
+  if (kind === 'calibre') return t('Calibre 书库只读：书屿不写入 Calibre 的数据库。要编辑元数据，请把书迁移到书屿书库。')
+  if (kind === 'folder') return t('文件夹书库只读：元数据来自文件本身。要编辑元数据，请把书导入书屿书库。')
   return t('这个书库只读。')
 }
 
@@ -22,10 +22,10 @@ export function readOnlyReason(kind = get().lib?.kind) {
 const CODES = {
   // libraries
   NO_LIBRARY: () => t('没有打开的书库'),
-  NO_SHELF_LIBRARY: () => t('没有打开的 Bookshelf 书库'),
+  NO_SHELF_LIBRARY: () => t('没有打开的书屿书库'),
   NOT_A_FOLDER: a => t('{path} 不是文件夹', a),
   FOLDER_NOT_FOUND: a => t('找不到文件夹 {path}', a),
-  DATA_DIR_LIBRARY: () => t('不能把 Bookshelf 的数据目录所在的文件夹当作书库'),
+  DATA_DIR_LIBRARY: () => t('不能把书屿的数据目录所在的文件夹当作书库'),
   UNKNOWN_LIBRARY: () => t('未知书库'),
   LIBRARY_IN_USE: () => t('不能移除正在使用的书库，请先切换到其他书库'),
   IS_CALIBRE_LIBRARY: () => t('这是一个 Calibre 书库，请选择一个空文件夹'),
@@ -52,8 +52,8 @@ const CODES = {
   CAL_POSITION_UNMAPPED: a => t('{fmt} 中的阅读位置：Calibre 记录的是它自己转换出的副本中的位置，无法对应到这本书', a),
   CAL_POSITION_UNREADABLE: () => t('阅读位置无法读取'),
   CAL_ANN_TYPE: a => t('未知的 Calibre 标注类型：{type}', a),
-  // bookshelf:// links (deeplink.rs)
-  DEEPLINK_INVALID: () => t('无法打开这个 bookshelf:// 链接'),
+  // shelfmere:// links (deeplink.rs)
+  DEEPLINK_INVALID: () => t('无法打开这个 shelfmere:// 链接'),
   DEEPLINK_NOT_FOUND: a => a.title ? t('当前书库中找不到《{title}》，请切换到包含这本书的书库后再打开链接', a) : t('当前书库中找不到链接指向的书，请切换到包含这本书的书库后再打开链接'),
   PATH_NOT_ABSOLUTE: a => t('{path}: 需要绝对路径', a),
   DIR_MISSING: a => t('{path}: 目录不存在', a),
@@ -164,9 +164,9 @@ const CODES = {
   DB_MISSING: () => t('library.db 不存在'),
   // rebuilding library.db from metadata.opf (app doctor.rs shelf_rebuild_db)
   DB_UNREADABLE: a => t('书库数据库无法读取（{detail}），可以从每本书的 metadata.opf 重建', a),
-  NOT_SHELF_LIBRARY: a => t('{path} 不是 Bookshelf 书库', a),
+  NOT_SHELF_LIBRARY: a => t('{path} 不是书屿书库', a),
   RESTORE_RUNNING: () => t('这个书库正在重建数据库'),
-  LIBRARY_LOCKED: () => t('书库正被另一个 Bookshelf 窗口或进程使用'),
+  LIBRARY_LOCKED: () => t('书库正被另一个书屿窗口或进程使用'),
   RESTORE_SKIP_NO_BOOK_FILE: a => t('{path}：文件夹里没有书的文件，已跳过', a),
   RESTORE_SKIP_HALF_IMPORTED: a => t('{path}：导入未完成，已跳过', a),
 }

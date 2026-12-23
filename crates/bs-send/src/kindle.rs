@@ -234,7 +234,7 @@ pub fn build_message(from: &str, to: &str, title: &str, file_name: &str, mime: &
         .from(from)
         .to(to)
         .subject(subject)
-        .multipart(MultiPart::mixed().singlepart(SinglePart::plain("Sent from Bookshelf.".to_string())).singlepart(Attachment::new(file_name.to_string()).body(bytes, ct)))?)
+        .multipart(MultiPart::mixed().singlepart(SinglePart::plain("Sent from Shelfmere.".to_string())).singlepart(Attachment::new(file_name.to_string()).body(bytes, ct)))?)
 }
 
 /// What to send.

@@ -11,7 +11,7 @@ export function devCsp({ port = 5173 } = {}) {
   const conf = JSON.parse(readFileSync(new URL('./src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
   const base = conf.app.security.csp
   return {
-    name: 'bookshelf-dev-csp',
+    name: 'shelfmere-dev-csp',
     apply: 'serve',
     transformIndexHtml: {
       order: 'post',

@@ -114,7 +114,7 @@ mod nap {
         if s.1.is_none() {
             let t = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
                 NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
-                &NSString::from_str("Bookshelf background work"),
+                &NSString::from_str("Shelfmere background work"),
             );
             s.1 = Some(Token(t));
         }

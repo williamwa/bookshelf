@@ -82,7 +82,7 @@ export async function pickFolder() {
 }
 
 // ---------------------------------------------------------------- reading data
-// Bookshelf's own store (Rust: userdata.db in the data dir, never in a library). Books of the active
+// Shelfmere's own store (Rust: userdata.db in the data dir, never in a library). Books of the active
 // library are addressed by numeric id. Annotation (ann):
 //   {id, kind:'hl'|'bookmark', cfi, color, text, note, chapter, pos, fraction, extra, created, updated}
 //   id: highlights use their CFI; bookmarks 'bm:' + CFI. pos orders them in the book. created/updated: unix ms.
@@ -289,7 +289,7 @@ export async function openExternal(url) {
   return invoke('open_external', { url })
 }
 // ---------------------------------------------------------------- bookshelf library (M2 slice 1, owner: library)
-// Bookshelf's own, writable library (kind 'bookshelf'); Calibre/folder libraries stay read-only and
+// Shelfmere's own, writable library (kind 'bookshelf'); Calibre/folder libraries stay read-only and
 // these calls fail there with 'NOT_BOOKSHELF:<kind>' (check `isNotShelf(err)`).
 // Preview: {items:[{idx, title, authors[], formats[], size, sources[], status:'new'|'duplicate'|'error',
 //   duplicate_of:{book_id,title,in_trash}|null, duplicate_in_selection: idx|null, message, has_cover}],
@@ -313,7 +313,7 @@ function mockPreview(paths) {
     bytes_new: 0, bytes_needed: 0, clone_supported: true, free_bytes: 1e11, elapsed_ms: 12 }
 }
 
-/** Create an empty Bookshelf library at `path` and register it → entry (switch with librarySwitch). */
+/** Create an empty Shelfmere library at `path` and register it → entry (switch with librarySwitch). */
 export async function shelfCreate(path) {
   if (!isTauri) { const e = { id: 'mock-bs-' + path, name: path.split('/').pop() || path, path, kind: 'bookshelf' }; MOCK_LIBS.push(e); return e }
   return invoke('shelf_create', { path })
@@ -355,8 +355,8 @@ export function onImportProgress(cb) {
   return () => { p.then(un => un()) }
 }
 
-// ---------------------------------------------------------------- Calibre → Bookshelf migration (F-202)
-// Into the active Bookshelf library; the Calibre library is only read. Progress: 'import-progress' events
+// ---------------------------------------------------------------- Calibre → Shelfmere migration (F-202)
+// Into the active Shelfmere library; the Calibre library is only read. Progress: 'import-progress' events
 // (same shape, job_id = migration job). End: 'migrate-done' {job, ok, report:{report, summary, merged}, error}.
 // report: MigrateReport (crates/bs-library/src/migrate.rs): {new, updated, unchanged, conflicts, failed,
 //   deleted_in_source:[{book_id,calibre_uuid,title}], files, covers, custom_columns, shelves, annotations,
@@ -448,7 +448,7 @@ export async function pickImport(dir = false) {
 }
 /** Native folder picker for a new library's location → path or null. */
 export async function pickNewLibFolder() {
-  if (!isTauri) return prompt(t('新书库的位置（空文件夹或新文件夹路径）'), '~/Bookshelf Library')
+  if (!isTauri) return prompt(t('新书库的位置（空文件夹或新文件夹路径）'), '~/Shelfmere Library')
   const { open } = await import('@tauri-apps/plugin-dialog')
   return open({ directory: true, multiple: false, title: t('选择一个空文件夹作为新书库') })
 }
@@ -475,7 +475,7 @@ export function onInboxChanged(cb) {
   const p = listen('inbox-changed', e => cb(e.payload))
   return () => { p.then(un => un()) }
 }
-/** {auto_rules: bool|null (null: no Bookshelf library open), auto_fetch, google_key} */
+/** {auto_rules: bool|null (null: no Shelfmere library open), auto_fetch, google_key} */
 export async function inboxSettingsGet() { return isTauri ? invoke('shelf_inbox_settings_get') : { auto_rules: true, auto_fetch: false, google_key: '' } }
 export async function inboxSettingsSet(patch) { if (isTauri) return invoke('shelf_inbox_settings_set', { autoRules: patch.auto_rules ?? null, autoFetch: patch.auto_fetch ?? null, googleKey: patch.google_key ?? null }) }
 /** Locked fields of a book: online fetch and cleanup rules never change them. */
@@ -516,7 +516,7 @@ export async function convertStart(ids, target) { return isTauri ? invoke('conve
 /** Render notes (keys [{lib, book, id}]) as 'md' | 'json' (schema bookshelf.notes/1). options: {notes, chapters, colors, dates, title, intro} */
 export async function notesExport(format, keys, options) { return invoke('notes_export', { format, keys, options }) }
 
-// ---------------------------------------------------------------- bookshelf:// links (src-tauri/src/deeplink.rs)
+// ---------------------------------------------------------------- shelfmere:// links (src-tauri/src/deeplink.rs)
 /** Queued links, oldest first: [{book, loc|null} | {error: 'E:…'}]. Drains the queue. */
 export async function deeplinkTake() { return isTauri ? invoke('deeplink_take') : [] }
 /** Book key (uuid) → {id, title} in the open library. Rejects with E:DEEPLINK_NOT_FOUND|{title}. */

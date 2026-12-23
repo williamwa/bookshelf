@@ -137,7 +137,7 @@ fn build(app: &AppHandle, n: &Node, reg: &mut HashMap<String, MenuItemKind<Wry>>
         Kind::Native(p) => MenuItemKind::Predefined(match p {
             Native::About => {
                 let info = app.package_info();
-                let meta = AboutMetadata { name: Some("Bookshelf".into()), version: Some(info.version.to_string()), ..Default::default() };
+                let meta = AboutMetadata { name: Some("Shelfmere".into()), version: Some(info.version.to_string()), ..Default::default() };
                 PredefinedMenuItem::about(app, label, Some(meta))?
             }
             Native::Services => PredefinedMenuItem::services(app, label)?,
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn accepts_a_full_spec() {
         let s = parse(r#"[
-            {"label":"Bookshelf","role":"app","items":[{"native":"about","label":"关于 Bookshelf"},{"sep":true},{"id":"go.settings","label":"设置…","accel":"CmdOrCtrl+,"},{"native":"services"},{"native":"hide"},{"native":"hide_others"},{"native":"show_all"},{"native":"quit"}]},
+            {"label":"Shelfmere","role":"app","items":[{"native":"about","label":"关于书屿"},{"sep":true},{"id":"go.settings","label":"设置…","accel":"CmdOrCtrl+,"},{"native":"services"},{"native":"hide"},{"native":"hide_others"},{"native":"show_all"},{"native":"quit"}]},
             {"label":"编辑","items":[{"id":"edit.undo","label":"撤销","accel":"CmdOrCtrl+Z"},{"id":"edit.redo","label":"重做","accel":"CmdOrCtrl+Shift+Z"},{"sep":true},{"native":"cut"},{"native":"copy"},{"native":"paste"},{"native":"select_all"}]},
             {"label":"显示","items":[{"id":"view.dark","label":"深色模式","checked":true},{"label":"切换书库","items":[{"id":"lib.switch.a","label":"A","checked":false}]},{"native":"fullscreen"}]},
             {"label":"窗口","role":"window","items":[{"native":"minimize"},{"native":"zoom"},{"native":"close_window"},{"native":"bring_all_to_front"}]},

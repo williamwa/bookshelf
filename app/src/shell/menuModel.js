@@ -63,7 +63,7 @@ export const keyOwner = (e, accels) => (accels && accels.size && accels.has(comb
 
 /**
  * Edit ▸ Undo / Redo (menu item or ⌘Z): text field focused → the field's own undo (execCommand);
- * otherwise library undo — the same rules ⌘Z had in commands.js: only on a Bookshelf library,
+ * otherwise library undo — the same rules ⌘Z had in commands.js: only on a Shelfmere library,
  * not under an overlay, not in the reader / onboarding.
  */
 export function undoTarget({ editable, route, overlay, own }) {

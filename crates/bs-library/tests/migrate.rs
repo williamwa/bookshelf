@@ -1,4 +1,4 @@
-//! F-202 Calibre → Bookshelf migration: full run, field coverage, idempotent
+//! F-202 Calibre → Shelfmere migration: full run, field coverage, idempotent
 //! re-run, changed-book update, conflicts, deleted-in-source, crash/resume
 //! (SIGKILL of `bslib migrate`), and a read-only check of the source tree.
 //!
@@ -272,7 +272,7 @@ fn full_rerun_update_conflict_readonly() {
     );
 
     // 3) changes in Calibre: metadata, a replaced EPUB, a deleted book,
-    //    and a book also edited in Bookshelf (conflict → kept)
+    //    and a book also edited in Shelfmere (conflict → kept)
     let c = rusqlite::Connection::open(cal.join("metadata.db")).unwrap();
     let (fid, path, stem): (i64, String, String) = c
         .query_row("SELECT b.id, b.path, d.name FROM books b JOIN data d ON d.book=b.id WHERE d.format='EPUB' ORDER BY b.id LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -309,7 +309,7 @@ fn full_rerun_update_conflict_readonly() {
     {
         let c = rusqlite::Connection::open(bs.join("library.db")).unwrap();
         c.execute(
-            "UPDATE book SET title='Bookshelf Side Edit', modified_at=?1 WHERE id=?2",
+            "UPDATE book SET title='Shelfmere Side Edit', modified_at=?1 WHERE id=?2",
             rusqlite::params![bs_library::now_ms() + 1000, conflict_bs],
         )
         .unwrap();
@@ -333,7 +333,7 @@ fn full_rerun_update_conflict_readonly() {
     let b = lib.book(meta_bs).unwrap();
     assert_eq!(b.title, "Renamed In Calibre");
     assert_eq!(b.rating, 8);
-    assert_eq!(lib.book(conflict_bs).unwrap().title, "Bookshelf Side Edit");
+    assert_eq!(lib.book(conflict_bs).unwrap().title, "Shelfmere Side Edit");
     // the replaced EPUB: new copy live, old row retired, old file gone
     let f_bs = one(
         &bs,

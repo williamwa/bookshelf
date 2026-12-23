@@ -1,14 +1,16 @@
-# Bookshelf
+# Shelfmere
 
 **A fast, modern, local-first ebook manager and reader. It opens your existing Calibre library in under half a second.**
 
-![Bookshelf library view: a cover wall with a library overview panel](docs/images/en-wall.png)
+![Shelfmere library view: a cover wall with a library overview panel](docs/images/en-wall.png)
 
-> **Status: early alpha (M1).** The library browser and the reader work every day on macOS. Importing into Bookshelf's own library, devices and conversion are still being built. See the [roadmap](#roadmap).
+> Shelfmere (书屿 in Chinese) was called **Bookshelf** until December 2026. Existing libraries, settings and `bookshelf://` links keep working.
+
+> **Status: early alpha (M1).** The library browser and the reader work every day on macOS. Importing into Shelfmere's own library, devices and conversion are still being built. See the [roadmap](#roadmap).
 
 ---
 
-## Why Bookshelf?
+## Why Shelfmere?
 
 [Calibre](https://calibre-ebook.com) is a remarkable piece of software. Millions of people use it, and it has organised ebooks for nearly two decades. But using it every day shows its age:
 
@@ -17,9 +19,9 @@
 - **Reading is an afterthought.** The viewer is a separate window, and your highlights and notes don't feel like part of your library.
 - **It is weak with CJK text.** Searching 红楼梦 does not find 紅樓夢, and you can't type `hlm` to find it.
 
-Bookshelf keeps what makes Calibre great: your files stay on your disk in plain folders, nothing is locked in, and nothing goes to the cloud. Around that it builds a faster, calmer app that is pleasant to read in.
+Shelfmere keeps what makes Calibre great: your files stay on your disk in plain folders, nothing is locked in, and nothing goes to the cloud. Around that it builds a faster, calmer app that is pleasant to read in.
 
-**You don't have to migrate.** Point Bookshelf at your existing Calibre library and it opens it **read-only**. It never writes to `metadata.db` or touches your files, so you can try it alongside Calibre with zero risk.
+**You don't have to migrate.** Point Shelfmere at your existing Calibre library and it opens it **read-only**. It never writes to `metadata.db` or touches your files, so you can try it alongside Calibre with zero risk.
 
 ## Highlights
 
@@ -65,26 +67,26 @@ The ~350 ms floor on start-up is the system WebView launching, not the library. 
 
 ## Roadmap
 
-Bookshelf 1.0 is planned as three milestones. See [docs/roadmap.md](docs/roadmap.md) for the details.
+Shelfmere 1.0 is planned as three milestones. See [docs/roadmap.md](docs/roadmap.md) for the details.
 
 - **M1: Alpha (macOS), in progress.** A fast Calibre library browser plus the reader: instant search, highlights and notes, multiple libraries, i18n.
-- **M2: public Beta (macOS + Windows).** Bookshelf's own library (import, dedupe, trash and undo), migration from Calibre, metadata editing and online lookup, smart shelves, full-text search.
+- **M2: public Beta (macOS + Windows).** Shelfmere's own library (import, dedupe, trash and undo), migration from Calibre, metadata editing and online lookup, smart shelves, full-text search.
 - **M3: 1.0 (+ Linux).** Devices (Kobo, Kindle, Send to Kindle), format conversion, and exporting highlights to your notes tools.
 
 Sync and mobile come after 1.0.
 
-What Bookshelf will **not** do: run Calibre plugins, remove DRM, or require an account.
+What Shelfmere will **not** do: run Calibre plugins, remove DRM, or require an account.
 
 ## Building from source
 
 You need [Rust](https://rustup.rs) (the version pinned in `rust-toolchain.toml`), Node.js 22+ with [pnpm](https://pnpm.io), and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
 
 ```sh
-git clone https://github.com/williamwa/bookshelf.git
-cd bookshelf/app
+git clone https://github.com/williamwa/shelfmere.git
+cd shelfmere/app
 pnpm install
 pnpm tauri dev                  # run in development
-pnpm tauri build --no-bundle    # release binary → target/release/bookshelf-app
+pnpm tauri build --no-bundle    # release binary → target/release/shelfmere
 ```
 
 Run the Rust tests from the repo root with `cargo test --workspace`. The UI can also run in a plain browser with demo data (`pnpm dev`), which is handy for working on the design.
@@ -112,9 +114,9 @@ docs/             Vision, requirements, architecture, ADRs, roadmap
 
 ## Acknowledgements
 
-Bookshelf stands on the shoulders of [Calibre](https://calibre-ebook.com) by Kovid Goyal and its contributors, [foliate-js](https://github.com/johnfactotum/foliate-js) (the reader engine), [Tauri](https://tauri.app), [PDF.js](https://mozilla.github.io/pdf.js/) and [PDFium](https://pdfium.googlesource.com/pdfium/). The screenshots use public-domain books from [Project Gutenberg](https://www.gutenberg.org) and [Standard Ebooks](https://standardebooks.org).
+Shelfmere stands on the shoulders of [Calibre](https://calibre-ebook.com) by Kovid Goyal and its contributors, [foliate-js](https://github.com/johnfactotum/foliate-js) (the reader engine), [Tauri](https://tauri.app), [PDF.js](https://mozilla.github.io/pdf.js/) and [PDFium](https://pdfium.googlesource.com/pdfium/). The screenshots use public-domain books from [Project Gutenberg](https://www.gutenberg.org) and [Standard Ebooks](https://standardebooks.org).
 
-Bookshelf is an independent project and is not affiliated with Calibre.
+Shelfmere is an independent project and is not affiliated with Calibre.
 
 ## License
 

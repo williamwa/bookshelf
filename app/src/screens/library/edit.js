@@ -1,4 +1,4 @@
-// Metadata editing actions (F-203): edit / batch / trash / undo / redo for Bookshelf libraries.
+// Metadata editing actions (F-203): edit / batch / trash / undo / redo for Shelfmere libraries.
 // Calibre and folder libraries are read-only: every action explains why instead of failing.
 // Undo history lives in the library's edit_log (bs-library); `useHistory()` mirrors shelf_history.
 import { useSyncExternalStore } from 'react'

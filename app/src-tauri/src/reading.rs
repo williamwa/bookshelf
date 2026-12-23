@@ -210,7 +210,7 @@ pub async fn save_text(state: St<'_>, path: String, text: String) -> Result<(), 
         if !p.is_absolute() {
             return Err(format!("E:PATH_NOT_ABSOLUTE|{}", serde_json::json!({"path": path})));
         }
-        // never write into a library (they are read-only to Bookshelf)
+        // never write into a library (they are read-only to Shelfmere)
         let dir = p.parent().and_then(|d| d.canonicalize().ok()).ok_or_else(|| format!("E:DIR_MISSING|{}", serde_json::json!({"path": path})))?;
         if st.registry.lock().unwrap().libs.iter().any(|e| dir.starts_with(&e.path)) {
             return Err("E:NO_WRITE_IN_LIBRARY".into());

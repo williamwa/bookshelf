@@ -1,4 +1,4 @@
-# Bookshelf M0 CI skeleton: build + tests + bench smoke on macOS / Windows / Linux.
+# Shelfmere M0 CI skeleton: build + tests + bench smoke on macOS / Windows / Linux.
 #
 # What runs where (see docs/M0-REPORT.md "未验证项"):
 #   - all OS: cargo build/test, synthetic 2k Calibre library, core benches
@@ -96,10 +96,10 @@ jobs:
           cache-dependency-path: app/pnpm-lock.yaml
 
       - name: Build (workspace, release)
-        run: cargo build --release --workspace --exclude bookshelf-app --locked
+        run: cargo build --release --workspace --exclude shelfmere --locked
 
       - name: Tests
-        run: cargo test --release --workspace --exclude bookshelf-app --locked
+        run: cargo test --release --workspace --exclude shelfmere --locked
 
       - name: Fetch PDFium (pinned chromium/8179, sha256-checked)
         run: sh tools/pdfium/fetch.sh ${{ matrix.pdfium }}

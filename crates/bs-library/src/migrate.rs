@@ -1,4 +1,4 @@
-//! Calibre → Bookshelf migration (M2 slice 3, F-202).
+//! Calibre → Shelfmere migration (M2 slice 3, F-202).
 //!
 //! * The Calibre library is only ever read: `metadata.db` is opened through
 //!   [`bs_calibre::attach::Attached`] (read-only, or a snapshot in our own
@@ -13,7 +13,7 @@
 //! * Re-runs are incremental: `calibre_source` remembers (library uuid,
 //!   book uuid, `last_modified`). Unchanged books are skipped, changed ones
 //!   updated in place, books gone from Calibre are reported, never deleted.
-//!   A book edited in Bookshelf after its migration is not overwritten (it
+//!   A book edited in Shelfmere after its migration is not overwritten (it
 //!   is reported as a conflict).
 //! * Custom columns → `custom_field`/`custom_value` (all Calibre datatypes;
 //!   composite columns are template-computed in Calibre and are skipped with
@@ -134,7 +134,7 @@ pub struct CalColumn {
 }
 
 impl CalColumn {
-    /// Bookshelf `custom_field.type`, or None for columns we do not migrate.
+    /// Shelfmere `custom_field.type`, or None for columns we do not migrate.
     fn field_type(&self) -> Option<&'static str> {
         Some(match self.datatype.as_str() {
             "bool" => "bool",
@@ -763,7 +763,7 @@ pub struct MigratePreview {
     pub new: usize,
     pub changed: usize,
     pub unchanged: usize,
-    /// changed in Calibre but edited in Bookshelf (or trashed) since: kept as is
+    /// changed in Calibre but edited in Shelfmere (or trashed) since: kept as is
     pub conflicts: usize,
     /// new books (counted in `new`) that are already in this library (same
     /// uuid, ISBN, or title + authors): skipped unless imported anyway
@@ -999,10 +999,10 @@ fn check_paths(src: &Path, target: &Path) -> Result<()> {
         .canonicalize()
         .with_context(|| format!("{}", target.display()))?;
     if t.starts_with(&s) {
-        bail!("the Bookshelf library must not be inside the Calibre library");
+        bail!("the Shelfmere library must not be inside the Calibre library");
     }
     if s.starts_with(&t) {
-        bail!("the Calibre library must not be inside the Bookshelf library");
+        bail!("the Calibre library must not be inside the Shelfmere library");
     }
     anyhow::ensure!(
         s.join("metadata.db").is_file(),
@@ -1063,7 +1063,7 @@ pub struct Skip {
 pub struct DupSkip {
     pub calibre_id: i64,
     pub title: String,
-    /// the existing Bookshelf book
+    /// the existing Shelfmere book
     pub book_id: i64,
     pub book_title: String,
     /// "uuid" | "isbn" | "title_authors"
@@ -1106,7 +1106,7 @@ pub struct MigrateReport {
     pub conflicts: usize,
     pub failed: usize,
     pub deleted_in_source: Vec<DeletedBook>,
-    /// all books of this Calibre library now in the Bookshelf library
+    /// all books of this Calibre library now in the Shelfmere library
     pub migrated_total: usize,
     pub files: usize,
     pub bytes: u64,
@@ -1132,7 +1132,7 @@ impl MigrateReport {
     pub fn summary(&self) -> String {
         use std::fmt::Write as _;
         let mut s = String::new();
-        let _ = writeln!(s, "Calibre → Bookshelf migration report");
+        let _ = writeln!(s, "Calibre → Shelfmere migration report");
         let _ = writeln!(s, "Source: {} ({})", self.source.display(), self.access);
         let _ = writeln!(s, "Target: {}", self.target.display());
         let _ = writeln!(s, "State: {}", self.state);
@@ -1689,7 +1689,7 @@ impl Library {
                     Action::Duplicate => ("skipped", Some(json!({ "action": "duplicate", "duplicate_of": dup }).to_string())),
                     Action::Conflict => (
                         "skipped",
-                        Some(json!({ "action": "conflict", "warnings": ["changed in Calibre, but edited or trashed in Bookshelf since the last migration; kept the Bookshelf version"] }).to_string()),
+                        Some(json!({ "action": "conflict", "warnings": ["changed in Calibre, but edited or trashed in Shelfmere since the last migration; kept the Shelfmere version"] }).to_string()),
                     ),
                 };
                 if state == "skipped" {
@@ -2184,7 +2184,7 @@ impl Library {
             }
             for h in &have {
                 if !b.formats.iter().any(|f| f.0 == h.1) {
-                    warnings.push(format!("{} no longer in Calibre; kept in Bookshelf", h.1));
+                    warnings.push(format!("{} no longer in Calibre; kept in Shelfmere", h.1));
                 }
             }
             fsx::fsync_dir(&dir);
@@ -2378,7 +2378,7 @@ impl Library {
             }
             for d in &pay.deleted {
                 rep.warnings.push(format!(
-                    "deleted in Calibre, kept in Bookshelf: {} (book {})",
+                    "deleted in Calibre, kept in Shelfmere: {} (book {})",
                     d.title, d.book_id
                 ));
             }

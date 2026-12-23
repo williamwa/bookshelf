@@ -128,6 +128,8 @@ pub struct DeviceDto {
     total: Option<u64>,
     supported: bool,
     formats: Vec<String>,
+    /// Folder on the device that sent books go into ("" while offline).
+    dir: &'static str,
     connected: bool,
     last_seen: Option<i64>,
     books: Option<usize>,
@@ -147,6 +149,7 @@ fn dto(d: &Device, k: Option<&Known>, busy: bool) -> DeviceDto {
         total: d.total,
         supported: d.supported,
         formats: d.formats.clone(),
+        dir: bs_device::send_dir(d),
         connected: true,
         last_seen: k.map(|k| k.last_seen),
         books: k.and_then(|k| k.books),
@@ -185,6 +188,7 @@ fn list() -> Vec<DeviceDto> {
                     total: None,
                     supported: true,
                     formats: vec![],
+                    dir: "",
                     connected: false,
                     last_seen: Some(k.last_seen),
                     books: k.books,
@@ -430,7 +434,7 @@ fn send_one(d: &Device, lib: &Library, r: usize, tmp: &Path, exe: Option<&Path>,
     };
     let meta = crate::kindle::out_meta(lib, r);
     let uuid = lib.uuid.get(r).to_string();
-    let rel = |ext: &str| bs_device::target_rel(d.kind, &meta.title, &meta.authors, ext, &uuid, taken);
+    let rel = |ext: &str| bs_device::target_rel(bs_device::send_dir(d), &meta.title, &meta.authors, ext, &uuid, taken);
     let epub_src = || file("EPUB").or_else(|_| file("KEPUB"));
     let (src, rel, warnings): (PathBuf, String, Vec<String>) = match plan {
         SendPlan::Copy(f) => {

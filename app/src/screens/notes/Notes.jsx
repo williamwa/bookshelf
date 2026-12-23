@@ -1,5 +1,5 @@
 // Library-wide highlights & notes (UI.md §4.5, global counterpart of the reader panel).
-// Data: notesList() (Bookshelf's reading-data store), current library or all libraries.
+// Data: notesList() (Shelfmere's reading-data store), current library or all libraries.
 import { useEffect, useState } from 'react'
 import { nav, openOverlay, useStore } from '../../store.js'
 import { Icon, toast } from '../../ui/kit.jsx'

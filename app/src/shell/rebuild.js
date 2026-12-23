@@ -1,4 +1,4 @@
-// Rebuild a Bookshelf library's library.db from the books' metadata.opf (bs_library::restore), as a
+// Rebuild a Shelfmere library's library.db from the books' metadata.opf (bs_library::restore), as a
 // background job (activity centre kind 'restore'). Offered when a library fails to open with
 // E:DB_UNREADABLE (shell/libraries.js) and from Settings › 书库 › 维护 (Doctor.jsx).
 // Never deletes anything: the old database is moved to .bookshelf/backup/, book files are not touched.

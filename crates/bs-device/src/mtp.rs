@@ -1,6 +1,6 @@
 //! F-304: Kindles connected over MTP (2024+ models) — recognised, shown as unsupported.
 //!
-//! Newer Kindles don't mount as a USB drive; they talk MTP, and Bookshelf has no MTP stack (no file
+//! Newer Kindles don't mount as a USB drive; they talk MTP, and Shelfmere has no MTP stack (no file
 //! transfer here, by design). We still want the devices page to say "your Kindle is connected, but
 //! use Send to Kindle (email)". So on every OS the same thing happens:
 //!

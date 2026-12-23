@@ -1,4 +1,4 @@
-//! End-to-end behaviour of a Bookshelf library on synthetic books (always)
+//! End-to-end behaviour of a Shelfmere library on synthetic books (always)
 //! and the M0 corpus (when `data/corpus` is linked).
 
 use std::io::Write;

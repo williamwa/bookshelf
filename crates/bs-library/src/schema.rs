@@ -252,7 +252,7 @@ pub fn migrate(c: &mut Connection) -> Result<()> {
     let v = version(c)? as usize;
     anyhow::ensure!(
         v <= MIGRATIONS.len(),
-        "library.db schema v{v} is newer than this app (v{}); please update Bookshelf",
+        "library.db schema v{v} is newer than this app (v{}); please update Shelfmere",
         MIGRATIONS.len()
     );
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(v) {

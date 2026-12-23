@@ -100,8 +100,8 @@ if (!isTauri) {
   const now = Date.now()
   jobs = [
     { id: 3, kind: 'fts', lib: 'm', lib_name: 'Calibre Library', state: 'running', done: 2310, total: 12480, failed: 0, current: '', started: now - 95000, cancellable: true, errors: [] },
-    { id: 2, kind: 'import', lib: 'm', lib_name: 'Bookshelf', ext: 4, state: 'done', done: 120, total: 120, failed: 2, started: now - 3600e3, ended: now - 3540e3, errors: ['bad.epub: 不是有效的 EPUB 文件', 'x.pdf: 文件已损坏'], summary: { imported: 112, duplicates: 6, failed: 2 } },
-    { id: 1, kind: 'migrate', lib: 'm', lib_name: 'Bookshelf', ext: 3, state: 'done', done: 5000, total: 5000, failed: 0, started: now - 86400e3, ended: now - 86000e3, errors: [], summary: { imported: 5000, duplicates: 0, failed: 0 } },
+    { id: 2, kind: 'import', lib: 'm', lib_name: 'Shelfmere', ext: 4, state: 'done', done: 120, total: 120, failed: 2, started: now - 3600e3, ended: now - 3540e3, errors: ['bad.epub: 不是有效的 EPUB 文件', 'x.pdf: 文件已损坏'], summary: { imported: 112, duplicates: 6, failed: 2 } },
+    { id: 1, kind: 'migrate', lib: 'm', lib_name: 'Shelfmere', ext: 3, state: 'done', done: 5000, total: 5000, failed: 0, started: now - 86400e3, ended: now - 86000e3, errors: [], summary: { imported: 5000, duplicates: 0, failed: 0 } },
   ]
   recount()
 }

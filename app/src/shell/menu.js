@@ -14,7 +14,7 @@ import { switchLib, KIND } from './libraries.js'
 import { undoLast, redoLast, onHistory } from '../screens/library/edit.js'
 import { accelsOf, keyOwner, undoTarget, isEditable, splitSpec, diffState } from './menuModel.js'
 
-const SITE = 'https://github.com/williamwa/bookshelf'
+const SITE = 'https://github.com/williamwa/shelfmere'
 const ISSUES = SITE + '/issues/new'
 const DYN_LABELS = new Set(['edit.undo', 'edit.redo'])
 
@@ -42,12 +42,12 @@ export function buildSpec(s = get()) {
   const ed = focusEditable()
   const libs = (s.libs || []).map(l => ({ id: 'lib.switch.' + l.id, label: `${l.name} · ${KIND[l.kind]}`, checked: l.id === s.lib?.id }))
   return [
-    { label: 'Bookshelf', role: 'app', items: [
-      native('about', t('关于 Bookshelf')), sep,
+    { label: t('书屿'), role: 'app', items: [
+      native('about', t('关于书屿')), sep,
       item('go.settings', { label: t('设置…'), enabled: true }), sep,
       native('services', t('服务|menu')), sep,
-      native('hide', t('隐藏 Bookshelf')), native('hide_others', t('隐藏其他')), native('show_all', t('全部显示')), sep,
-      native('quit', t('退出 Bookshelf')),
+      native('hide', t('隐藏书屿')), native('hide_others', t('隐藏其他')), native('show_all', t('全部显示')), sep,
+      native('quit', t('退出书屿')),
     ] },
     { label: t('文件|menu'), items: [
       item('lib.import'), sep,
@@ -82,7 +82,7 @@ export function buildSpec(s = get()) {
     ] },
     { label: t('帮助'), role: 'help', items: [
       item('help.shortcuts'), sep,
-      { id: 'help.website', label: t('Bookshelf 网站') },
+      { id: 'help.website', label: t('书屿网站') },
       { id: 'help.issue', label: t('报告问题…') },
     ] },
   ]

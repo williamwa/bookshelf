@@ -1,4 +1,4 @@
-//! Synthetic Calibre library generator (Bookshelf M0, DESIGN.md §9.2).
+//! Synthetic Calibre library generator (Shelfmere M0, DESIGN.md §9.2).
 //!
 //! Writes a real Calibre-format library: `metadata.db` (schema captured from Calibre, see
 //! `schema/capture.sh`) plus the `Author/Title (id)/` folder tree with `cover.jpg`,

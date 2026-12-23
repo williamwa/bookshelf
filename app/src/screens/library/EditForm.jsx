@@ -1,4 +1,4 @@
-// Inspector edit mode for one book (F-203, Bookshelf libraries only).
+// Inspector edit mode for one book (F-203, Shelfmere libraries only).
 // Enter (in a one-line field) or ⌘S saves, Esc cancels; everything saved is one undo step.
 import { useEffect, useRef, useState } from 'react'
 import { shelfBook, shelfEdit, pickCoverImage, shelfCoverPreview } from '../../api.js'

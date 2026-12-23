@@ -1,5 +1,5 @@
-// Calibre → Bookshelf migration (F-202): pick a Calibre library → preview → job (import-progress events) → report.
-// Target is the active Bookshelf library; from a Calibre library the panel first asks for one (new or existing).
+// Calibre → Shelfmere migration (F-202): pick a Calibre library → preview → job (import-progress events) → report.
+// Target is the active Shelfmere library; from a Calibre library the panel first asks for one (new or existing).
 // The Calibre library is only read; re-running updates changed books and skips unchanged ones.
 import { useEffect, useState } from 'react'
 import { closeOverlay, openOverlay, get, set, useStore } from '../../store.js'
@@ -96,7 +96,7 @@ export function MigratePanel({ source: initial, report }) {
   </div>
 }
 
-/** Active library is not a Bookshelf library: create one or switch, then come back with the same source. */
+/** Active library is not a Shelfmere library: create one or switch, then come back with the same source. */
 function PickTarget({ lib, libs, source }) {
   const shelves = libs.filter(l => l.kind === 'bookshelf')
   const reopen = () => { if (get().lib?.kind === 'bookshelf') openOverlay('migrate', { source }) }
@@ -104,11 +104,11 @@ function PickTarget({ lib, libs, source }) {
   const go = async id => { await switchLib(id); setTimeout(reopen, 50) }
   return <div className="lib-imp-ro">
     <Icon name="lib" style={{ width: 32, height: 32, color: 'var(--accent)' }} />
-    <b>{t('迁移到哪个 Bookshelf 书库？')}</b>
-    <p className="muted">{t('Calibre 书库会被完整复制到一个 Bookshelf 书库（书和文件都复制过去，原书库保持不动）。可以新建一个，也可以合并进已有的书库；以后再运行迁移只会更新有变化的书。')}</p>
+    <b>{t('迁移到哪个书屿书库？')}</b>
+    <p className="muted">{t('Calibre 书库会被完整复制到一个书屿书库（书和文件都复制过去，原书库保持不动）。可以新建一个，也可以合并进已有的书库；以后再运行迁移只会更新有变化的书。')}</p>
     {source && <p className="muted sm ell">{t('来源：{path}', { path: source })}</p>}
     <div className="acts">
-      <button className="btn primary" onClick={create}><Icon name="plus" />{t('新建 Bookshelf 书库…')}</button>
+      <button className="btn primary" onClick={create}><Icon name="plus" />{t('新建书屿书库…')}</button>
       {shelves.map(l => <button key={l.id} className="btn" onClick={() => go(l.id)}>{t('迁移到「{name}」', { name: l.name })}</button>)}
       <button className="btn" onClick={closeOverlay}>{t('取消')}</button>
     </div>
@@ -139,7 +139,7 @@ function PreviewView({ pv, err, busy, start, source, setSource, importDup, setIm
         <Stat label={t('已在书库中（跳过）')} n={dups} warn />
         <Stat label={t('有更新')} n={pv.changed} />
         <Stat label={t('未变化（跳过）')} n={pv.unchanged} />
-        <Stat label={t('在 Bookshelf 改过（保留）')} n={pv.conflicts} warn />
+        <Stat label={t('在书屿改过（保留）')} n={pv.conflicts} warn />
         <Stat label={t('已从 Calibre 删除（不删除）')} n={pv.deleted.length} warn />
       </div>
       <ul className="mig-notes">
@@ -208,7 +208,7 @@ function SelfDups({ groups }) {
 function fullReport(r) {
   const c = r.coverage, L = []
   const cols = r.custom_columns || [], a = r.annotations
-  L.push(t('Calibre → Bookshelf 迁移报告'))
+  L.push(t('Calibre → 书屿迁移报告'))
   L.push(t('来源：{path}（{access}）', { path: r.source, access: r.access }))
   L.push(t('目标：{path}', { path: r.target }))
   L.push(t('状态：{state}', { state: r.state }))
@@ -260,7 +260,7 @@ function Report({ d }) {
           <Stat label={t('更新')} n={r.updated} />
           <Stat label={t('未变化')} n={r.unchanged} />
           <Stat label={t('已在书库中（跳过）')} n={(r.duplicates || []).length} warn />
-          <Stat label={t('冲突（保留 Bookshelf 的修改）')} n={r.conflicts} warn />
+          <Stat label={t('冲突（保留书屿的修改）')} n={r.conflicts} warn />
           <Stat label={t('失败')} n={r.failed} warn />
           <Stat label={t('已从 Calibre 删除（未删除）')} n={r.deleted_in_source.length} warn />
         </div>

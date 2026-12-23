@@ -1,4 +1,7 @@
 > **归档说明（2026-12-21）**：本文是 2026-12-20 的草案 v0.1，已冻结，不再更新。内容已拆分并复核到新的文档结构中，入口见 [docs/README.md](../README.md)。
+
+> 本文写于改名之前：文中的 Bookshelf 就是现在的 Shelfmere（书屿），2026-12-23 改名。
+>
 > 章节去向：§1 → [vision.md](../vision.md)；§2–§3 → [architecture.md](../architecture.md)；§4 → [adr/](../adr/README.md)；§5 → [requirements.md](../requirements.md#3-非功能需求) 与 [testing.md](../testing.md)；§6.1–6.2 → [real-world-setup.md](../real-world-setup.md)；§6.3–6.4 → [ADR-0015](../adr/0015-license-gpl3-cla.md)；§6.5 → [vision.md](../vision.md#6-早期用户获取)；§7 → [roadmap.md](../roadmap.md)；§8.1 → [risks.md](../risks.md)；§8.2 → [open-questions.md](../open-questions.md) 与各 ADR；§9 与附录 A → [testing.md](../testing.md)。
 > `docs/M0-REPORT.md` 中提到的 “DESIGN §x” 均指本文的章节号。
 

@@ -1,4 +1,4 @@
-// Library registry + switching: Calibre libraries and plain book folders (read-only) and Bookshelf libraries (ours, writable).
+// Library registry + switching: Calibre libraries and plain book folders (read-only) and Shelfmere libraries (ours, writable).
 // UI: sidebar switcher (App.jsx), Settings › 书库, command palette.
 import { get, set, nav, openOverlay } from '../store.js'
 import { libraries, libraryAdd, librarySwitch, libraryRemove, pickFolder, shelfCreate, pickNewLibFolder } from '../api.js'
@@ -11,10 +11,10 @@ import { offerRebuild } from './rebuild.js'
 export const KIND = {
   get calibre() { return t('Calibre 书库') },
   get folder() { return t('文件夹') },
-  get bookshelf() { return t('Bookshelf 书库') },
+  get bookshelf() { return t('书屿书库') },
 }
 
-/** Pick a location (empty or new folder), create a Bookshelf library there, switch to it. */
+/** Pick a location (empty or new folder), create a Shelfmere library there, switch to it. */
 export async function createLib(path) {
   path = path ?? await pickNewLibFolder()
   if (!path) return
@@ -22,7 +22,7 @@ export async function createLib(path) {
     const e = await shelfCreate(path)
     await refreshLibs()
     await switchLib(e.id)
-    toast(t('已新建 Bookshelf 书库「{name}」，把书拖进窗口即可导入', { name: e.name }), { icon: 'done', ms: 5000 })
+    toast(t('已新建书屿书库「{name}」，把书拖进窗口即可导入', { name: e.name }), { icon: 'done', ms: 5000 })
     return e
   } catch (err) { toast(t('无法新建书库：{err}', { err: errMsg(err) }), { icon: 'x', ms: 6000 }) }
 }
@@ -95,10 +95,10 @@ export function openLibMenu(el) {
       { header: t('切换书库') },
       ...libs.map(l => ({ label: `${l.name}`, icon: l.id === lib?.id ? 'done' : (l.kind === 'folder' ? 'folder' : 'lib'), kbd: KIND[l.kind], run: () => switchLib(l.id) })),
       { sep: true },
-      { label: t('新建 Bookshelf 书库…'), icon: 'plus', run: () => createLib() },
+      { label: t('新建书屿书库…'), icon: 'plus', run: () => createLib() },
       { label: t('添加书库…'), icon: 'folder', run: () => addLib() },
       lib?.kind === 'calibre'
-        ? { label: t('迁移到 Bookshelf 书库…'), icon: 'import', run: () => openOverlay('migrate', { source: lib.path }) }
+        ? { label: t('迁移到书屿书库…'), icon: 'import', run: () => openOverlay('migrate', { source: lib.path }) }
         : { label: t('从 Calibre 迁移…'), icon: 'import', run: () => openOverlay('migrate') },
       { label: t('管理书库…'), icon: 'gear', run: () => nav('settings', { tab: 'library' }) },
     ],

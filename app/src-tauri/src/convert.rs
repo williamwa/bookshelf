@@ -1,8 +1,8 @@
 //! F-305 format conversion with the user's own Calibre `ebook-convert`
 //! (ADR-0012: separate process, never bundled). KEPUB is made by
 //! `bs_epubout` instead. The result becomes another format of the same book
-//! in a Bookshelf library (undoable `add_format`); Calibre libraries and
-//! folders are read-only, so conversion needs a Bookshelf library.
+//! in a Shelfmere library (undoable `add_format`); Calibre libraries and
+//! folders are read-only, so conversion needs a Shelfmere library.
 
 use super::bookshelf::{self, blocking, St};
 use super::{hardening, jobs, AppState};
@@ -32,7 +32,7 @@ pub async fn convert_info() -> Result<Info, String> {
     .await
 }
 
-/// Convert books of the active (Bookshelf) library to `target` as one job.
+/// Convert books of the active (Shelfmere) library to `target` as one job.
 /// Errors: `NOT_BOOKSHELF:<kind>` (read-only library), `CALIBRE_MISSING`.
 #[tauri::command]
 pub async fn convert_start(app: tauri::AppHandle, state: St<'_>, ids: Vec<i64>, target: String) -> Result<u64, String> {

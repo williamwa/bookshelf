@@ -1,4 +1,4 @@
-// Batch edit for a multi-selection (F-203, UI.md §5.3), Bookshelf libraries only.
+// Batch edit for a multi-selection (F-203, UI.md §5.3), Shelfmere libraries only.
 // Each apply is one shelf_batch call = one undo step, all-or-nothing on the Rust side.
 import { useEffect, useRef, useState } from 'react'
 import { shelfBatch } from '../../api.js'

@@ -1,6 +1,6 @@
 [package]
 name = "bs-online"
-description = "Online book metadata (Open Library, Google Books) for Bookshelf (M2, F-204)"
+description = "Online book metadata (Open Library, Google Books) for Shelfmere (M2, F-204)"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

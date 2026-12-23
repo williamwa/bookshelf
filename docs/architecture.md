@@ -11,9 +11,9 @@
 ```mermaid
 flowchart LR
   subgraph USER["用户的电脑"]
-    APP["Bookshelf 桌面端<br/>Tauri 壳 + WebView UI + Rust 核心"]
-    CLI["bookshelf CLI"]
-    OWN[("Bookshelf 书库<br/>library.db + books/")]
+    APP["Shelfmere 桌面端<br/>Tauri 壳 + WebView UI + Rust 核心"]
+    CLI["shelfmere CLI"]
+    OWN[("Shelfmere 书库<br/>library.db + books/")]
     SIDE[("sidecar 库<br/>挂载 Calibre 时的进度/高亮/缩略图")]
     CAL[("Calibre 书库<br/>metadata.db + 书文件夹<br/>（只读）")]
     CALAPP["Calibre 本体（若已安装）<br/>ebook-convert / calibredb"]
@@ -58,13 +58,13 @@ flowchart LR
 | 数据 | 来源 | 权威方 | 写入方 | 说明 |
 |---|---|---|---|---|
 | Calibre 书目元数据 | Calibre `metadata.db` | **Calibre** | 只有 Calibre | 我们只读；Calibre 运行中可能在写，短事务读 + 重试 |
-| 自有书库元数据 | 用户编辑、内嵌元数据、联网补全 | Bookshelf `library.db` | Bookshelf | 旁车 `metadata.opf` 是备份，可重建数据库 |
+| 自有书库元数据 | 用户编辑、内嵌元数据、联网补全 | Shelfmere `library.db` | Shelfmere | 旁车 `metadata.opf` 是备份，可重建数据库 |
 | 书文件 | 用户导入 | 书库目录中的原件 | 只在导入时写一次 | 原件不可变（ADR-0011） |
-| 派生文件（KEPUB、嵌入元数据的副本、缩略图、索引） | 由原件生成 | 无（可随时重建） | Bookshelf | 可删除 |
-| 阅读进度、高亮 | 阅读器；设备（Kobo 数据库、Kindle `My Clippings.txt`）；Calibre `annotations` 表 | Bookshelf | Bookshelf | 每条记录来源（app/kobo/kindle/calibre） |
+| 派生文件（KEPUB、嵌入元数据的副本、缩略图、索引） | 由原件生成 | 无（可随时重建） | Shelfmere | 可删除 |
+| 阅读进度、高亮 | 阅读器；设备（Kobo 数据库、Kindle `My Clippings.txt`）；Calibre `annotations` 表 | Shelfmere | Shelfmere | 每条记录来源（app/kobo/kindle/calibre） |
 | 联网元数据 | Open Library（CC0 数据）、Google Books API（有配额与条款） | 仅作建议 | 用户确认后写入 | 字段锁防覆盖 |
-| 设备上的书目 | 设备文件系统 / 设备数据库 | 设备 | Bookshelf 发送时 | Kobo 数据库 schema 随固件变，只读为主 |
-| myatoms 中的原子 | Bookshelf 推送 | v1：Bookshelf 单向 | Bookshelf | 幂等 upsert，见 ADR-0018 |
+| 设备上的书目 | 设备文件系统 / 设备数据库 | 设备 | Shelfmere 发送时 | Kobo 数据库 schema 随固件变，只读为主 |
+| myatoms 中的原子 | Shelfmere 推送 | v1：Shelfmere 单向 | Shelfmere | 幂等 upsert，见 ADR-0018 |
 
 ## 3. 软件架构
 
@@ -76,7 +76,7 @@ flowchart TB
     D["桌面端 Tauri 2 + React<br/>书库 / 元数据 / 设备 / 设置"]
     R["阅读器视图<br/>foliate-js（EPUB/MOBI/AZW3/FB2/CBZ）<br/>pdf.js（PDF）"]
     M["移动端<br/>Tauri mobile 或 原生壳"]
-    CLI["bookshelf-cli<br/>（无头，用于测试与高级用户）"]
+    CLI["shelfmere-cli<br/>（无头，用于测试与高级用户）"]
   end
 
   subgraph APP["应用层（宿主适配）"]
@@ -291,12 +291,12 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 | 模式 | 行为 | 风险 | 阶段 |
 |---|---|---|---|
 | **A. 只读挂载** | 以 `file:metadata.db?mode=ro` 打开，读入书目到内存索引和本地 sidecar 库（`~/.bookshelf/attached/<calibre_library_uuid>.db`，存我们自己的缩略图、阅读进度、高亮、索引）。通过文件 mtime / `PRAGMA data_version` 检测 Calibre 侧变化，增量刷新。**绝不在 Calibre 目录写任何文件**（包括 -wal/-journal、缩略图和锁文件）。 | Calibre 运行时正在写，我们可能读到中间状态：用短事务读取，失败就重试；Schema 随版本变化：探测加兼容层，并用多版本 fixture 测试 | M1 |
-| **B. 导入 / 迁移** | 把元数据（含自定义列、标识符、保存的搜索、`annotations` 高亮、`last_read_positions`）转换为 Bookshelf 模型；文件优先用 **reflink**（APFS `clonefile` / Btrfs/XFS reflink，写时复制、零额外空间），不支持时复制；保留 `external_link` 映射，支持**重复执行的增量迁移**（按 `last_modified` 和 uuid）。 | 自定义列类型映射不完整：迁移报告逐项列出无法映射的字段。**不用硬链接**，Calibre 有时会就地改写文件 | M2 |
+| **B. 导入 / 迁移** | 把元数据（含自定义列、标识符、保存的搜索、`annotations` 高亮、`last_read_positions`）转换为 Shelfmere 模型；文件优先用 **reflink**（APFS `clonefile` / Btrfs/XFS reflink，写时复制、零额外空间），不支持时复制；保留 `external_link` 映射，支持**重复执行的增量迁移**（按 `last_modified` 和 uuid）。 | 自定义列类型映射不完整：迁移报告逐项列出无法映射的字段。**不用硬链接**，Calibre 有时会就地改写文件 | M2 |
 | **C. 有限回写** | 不直接写 `metadata.db`（其触发器依赖 Calibre 注册的 SQL 函数，比如 `title_sort()`，直接写库容易损坏）。改为调用用户已安装的 `calibredb`（独立进程）执行 `set_metadata` / `add` 等命令，覆盖评分、标签、已读状态、新增书等少量字段。 | `calibredb` 不能在 Calibre GUI 运行时操作本地书库（需要经 Content Server），要做检测并给出提示 | M5（视需求而定） |
 
 **为什么不做真正的双向同步**：两套系统对同一数据的语义（作者排序、标签层级、自定义列）不完全一致，双向写入会导致无法收敛的“拉锯”，一旦出错就是用户最珍视的书库受损。只读加可重复迁移，已经覆盖“试用期并行使用、确认后切换”的真实路径。
 
-**查询语法兼容**：Bookshelf 的查询语言采用 **Calibre 搜索语法的常用子集**（`author:`、`tag:`、`series:`、`#custom:`、`=` 精确匹配、`~` 正则、`and/or/not`、`rating:>3`、`date:>2020`），让保存的搜索可以直接迁移，老用户也不用重新学。语法自行实现（解析器是独立代码，不涉及代码复制）。
+**查询语法兼容**：Shelfmere 的查询语言采用 **Calibre 搜索语法的常用子集**（`author:`、`tag:`、`series:`、`#custom:`、`=` 精确匹配、`~` 正则、`and/or/not`、`rating:>3`、`date:>2020`），让保存的搜索可以直接迁移，老用户也不用重新学。语法自行实现（解析器是独立代码，不涉及代码复制）。
 
 ---
 
@@ -306,3 +306,24 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 设备、账号、证书、基础设施等“系统之外必须配合的事情”见 [real-world-setup.md](real-world-setup.md)。其中两项直接影响架构与路线：
 - **Windows 代码签名**：Azure Artifact Signing 的公共信任证书目前只对**美国/加拿大的个人**或合格组织开放（[微软快速入门](https://learn.microsoft.com/azure/artifact-signing/quickstart)）。如果 William 以中国大陆个人身份发布，这条路走不通，需要公司主体或改用 OV/EV 证书。
 - **macOS 公证**：需要 Apple Developer Program；M0 发现新编译二进制首次运行 759ms，签名公证后需复测。
+
+## 改名后保留的旧标识
+
+产品 2026-12-23 由 Bookshelf 改名为 Shelfmere（书屿）。用户看得到的名字全部换掉；下列标识一改就会让已有的书库、设置或笔记“消失”，所以**有意保留旧值**。以后要改，必须带迁移和测试。
+
+| 标识 | 值 | 为什么保留 |
+|---|---|---|
+| 应用标识（bundle identifier） | `dev.bookshelf.m0` | Linux/Windows 的 WebView 存储目录、单实例锁、macOS 的应用身份都由它决定。正式签名发版前可以再定一次最终标识 |
+| 应用数据目录 | `…/Bookshelf`（如 `~/Library/Application Support/Bookshelf`） | 书库列表、阅读进度、笔记、设置、索引都在里面 |
+| 钥匙串服务名 | `Bookshelf` | Send to Kindle 的 SMTP 密码 |
+| 书库元数据目录与书库类型 | `.bookshelf/`、`kind: "bookshelf"`、错误码 `NOT_BOOKSHELF` | 已有书库靠它识别 |
+| 书内与导出的标记 | OPF `bookshelf:added/modified/file`、`opf:scheme="bookshelf"`、`urn:bookshelf:`、笔记 JSON `bookshelf.notes/1` | 从 OPF 恢复书库、设备上的书配对、第三方脚本读取导出文件 |
+| 环境变量、localStorage 键、crate 前缀 | `BS_*`、`bs-*` | 不含产品全名，用户看不到 |
+
+已换新名并兼容旧数据的：
+
+| 标识 | 新值 | 兼容方式 |
+|---|---|---|
+| 深链接 | `shelfmere://` | `bookshelf://` 仍注册、仍能打开（`deeplink.rs`） |
+| Kobo 上的文件夹 | `Shelfmere` | 设备上已有 `Bookshelf` 文件夹就继续用它，避免同一本书出现两份、丢掉设备上的进度（`bs_device::send_dir`） |
+| 可执行文件名 | `shelfmere`（原 `bookshelf-app`） | macOS 未打包运行时，WebView 存储（语言、主题、布局）按可执行文件名存放；首次启动复制一次，旧目录不动（`rename.rs`） |

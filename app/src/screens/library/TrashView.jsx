@@ -1,4 +1,4 @@
-// Trash (废纸篓) of a Bookshelf library: list deleted books, restore, empty (F-203).
+// Trash (废纸篓) of a Shelfmere library: list deleted books, restore, empty (F-203).
 import { useEffect, useState } from 'react'
 import { shelfTrashList, shelfTrashEmpty, askConfirm, onLibraryChanged } from '../../api.js'
 import { useStore, set } from '../../store.js'

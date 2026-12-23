@@ -1,7 +1,7 @@
 //! Full-text search over book content (F-208), on demand per library
 //! ([`bs_search::content`]).
 //!
-//! * Index location: `<library>/cache/fts` for a Bookshelf library, else
+//! * Index location: `<library>/cache/fts` for a Shelfmere library, else
 //!   `<data dir>/fts/<registry id>` (Calibre libraries and folders stay
 //!   read-only). Deleting it only costs a rebuild.
 //! * `fts_build` runs on a background thread (App Nap opt-out via

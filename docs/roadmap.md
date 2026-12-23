@@ -40,7 +40,7 @@ flowchart LR
 **进入条件**：M0 分支合并（✅ 2026-12-21，PR #1）。
 
 **工作**：
-1. ✅ 仓库已在 William 个人账号下（`williamwa/bookshelf`，私有；D10 已定），CI 已运行。
+1. ✅ 仓库已在 William 个人账号下（`williamwa/shelfmere`，私有；D10 已定），CI 已运行。
 2. **临时方案（D9）**：✅ 已在 GitHub Actions 的 Windows / Linux runner 上跑 M0 bench（2000 本 smoke 书库），数据见 [M0 报告 §3“CI runner 数据”](M0-REPORT.md#3-结果)：功能三平台都通过；性能数字因无 GPU 只作参考，其中 Linux（WebKitGTK）软件渲染下明显差于 Windows（WebView2）。实体机（Windows 中档、M1/16GB Mac，见 [real-world-setup.md §1](real-world-setup.md#1-测试设备)）用谁的、买还是借仍未定；到位后在实体机上跑启动、即时搜索、封面墙、EPUB/PDF 打开。
 3. 在 M1/16GB 上复测热启动与即时搜索。
 4. ✅ CI 在三平台上跑通构建 + 核心测试 + 无头基准（基准只看趋势，不作门槛，因为 CI 虚拟机没有 GPU）。
@@ -60,7 +60,7 @@ flowchart LR
 
 ## M1 — 私测 Alpha：更快的 Calibre 书库浏览器 + 阅读器（macOS）
 
-**目标**：Calibre 用户把 Bookshelf 指向现有书库，1 秒内打开，比 Calibre 更快地找书和读书。
+**目标**：Calibre 用户把 Shelfmere 指向现有书库，1 秒内打开，比 Calibre 更快地找书和读书。
 
 **进入条件**：M0 收尾完成；D1（v1 范围）、D3（首次启动默认）、D6（React 热路径）已回答（2026-12-21 均已回答）；D2 的用户访谈已完成并写成结论（10–15 位，书库 ≥ 5,000 本）。
 
@@ -91,7 +91,7 @@ flowchart LR
 
 ## M2 — 公开 Beta：自有书库、迁移与整理（macOS + Windows）
 
-**目标**：用户可以把 Calibre 书库迁移到 Bookshelf，并在 Bookshelf 里整理元数据。
+**目标**：用户可以把 Calibre 书库迁移到 Shelfmere，并在 Shelfmere 里整理元数据。
 
 **进入条件**：M1 退出；D4（书库布局）已回答（布局一旦发布就很难改）；Windows 签名主体已解决（D11）。
 

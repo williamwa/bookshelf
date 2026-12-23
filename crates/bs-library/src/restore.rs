@@ -71,7 +71,7 @@ pub fn saved_uuid(root: &Path) -> Option<String> {
     std::fs::read_to_string(root.join(META_DIR).join(LIBRARY_ID)).ok().map(|s| s.trim().to_string()).filter(|s| uuid::Uuid::parse_str(s).is_ok())
 }
 
-/// `root` is a Bookshelf library folder (`.bookshelf/` and `books/`) whose
+/// `root` is a Shelfmere library folder (`.bookshelf/` and `books/`) whose
 /// `library.db` cannot be used: missing, empty or unreadable. Returns the
 /// doctor's detail for it (`E:DB_MISSING` or the SQLite error), else None.
 /// Read-only. These are the libraries [`restore`] can bring back.
@@ -321,7 +321,7 @@ pub fn restore(root: &Path) -> Result<RestoreReport> {
 /// before the first book folder and after each one.
 pub fn restore_with(root: &Path, progress: &dyn Fn(usize, usize, &str)) -> Result<RestoreReport> {
     let t0 = std::time::Instant::now();
-    anyhow::ensure!(root.join(BOOKS).is_dir(), "{} has no books/ folder; not a Bookshelf library", root.display());
+    anyhow::ensure!(root.join(BOOKS).is_dir(), "{} has no books/ folder; not a Shelfmere library", root.display());
     std::fs::create_dir_all(root.join(META_DIR))?;
     let _lock = crate::take_lock(root)?;
     let mut rep = RestoreReport::default();
