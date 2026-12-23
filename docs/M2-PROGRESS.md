@@ -29,7 +29,7 @@ M2 后续（不阻塞合并）：
 - ~~编辑表单里预览封面~~（已做，M3 `m3/lib-cleanup`，见下）；
 - ~~打不开的书库在 App 里提供"从 metadata.opf 恢复"~~ 已完成（m3/restore-dedupe）：library.db 丢失、为空或读不出时打开报 `E:DB_UNREADABLE`，App 提示重建；重建作为后台任务（活动中心 `restore`，按书文件夹显示进度），旧库移到 `.bookshelf/backup/library-<ts>.db`，结束后列出恢复数和跳过的文件夹及原因（`no_book_file` / `half_imported`）；设置 › 维护里的"重建…"也走同一流程；
 - 2 万本迁移耗时波动（340–478 s）；
-- 非 EPUB 的 Calibre 批注；
+- ~~非 EPUB 的 Calibre 批注~~ 已完成（m3/calibre-annots），见下；
 - ~~迁移时与已有书去重~~ 已完成（m3/restore-dedupe）：新书按 uuid → ISBN → 书名 + 作者（`cleanup::DupIndex`，只用确定规则，不用模糊匹配）与书库里已有的书比对，默认跳过并在报告里列出对应的书，字段核对不把它们算作缺失；预览里可勾选"仍然导入重复的书"（CLI `--import-duplicates`）；
 - ~~迁移时找出 Calibre 书库内部的重复~~ 已完成（m3/calibre-self-dups）：同一个 Calibre 书库里 ISBN 相同、或书名 + 作者相同的记录（`cleanup::DupIndex::groups`，规则同上，按 ISBN / 书名键哈希分桶并查集，线性，2 万本几十毫秒）照常全部导入、不合并不跳过（有人有意保留不同版本），在预览和报告里按组列出（书名、Calibre id、格式、原因），文本报告有一行计数；`tools/synth-library` 默认把最后 count/1000 本做成前面某本的重复（`--self-dups`，独立随机种子，其余书不变）；
 - 豆瓣来源；
@@ -39,6 +39,14 @@ M3 `m3/lib-cleanup` 完成的三项：
 - **封面只剩一种操作 `cover`。** 编辑器、合并、联网补全、"从文件设封面"都走 `merge::cover_change`：状态 `{"blob": sha256|null, "row": {w,h,source}|null}`，图片按内容存在 `.bookshelf/covers/<sha>.jpg`，撤销/重做只有一条路径（`merge::replay_cover`，文件在提交后由 `merge::finish` 写）。旧的 `cover_file` 行（`{"file": 快照, "row": bool, …}`）不迁移，由 `merge::cover_state` 读成同一形式，照常撤销/重做。顺带修了一个 bug：打开书库时的封面 GC 只认 `cover` 行，会删掉 `cover_file` 行引用的快照，之后撤销合并/联网封面就失败；现在两种行都保留，快照真丢了也只保留当前封面而不让撤销中途报错。封面没变时不再记一行。
 - **TXT 分章规则版本。** `bs_text::chapters::RULES_VERSION`（现为 1；改动可能移动章节边界时必须加 1）和 `OLDEST_RULES`；`chapters::split_with` / `Book::open_with` 按指定版本分章，版本不认识就用当前规则。阅读器第一次把某本 TXT 转成 EPUB 时，在 `userdata.db` 的 `txt_split(lib, book, version, rule, at)` 记下版本和规则（`auto`，给以后的用户自选规则留位置），以后一直按这个版本切分，CFI 不会因为规则更新而失效。书的详情里 TXT 格式行在版本落后时显示"用旧版分章规则切分 · 重新分章"；重新分章（`txt_resplit`）改记为当前版本并清掉转换缓存。全文索引仍用当前规则。
 - **编辑表单预览封面。** 之前选了新封面只显示文件名；现在 `shelf_cover_preview` 按书库会存的样子（同样的格式检查）缩小后返回 data URL，表单里直接替换封面缩略图，"撤回"恢复原封面。不支持的图片选的时候就报错。
+
+M3 `m3/calibre-annots`：非 EPUB 的 Calibre 批注。
+- **位置只信 EPUB/KEPUB。** Calibre 阅读器显示 PDF、MOBI/AZW3、FB2、CBZ 等格式时，看的是它自己转换出的副本（PDF 用 pdftohtml，其余走转换流水线），`annotations.annot_data` 里的 `spine_index` 和 `start_cfi`/`end_cfi` 指向那份副本：spine、元素结构、页码都和 foliate / pdf.js 打开的原文件不同。所以这些位置一律不换算，不按文字或比例去猜。
+- **高亮 → 无位置的笔记。** 非 EPUB 的高亮（以及 CFI 读不出来的 EPUB 高亮）照常导入：文字、批注、颜色、章节名（`toc_family_titles` 最后一级）、时间都保留，`cfi = ""`，id 为 `calibre-<Calibre uuid>`（没有 uuid 时用内容哈希），`extra = {source: "calibre", format, calibre_uuid}`，不带 `extra.index`，阅读器不会去画它。存法和 Kobo 没能定位的高亮相同：出现在笔记页和导出里，只是不能跳转。`pos` 只按 Calibre 副本的 spine 顺序排序，不代表位置。既没有文字也没有批注的高亮跳过（`E:CAL_HL_EMPTY`）。
+- **书签和阅读位置跳过。** 它们只有位置，位置对不上就没有内容可导入：非 EPUB 的书签记 `E:CAL_BOOKMARK_UNMAPPED`，阅读位置记 `E:CAL_POSITION_UNMAPPED`（PDF 的 `pos_frac` 是副本的比例，也不拿来用）。原来英文的跳过原因也改成了错误码（`E:CAL_BOOKMARK_UNREADABLE`、`E:CAL_POSITION_UNREADABLE`、`E:CAL_ANN_TYPE`），界面按当前语言显示。
+- **报告。** `AnnCounts` 新增 `imported`（高亮 + 书签）、`located`（有 CFI）、`unlocated`（无 CFI）；文字报告多一行 `annotations imported: N (L located, U without a position …)`，迁移面板的概览和完整报告在有无位置标注时也显示这一行。
+- **阅读器修补。** 以前在阅读器里改一条无位置高亮（Kobo）的颜色或批注时，`cfi` 会被写成 id，变成一个假位置；现在 `cfi` 原样保留，点无位置的高亮也不再尝试跳转。
+- 测试：`crates/bs-library/tests/migrate.rs::non_epub_annotations_unlocated`（EPUB 高亮 + PDF 高亮带批注 + 空 PDF 高亮 + 已删除的 PDF 高亮 + PDF 书签 + AZW3 高亮 + AZW3 书签 + EPUB 书签 + AZW3 阅读位置 → 导入 4、有位置 2、无位置 2、跳过 4，逐项核对内容和原因码，重跑不重复）；`migrate::tests::cfis` 覆盖映射规则；app 端 `migrate::tests::unlocated_calibre_highlights_become_notes` 把映射结果写进 userdata，核对笔记列表和重复合并。`tools/synth-library` 给约 3% 有非 EPUB 文件的书生成该格式的高亮、书签和阅读位置（独立随机数，原有数据不变），`full_rerun_update_conflict_readonly` 检查生成的 PDF 高亮以无位置方式导入。
 
 ## Slice 1 — 自有书库（2026-12-22）
 
@@ -534,7 +542,7 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
   - Calibre 阅读器的高亮、书签和最后阅读位置先进入 `calibre_annotation`。EPUB CFI 会换算成 foliate 的 `epubcfi(/6/N!…)` 格式。
   - App 在作业结束后把它们写进 `userdata.db`，键为（`bs-<书库 uuid>`，书 uuid）。已有的数据优先：同 id 的标注保留不动，只有还没有阅读进度时才写入。
   - App 原来为这个 Calibre 书库保存的阅读数据也会复制到新的键（`userdata::copy_book`）。
-  - 非 EPUB 格式的 Calibre 标注无法映射，计入“跳过”。
+  - 非 EPUB 格式的 Calibre 标注无法映射位置：高亮作为无位置笔记导入，书签和阅读位置计入“跳过”（M3 `m3/calibre-annots`）。
 - **报告**：
   - `MigrateReport` 以 JSON 输出，`summary()` 输出中文文字版。两者同时写到 `.bookshelf/reports/migrate-<job>.{json,txt}`。
   - 内容包括：新增 / 更新 / 未变 / 冲突 / 失败 / 已删除（逐本列出）、文件、封面、自定义列逐列状态、书架、标注计数、跳过项和警告。
@@ -586,7 +594,7 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 ### 已知限制 / 未做
 
 - 20k 本时速度低于线性（每本的平均耗时比 5k 高），两次测量差异也大（340s 对 478s）。怀疑原因是 `books/` 目录很大时 fsync 变慢，以及 WAL 增长。还没有定位。
-- Calibre 的 `annotations` 里非 EPUB 格式（PDF 等）的标注不迁移，只计数。
+- ~~Calibre 的 `annotations` 里非 EPUB 格式（PDF 等）的标注不迁移，只计数。~~ M3 `m3/calibre-annots`：高亮以无位置笔记导入，书签和阅读位置仍跳过（见文首）。
 - 合并进一个已有书库时，不会和已有的书做内容去重：同一本书如果已经导入过，迁移后会出现两份。
 - 报告界面最多显示 50 条跳过或警告、30 条不一致。完整内容在 `.bookshelf/reports/`。
 

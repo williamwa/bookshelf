@@ -621,6 +621,7 @@ fn write_db(args: &Args, books: &[Book], rng: &mut ChaCha8Rng) -> Result<()> {
     }
     fill_custom_columns(&tx, books, rng)?;
     fill_annotations(&tx, books, rng)?;
+    fill_other_format_annotations(&tx, books, &load_corpus(args.files.as_deref())?, args.seed)?;
     let saved = serde_json::json!({
         "高分科幻": "tag:\"Science Fiction\" and rating:>=4",
         "Unread long books": "#read:false and #pages:>400",
@@ -764,6 +765,47 @@ fn fill_annotations(tx: &rusqlite::Transaction, books: &[Book], rng: &mut ChaCha
             )?;
         }
         lrp.execute(params![b.id, format!("epubcfi(/{}/2/4/2:0)", rng.gen_range(1..40) * 2), 1.6e9 + rng.gen_range(0.0..1.5e8), rng.gen_range(0.0..1.0)])?;
+    }
+    Ok(())
+}
+
+/// Calibre viewer annotations on non-EPUB formats (~3% of books that have a
+/// PDF / AZW3 / MOBI / CBZ file): highlights (some with a note), a bookmark
+/// now and then, and a last-read position. The Calibre viewer converts these
+/// formats before showing them, so the CFIs point into its converted copy,
+/// as in real libraries. Own RNG, so the rest of the library is unchanged.
+fn fill_other_format_annotations(tx: &rusqlite::Transaction, books: &[Book], corpus: &[CorpusFile], seed: u64) -> Result<()> {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xa11_07e5);
+    let mut ins = tx.prepare(
+        "INSERT INTO annotations(book,format,user_type,user,timestamp,annot_id,annot_type,annot_data,searchable_text) VALUES (?1,?2,'local','viewer',?3,?4,?5,?6,?7)",
+    )?;
+    let mut lrp = tx.prepare("INSERT INTO last_read_positions(book,format,user,device,cfi,epoch,pos_frac) VALUES (?1,?2,'_','_',?3,?4,?5)")?;
+    for b in books {
+        let Some(fmt) = b.formats.iter().map(|&i| corpus[i].format.as_str()).find(|f| *f != "EPUB") else { continue };
+        if !rng.gen_bool(0.03) {
+            continue;
+        }
+        for k in 0..rng.gen_range(1..4) {
+            let text = names::blurb(&mut rng, &b.title);
+            let aid = uuid_from_rng(&mut rng);
+            let cfi = format!("/2/4/{}/1:{}", rng.gen_range(1..60) * 2, rng.gen_range(0..200));
+            let note = if rng.gen_bool(0.4) { format!("note {k} on {}", b.title) } else { String::new() };
+            let data = serde_json::json!({
+                "type": "highlight", "uuid": aid, "highlighted_text": text, "notes": note,
+                "start_cfi": cfi, "end_cfi": format!("{cfi}0"), "spine_index": k, "style": {"kind":"color","type":"builtin","which":"blue"},
+                "toc_family_titles": [format!("Chapter {}", k + 1)], "timestamp": "2025-03-01T00:00:00.000Z"
+            });
+            ins.execute(params![b.id, fmt, 1.6e9 + rng.gen_range(0.0..1.5e8), aid, "highlight", data.to_string(), format!("{text}\n{note}")])?;
+        }
+        if rng.gen_bool(0.3) {
+            let aid = uuid_from_rng(&mut rng);
+            let data = serde_json::json!({
+                "type": "bookmark", "uuid": aid, "title": "Bookmark", "pos_type": "epubcfi",
+                "pos": format!("epubcfi(/{}/2/4/{}:0)", rng.gen_range(1..20) * 2, rng.gen_range(1..20) * 2), "timestamp": "2025-03-02T00:00:00.000Z"
+            });
+            ins.execute(params![b.id, fmt, 1.6e9, aid, "bookmark", data.to_string(), ""])?;
+        }
+        lrp.execute(params![b.id, fmt, format!("epubcfi(/{}/2/4/2:0)", rng.gen_range(1..20) * 2), 1.6e9 + rng.gen_range(0.0..1.5e8), rng.gen_range(0.0..1.0)])?;
     }
     Ok(())
 }

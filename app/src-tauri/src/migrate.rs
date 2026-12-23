@@ -19,7 +19,7 @@ use super::bookshelf::{active, blocking, e, reload, threads};
 use super::userdata::{Ann, BookRef};
 use super::{detect, expand_home, AppState};
 use bs_library::import::Progress;
-use bs_library::migrate::{MigratePreview, MigrateReport};
+use bs_library::migrate::{MigratePreview, MigrateReport, PendingAnn};
 use bs_library::Library as Shelf;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -200,9 +200,19 @@ fn merge_reading(st: &AppState, shelf: &Shelf, carry: Option<(&Path, &str)>) -> 
         }
     }
     let pending = shelf.pending_annotations().map_err(e)?;
+    let done = merge_pending(ud, &lib, pending, &mut m)?;
+    shelf.mark_annotations_imported(&done).map_err(e)?;
+    Ok(m)
+}
+
+/// Write mapped Calibre annotations into userdata under library `lib`;
+/// returns the keys handled. Highlights Calibre recorded in a format whose
+/// position can't be mapped (PDF, AZW3, …) arrive with `cfi = ""`: they are
+/// stored as unlocated notes, like Kobo highlights that weren't located.
+fn merge_pending(ud: &crate::userdata::Store, lib: &str, pending: Vec<PendingAnn>, m: &mut Merged) -> Result<Vec<(i64, String)>, String> {
     let mut done = Vec::with_capacity(pending.len());
     for p in pending {
-        let b = BookRef { lib: lib.clone(), book: p.book_uuid.clone(), bid: p.book_id, title: p.title.clone(), authors: p.authors.clone() };
+        let b = BookRef { lib: lib.to_string(), book: p.book_uuid.clone(), bid: p.book_id, title: p.title.clone(), authors: p.authors.clone() };
         match p.kind.as_str() {
             "progress" => {
                 let cfi = p.data["cfi"].as_str().unwrap_or("");
@@ -222,6 +232,46 @@ fn merge_reading(st: &AppState, shelf: &Shelf, carry: Option<(&Path, &str)>) -> 
         }
         done.push((p.book_id, p.ann_id));
     }
-    shelf.mark_annotations_imported(&done).map_err(e)?;
-    Ok(m)
+    Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn pending(fmt: &str, typ: &str, d: serde_json::Value) -> PendingAnn {
+        let a = bs_library::migrate::map_annotation(fmt, typ, &d, None).unwrap().unwrap();
+        PendingAnn { book_id: 1, ann_id: a.id, book_uuid: "u1".into(), title: "T".into(), authors: "A".into(), kind: a.kind, data: a.data }
+    }
+
+    /// A PDF / AZW3 highlight lands in userdata as an unlocated note (no CFI,
+    /// no section index), next to a located EPUB one; merging twice adds nothing.
+    #[test]
+    fn unlocated_calibre_highlights_become_notes() {
+        let ud = crate::userdata::Store::memory();
+        let mk = || {
+            vec![
+                pending("PDF", "highlight", json!({"uuid": "p1", "highlighted_text": "pdf text", "notes": "pdf note", "start_cfi": "/2/4/6/1:0", "end_cfi": "/2/4/6/1:8", "spine_index": 3, "toc_family_titles": ["Ch 2"], "style": {"which": "blue"}})),
+                pending("AZW3", "highlight", json!({"uuid": "k1", "highlighted_text": "kf8 text", "start_cfi": "/2/4/2/1:0", "end_cfi": "/2/4/2/1:8", "spine_index": 0})),
+                pending("EPUB", "highlight", json!({"uuid": "e1", "highlighted_text": "epub text", "start_cfi": "/2/4/2/1:0", "end_cfi": "/2/4/2/1:9", "spine_index": 1})),
+            ]
+        };
+        let mut m = Merged::default();
+        assert_eq!(merge_pending(&ud, "bs-x", mk(), &mut m).unwrap().len(), 3);
+        assert_eq!(m.annotations, 3);
+        let mut anns = ud.anns("bs-x", "u1").unwrap();
+        anns.sort_by(|a, b| a.id.cmp(&b.id));
+        let ids: Vec<_> = anns.iter().map(|a| (a.id.as_str(), a.cfi.as_str())).collect();
+        assert_eq!(ids, [("calibre-k1", ""), ("calibre-p1", ""), ("epubcfi(/6/4!/4/2,/1:0,/1:9)", "epubcfi(/6/4!/4/2,/1:0,/1:9)")]);
+        let p = &anns[1];
+        assert_eq!((p.text.as_str(), p.note.as_str(), p.chapter.as_str(), p.color.as_deref()), ("pdf text", "pdf note", "Ch 2", Some("blue")));
+        assert!(p.extra.as_ref().unwrap().get("index").is_none());
+        // in the library-wide notes list (what Notes and export read)
+        let notes = ud.notes(Some("bs-x")).unwrap();
+        assert_eq!(notes.iter().filter(|n| n.ann.cfi.is_empty()).count(), 2);
+        let mut m2 = Merged::default();
+        merge_pending(&ud, "bs-x", mk(), &mut m2).unwrap();
+        assert_eq!(m2.annotations, 0);
+    }
 }
