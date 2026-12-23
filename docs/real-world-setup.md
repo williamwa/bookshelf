@@ -25,7 +25,7 @@
 | **Windows 代码签名** | 见 §2.1 | M2 前 | 见下 |
 | Google Play 开发者账号（一次性 25 美元） | 移动端 | 移动端里程碑 | **未复核** |
 | Amazon 账号 | 测试“发送到 Kindle”（需在 Amazon 中把发件邮箱加入“已认可的发件人”）。**发送方案**：用用户自己的 SMTP 或 Gmail/Outlook OAuth 发信，**不经我们的服务器中转用户的书文件**，以规避版权和隐私风险及邮件信誉问题 | M3 | — |
-| 域名、官网、落地页 + waitlist；产品邮箱 | 早期用户获取（[vision §6](vision.md#6-早期用户获取)） | M1 前 | 名称“Shelfmere”的商标、域名、App Store 重名检查尚未做（旧稿 Q16 的后续行动） |
+| 域名、官网、落地页 + waitlist；产品邮箱 | 早期用户获取（[vision §6](vision.md#6-早期用户获取)） | M1 前 | 域名 shelfmere.com 已购买并启用，官网已上线：https://www.shelfmere.com （源码在 [`website/`](../website/README.md)）。waitlist、产品邮箱，以及名称“Shelfmere”的商标和 App Store 重名检查尚未做（旧稿 Q16 的后续行动） |
 | Tauri 更新签名密钥 | 离线保管、备份；丢失后已安装用户无法自动更新 | M2（自动更新上线前） | — |
 | CI（GitHub Actions） | macOS/Windows/Linux 矩阵、签名流程 | M0 收尾 | — |
 | 同步服务（v1 后） | 小型云主机或 Fly/Railway + 对象存储（如 Cloudflare R2）；隐私政策和用户协议（GDPR/个人信息保护法要求的数据导出与删除） | 同步里程碑 | — |

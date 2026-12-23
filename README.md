@@ -2,6 +2,8 @@
 
 **A fast, modern, local-first ebook manager and reader. It opens your existing Calibre library in under half a second.**
 
+**Website:** [www.shelfmere.com](https://www.shelfmere.com) · [中文](https://www.shelfmere.com/zh/)
+
 ![Shelfmere library view: a cover wall with a library overview panel](docs/images/en-wall.png)
 
 > Shelfmere (书屿 in Chinese) was called **Bookshelf** until December 2026. Existing libraries, settings and `bookshelf://` links keep working.
@@ -102,6 +104,7 @@ crates/
 tools/            Synthetic library generator for benchmarks
 bench/            Start-up / search / reader benchmarks and the screenshot harness
 docs/             Vision, requirements, architecture, ADRs, roadmap
+website/          Official website: bilingual static pages and their generator
 ```
 
 ## Documentation
