@@ -217,10 +217,13 @@ pub async fn shelf_import_preview(state: St<'_>, paths: Vec<String>) -> Result<P
     blocking(move || active(&st)?.preview(&self::paths(&paths)).map_err(e)).await
 }
 
-/// Import threads: the copy is cheap (clonefile); fsync + cover work is
-/// what parallelism hides (bslib measurement: 4 → 8 threads ≈ +10–20%).
+/// Import/migration threads. Since durability barriers are batched (one
+/// F_FULLFSYNC per 16 books) what is left is mostly APFS create/rename
+/// contention, and more threads only add to it: 3000 books on an M2 Pro,
+/// median of 3, 2/4/6/8 threads: import 3.9/3.5/3.9/4.2 s, migration
+/// 4.6/3.6/3.8/4.0 s (docs/M2-PROGRESS.md).
 pub(crate) fn threads() -> usize {
-    std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8)
+    std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 4)
 }
 
 pub(crate) fn run(app: tauri::AppHandle, st: Arc<AppState>, shelf: Arc<Shelf>, job: i64) {

@@ -186,6 +186,18 @@ pub fn barrier(p: &Path) -> Result<()> {
     static ARRIVED: AtomicU64 = AtomicU64::new(0);
     static COVERED: Mutex<u64> = Mutex::new(0);
     let t = prof::start();
+    // Windows: a directory can't be opened for a flush, `deferred` is a no-op
+    // there (every file already got FlushFileBuffers) and directory entries
+    // were never synced (see `fsync_dir`), so there is nothing left to do.
+    // (A scratch-file fallback here left `.barrier-*` files in books/ when the
+    // process was killed mid-flush.)
+    #[cfg(not(unix))]
+    {
+        let _ = (p, &ARRIVED, &COVERED);
+        prof::end(prof::BARRIER, t);
+        return Ok(());
+    }
+    #[allow(unreachable_code)]
     let me = ARRIVED.fetch_add(1, Ordering::SeqCst) + 1;
     let mut covered = COVERED.lock().unwrap_or_else(|e| e.into_inner());
     if *covered < me {
@@ -195,7 +207,9 @@ pub fn barrier(p: &Path) -> Result<()> {
         if File::open(p).and_then(|f| f.sync_all()).is_err() {
             // a filesystem that cannot full-sync a directory: the drive
             // cache flush is device-wide, so full-sync a scratch file instead
-            let s = p.join(format!(".barrier-{}", std::process::id()));
+            // (in the library's staging dir when there is one: it is wiped on open, so a kill can't leave it behind)
+            let st = p.parent().map(|r| r.join(".bookshelf").join("staging")).filter(|d| d.is_dir());
+            let s = st.as_deref().unwrap_or(p).join(format!(".barrier-{}", std::process::id()));
             let r = File::create(&s).and_then(|mut f| f.write_all(b"x").and_then(|_| f.sync_all()));
             let _ = std::fs::remove_file(&s);
             r.with_context(|| format!("sync {}", p.display()))?;
