@@ -737,8 +737,10 @@ mod tests {
         std::fs::write(k2.join("documents/My Clippings.txt"), "").unwrap();
         assert_eq!(probe(&k2).unwrap().kind, Kind::Kindle);
         // MTP Kindles come from the USB bus (mtp.rs), not from a folder
-        std::fs::create_dir_all(t.path().join("mtp:host=Amazon_Kindle_G0001")).unwrap();
-        assert!(probe(&t.path().join("mtp:host=Amazon_Kindle_G0001")).is_none());
+        if cfg!(not(windows)) {
+            std::fs::create_dir_all(t.path().join("mtp:host=Amazon_Kindle_G0001")).unwrap();
+            assert!(probe(&t.path().join("mtp:host=Amazon_Kindle_G0001")).is_none());
+        }
     }
 
     #[test]

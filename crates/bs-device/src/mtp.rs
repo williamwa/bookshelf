@@ -225,6 +225,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(windows))] // sysfs names contain ':' which Windows paths can't
     fn sysfs_tree() {
         let t = tempfile::tempdir().unwrap();
         let mk = |dir: &str, files: &[(&str, &str)]| {
