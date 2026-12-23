@@ -421,7 +421,7 @@ pub fn restore_with(root: &Path, progress: &dyn Fn(usize, usize, &str)) -> Resul
     if old.exists() {
         let b = backup.join(format!("library-{ts}.db"));
         std::fs::rename(&old, &b).with_context(|| format!("move {} aside", old.display()))?;
-        rep.backup = Some(b.strip_prefix(root).unwrap_or(&b).to_string_lossy().into_owned());
+        rep.backup = Some(format!("{META_DIR}/backup/library-{ts}.db"));
     }
     for x in ["-wal", "-shm"] {
         let p = PathBuf::from(format!("{}{x}", old.display()));
