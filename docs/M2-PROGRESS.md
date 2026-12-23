@@ -649,8 +649,8 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 
 ### 待 William 确认
 
-- **D16 自动更新**：需要你生成 minisign 密钥对、把私钥放进 CI secret、提供更新清单地址（推荐 GitHub Releases 的 `latest.json`）。步骤和 JSON 格式见 [DECISIONS-FOR-WILLIAM D16](DECISIONS-FOR-WILLIAM.md)。没配置之前，更新功能完全不启用。
-- **D17 崩溃报告后端**：现在只存本机、不上传。可选的后端（GlitchTip、自托管 Sentry）见 D17。
+- **D16 自动更新**：需要生成 minisign 密钥对、把私钥放进 CI secret、提供更新清单地址（推荐 GitHub Releases 的 `latest.json`）。步骤和 JSON 格式见 [updates §1](updates.md#1-自动更新d16)。没配置之前，更新功能完全不启用。
+- **D17 崩溃报告后端**：现在只存本机、不上传。可选的后端（GlitchTip、自托管 Sentry）见 [updates §2](updates.md#2-崩溃报告d17)。
 
 ### 完成了什么
 

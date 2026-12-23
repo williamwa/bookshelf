@@ -62,24 +62,6 @@
 | # | 假设 | 如果错了 | 怎么验证 | 最晚时间 |
 |---|---|---|---|---|
 | H1 | Calibre 重度用户愿意为“更快、更好看、阅读更好”换工具，即使转换和设备仍要靠 Calibre | 第一版价值不成立，需要更早做设备/转换 | 访谈 10–15 位书库 ≥ 5k 的 Calibre 用户；落地页 waitlist 转化 | M1 开始前 |
-| H2 | 速度是主要卖点（“1 秒打开”） | 营销重点要换成阅读/笔记 | 访谈 + Alpha 用户自述 | M1 Alpha |
+| H2 | 速度是主要卖点（“1 秒打开”） | 产品重点要换成阅读/笔记 | 访谈 + Alpha 用户自述 | M1 Alpha |
 | H3 | 高亮流入 myatoms 对用户有价值 | myatoms 集成降级为普通导出 | myatoms 用户访谈；推送功能使用率 | M3 |
-| H4 | 有人会为同步/AI 订阅付费 | 商业模式需调整（见 [ADR-0016](adr/0016-business-model.md)） | 定价页假门测试 / 预售意向 | v1 之后、做同步之前 |
 | H5 | 中文用户是主场之一 | 中文元数据源和 CJK 投入可降级 | waitlist 语言分布 | M1 |
-
-## 6. 早期用户获取
-
-（自 `archive/DESIGN-v0.1.md` §6.5 迁移，内容未改，只补了与假设的对应。）
-
-1. **建立期待（M0–M1）**：落地页 + waitlist，文案“1 秒打开你的 Calibre 书库”；公开开发日志与速度对比视频。→ 验证 H1、H2、H5。
-2. **Alpha 招募（M1）**：从 waitlist 挑 20–50 位书库 ≥ 5,000 本的用户 + myatoms 用户；Discord/Telegram 群；应用内一键提交匿名性能报告。
-3. **社区渠道（Beta）**：MobileRead、r/Calibre、r/ebooks、r/kobo、r/kindle、r/selfhosted、Hacker News、V2EX、少数派、豆瓣小组、Product Hunt。
-4. **内容营销**：设备高亮进知识库教程、迁移指南、性能基准文章。
-5. **与 myatoms 交叉导流**。
-6. **衡量**：周活跃、书库规模分布、7/30 日留存、“不再打开 Calibre”自报比例、崩溃率。
-
-## 7. 竞品与差异
-
-- **Calibre**：仍在快速迭代（旧稿记录 9.20 于 2026-12-04 发布，M0 用的是 9.21）。护城河：转换、设备驱动、元数据抓取、插件。
-- **Readest**：AGPL-3.0-or-later，Next.js + Tauri 2 + foliate-js，覆盖桌面、移动、Web（[GitHub readest/readest](https://github.com/readest/readest)，许可以仓库为准）。**技术栈和我们几乎相同，而且已经跨平台上线**，是最直接的威胁：如果他们补上书库管理，我们的差异只剩 Calibre 兼容深度、大书库性能和 myatoms。这一点在旧稿中被低估，列为风险 R9（见 [risks.md](risks.md)）。
-- 其他：Apple Books、Kindle、KOReader、Moon+ Reader、Readwise Reader（知识侧）、calibre-web（Web 侧）。

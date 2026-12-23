@@ -1,8 +1,8 @@
-> **归档说明（2026-12-21）**：本文是 2026-12-20 的草案 v0.1，已冻结，不再更新。内容已拆分并复核到新的文档结构中，入口见 [docs/README.md](../README.md)。
+> **归档说明（2026-12-21）**：本文是 2026-12-20 的草案 v0.1，已冻结，不再更新。内容已拆分并复核到新的文档结构中，入口见 [docs/README.md](../README.md)。2026-12-23 移出了少量不属于公开文档的段落（1.1 末条、6.4 的部分内容、6.5、R9、Q2 等），编号保留。
 
 > 本文写于改名之前：文中的 Bookshelf 就是现在的 Shelfmere（书屿），2026-12-23 改名。
 >
-> 章节去向：§1 → [vision.md](../vision.md)；§2–§3 → [architecture.md](../architecture.md)；§4 → [adr/](../adr/README.md)；§5 → [requirements.md](../requirements.md#3-非功能需求) 与 [testing.md](../testing.md)；§6.1–6.2 → [real-world-setup.md](../real-world-setup.md)；§6.3–6.4 → [ADR-0015](../adr/0015-license-gpl3-cla.md)；§6.5 → [vision.md](../vision.md#6-早期用户获取)；§7 → [roadmap.md](../roadmap.md)；§8.1 → [risks.md](../risks.md)；§8.2 → [open-questions.md](../open-questions.md) 与各 ADR；§9 与附录 A → [testing.md](../testing.md)。
+> 章节去向：§1 → [vision.md](../vision.md)；§2–§3 → [architecture.md](../architecture.md)；§4 → [adr/](../adr/README.md)；§5 → [requirements.md](../requirements.md#3-非功能需求) 与 [testing.md](../testing.md)；§6.1–6.2 → [real-world-setup.md](../real-world-setup.md)；§6.3–6.4 → [ADR-0015](../adr/0015-license-gpl3-cla.md)；§7 → [roadmap.md](../roadmap.md)；§8.1 → [risks.md](../risks.md)；§8.2 → [open-questions.md](../open-questions.md) 与各 ADR；§9 与附录 A → [testing.md](../testing.md)。
 > `docs/M0-REPORT.md` 中提到的 “DESIGN §x” 均指本文的章节号。
 
 # Bookshelf 总体设计与系统设计（草案 v0.1）
@@ -34,7 +34,6 @@
   3. 元数据抓取（多个来源加合并逻辑）；
   4. 插件生态（DeDRM 之类最出名的插件我们不碰）。
 - Calibre 的弱点：Python + Qt 界面陈旧、信息密度高、学习成本高；大书库启动、排序和搜索慢；内置阅读器、高亮和笔记弱，也难以导出成知识；没有云同步，也没有好的移动端；书库不能放网盘。
-- 近邻竞品：**Readest**（AGPL-3.0，Next.js + Tauri v2 + foliate-js，跨桌面/移动/Web，支持 OPDS 和 Calibre 集成）。它的技术栈与我们的推荐高度重合，但定位是“阅读器”，不是“书库管理 + 设备 + 转换”。我们的差异化在**大书库管理、Calibre 兼容、设备工作流、知识链路（myatoms）**上。其他对比对象还有 Apple Books、Kindle App、KOReader、Moon+ Reader、Readwise Reader（知识侧）。
 
 ### 1.2 目标用户（按优先级）
 
@@ -381,7 +380,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
   - 多值集合（标签、书架成员）：添加/删除带墓碑的集合语义（类 OR-Set）；
   - 高亮笔记：按高亮 UUID 独立，笔记正文用 LWW，冲突时保留副本（“冲突副本”而不是静默丢失）；
   - 阅读进度：每设备一行，不合并，UI 提示“在 iPad 上读到 63%，是否跳转”。
-- **服务器**：一个很薄的 Rust 服务（axum + Postgres/SQLite），只存按 `server_seq` 排序的 op 流和每设备的游标；客户端用 `push(ops)` / `pull(since)`。服务器不理解业务字段，这也为将来的端到端加密留了空间。可提供 Docker 镜像自托管；官方托管版是潜在的收费点。
+- **服务器**：一个很薄的 Rust 服务（axum + Postgres/SQLite），只存按 `server_seq` 排序的 op 流和每设备的游标；客户端用 `push(ops)` / `pull(since)`。服务器不理解业务字段，这也为将来的端到端加密留了空间。可提供 Docker 镜像自托管。
 - **文件**：按 sha256 做内容寻址的 blob，上传到对象存储（S3/R2/MinIO），全局去重、断点续传。移动端按需下载。默认**只同步元数据、进度和笔记，书文件需用户显式开启**（见 Q8）。
 - **备选及不选的原因**：
   - cr-sqlite（CRDT 化 SQLite）：思路很契合，但维护活跃度不确定，且 CRDT 会侵入 Schema；
@@ -421,7 +420,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 
 - **参考机**：Apple M1 / 16GB / SSD；Windows：4 核 i5 第 10 代 / 16GB / NVMe。另在 Linux（WebKitGTK）上测量但不设硬门槛。
 - **基准书库**：用 Open Library 数据转储生成的合成 Calibre 书库，5 万本为标准档，10 万本为压力档（生成方法见第 9 节）。另用 3–5 个真实用户书库（脱敏、经用户同意）做回归。
-- **对照**：同机测 Calibre 对应场景，结果写进对比报告（也是营销素材）。
+- **对照**：同机测 Calibre 对应场景，结果写进对比报告。
 
 ### 5.2 量化目标（5 万本书库）
 
@@ -489,27 +488,18 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 - **App Store**：GPL 类许可与 App Store 条款存在已知冲突（VLC 下架的先例）。客户端已定为 GPL-3.0（Q1），因此**从第一个外部贡献开始就必须签 CLA**，确保作者持有全部版权、能够自行上架；CLA 文本需在开源前准备好（建议参考 Apache ICLA 或使用 CLA Assistant）。
 - **隐私**：本地优先，默认不上传任何内容；AI 与同步需明确授权；遥测需选择加入（opt-in）。
 
-### 6.4 开源还是闭源（已决定：GPL-3.0 + CLA，见 Q1、Q2）
+### 6.4 开源还是闭源（已决定：GPL-3.0 + CLA，见 Q1）
 
 | 选项 | 利 | 弊 |
 |---|---|---|
-| **客户端开源（GPL-3.0）+ CLA，托管同步/AI 收费** | Calibre 用户群高度认同自由软件，信任门槛最低；社区可以贡献设备驱动和格式支持（长尾正是社区擅长的）；CLA 保留双许可和上架 App Store 的能力；闭源竞品无法直接拿走 | 需要维护社区和处理 PR；商业化只能依赖服务 |
+| **客户端开源（GPL-3.0）+ CLA** | Calibre 用户群高度认同自由软件，信任门槛最低；社区可以贡献设备驱动和格式支持（长尾正是社区擅长的）；CLA 保留双许可和上架 App Store 的能力 | 需要维护社区和处理 PR |
 | 宽松开源（MIT/Apache） | 最大化采用 | 可被闭源分叉“白嫖” |
 | Open core（核心开源，高级功能闭源） | 灵活 | 边界划分容易引发社区争议 |
-| 闭源（类 Obsidian 模式） | 迭代自由，商业化简单 | 在 Calibre 用户群中信任成本高，难以获得社区贡献 |
+| 闭源（类 Obsidian 模式） | 迭代自由 | 在 Calibre 用户群中信任成本高，难以获得社区贡献 |
 
-**决定（2026-12-20）**：采用第一行，客户端以 GPL-3.0 开源，外部贡献需签 CLA；商业模式为桌面免费，同步、AI 和移动端高级功能订阅，自托管同步免费（Q2）。其余三行保留作为决策背景。
+**决定（2026-12-20）**：采用第一行，客户端以 GPL-3.0 开源，外部贡献需签 CLA。其余三行保留作为决策背景。
 
 注意：即使选择 GPL-3.0，**也坚持不复制 Calibre 代码**。一旦引入第三方 GPL 代码，就失去双许可和 App Store 的灵活性，我们也失去“清洁实现”的叙事。
-
-### 6.5 早期用户获取
-
-1. **建立期待（M0–M1）**：落地页 + waitlist，文案是“1 秒打开你的 Calibre 书库”；在 X / Mastodon / 即刻 / 少数派公开开发日志，放出与 Calibre 的速度对比视频。
-2. **Alpha 招募（M1）**：从 waitlist 中挑 20–50 位**书库 ≥ 5,000 本**的用户，加上 myatoms 现有用户；建 Discord 或 Telegram 群；在应用内提供“一键提交匿名性能报告”。
-3. **社区渠道（M2 Beta）**：MobileRead 论坛、r/Calibre、r/ebooks、r/kobo、r/kindle、r/selfhosted（同步服务自托管）、Hacker News（Show HN，以开源和性能为卖点）、V2EX、少数派、豆瓣读书相关小组、Product Hunt。
-4. **内容营销**：“我的 Kindle/Kobo 高亮如何流进知识库”教程；“从 Calibre 迁移”指南；性能基准文章。
-5. **与 myatoms 交叉导流**：Bookshelf 是 myatoms 高亮的主要入口之一，myatoms 用户也是 Bookshelf 的种子用户。
-6. **衡量指标**：周活跃、导入书库规模分布、7 日/30 日留存、“不再打开 Calibre”自报比例、崩溃率。
 
 ---
 
@@ -570,7 +560,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 - 自研转换：EPUB 元数据嵌入、TXT/MD/HTML/FB2 → EPUB；
 - 正文全文搜索（Tantivy，按需索引）；
 - 评估 PDF 阅读改用 PDFium 瓦片渲染；
-- 落实 Q1/Q2 的决定：公开 GPL-3.0 仓库与 CLA 流程，上线托管同步订阅（自托管免费）。
+- 落实 Q1 的决定：公开 GPL-3.0 仓库与 CLA 流程。
 
 **验收**：
 - 同步正确性：基于属性的测试（随机并发离线编辑、乱序到达）在 1 万轮中保证最终一致且无丢失；
@@ -623,7 +613,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 | R6 | **格式转换质量**不如 Calibre，导致差评 | 中 | 中 | 默认使用 `ebook-convert`；自研只覆盖规则简单的路径，并设语料回归门槛 |
 | R7 | **GPL 合规争议**（调用或捆绑 Calibre CLI） | 低 | 高 | 不捆绑、不复制；发布前请律师确认；保持清洁实现记录 |
 | R8 | **元数据源条款或接口变动**（Google 配额、豆瓣封禁） | 中 | 中 | 多源冗余；缓存；把高风险源下放为用户插件 |
-| R9 | **同类竞品**（Readest 等同栈项目快速补齐书库功能；Calibre 自身改进 UI） | 中 | 中 | 差异化放在大书库性能、Calibre 零迁移、设备工作流、myatoms 知识链路；尽快发布 Alpha 积累口碑 |
+| R9 | （编号保留，不在公开文档中） | — | — | — |
 | R10 | **单人或小团队带宽**（同时还有 myatoms） | 高 | 高 | 严格分阶段；核心 + CLI 的可测试架构便于 AI 辅助开发；开源后吸纳社区贡献 |
 | R11 | **foliate-js 无正式发布、依赖单一维护者** | 中 | 中 | 作为 submodule 锁定 commit，维护自有 fork；阅读器接口抽象化，必要时可替换为 Readium 或自研 |
 | R12 | **CJK 体验**（分词、竖排、拼音排序、字体）被低估 | 中 | 中 | M0 就纳入中文测试；排序使用 ICU collation；阅读器测试竖排 EPUB |
@@ -636,8 +626,8 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 
 | # | 问题 | 选项 | 推荐 / 决定 |
 |---|---|---|---|
-| **Q1** | 开源还是闭源？用什么许可？ ✅ | a) GPL-3.0 + CLA；b) MIT/Apache；c) Open core；d) 闭源 | **已决定 2026-12-20：采用推荐** ★ **a**：Calibre 用户群对自由软件的信任是最大的获客杠杆，CLA 保留双许可和 App Store 上架能力 |
-| **Q2** | 商业模式 ✅ | a) 桌面免费，同步/AI/移动高级功能订阅；b) 一次性买断；c) 捐赠 | **已决定 2026-12-20：采用推荐** ★ **a**：与本地优先叙事一致，服务成本由订阅覆盖；自托管同步免费 |
+| **Q1** | 开源还是闭源？用什么许可？ ✅ | a) GPL-3.0 + CLA；b) MIT/Apache；c) Open core；d) 闭源 | **已决定 2026-12-20：采用推荐** ★ **a**：Calibre 用户群信任自由软件，CLA 保留双许可和 App Store 上架能力 |
+| **Q2** | （编号保留） | — | 不在公开文档中 |
 | **Q3** | 前端框架 React 还是 Svelte ✅ | a) React；b) Svelte 5 | **已决定 2026-12-20：采用推荐** ★ **a**：与 myatoms 共享经验和组件，生态最大；性能靠架构保证 |
 | **Q4** | Calibre 兼容深度 ✅ | a) 只读挂载 + 可重复迁移（1.0），有限回写后置；b) 1.0 就做双向；c) 只做一次性导入 | **已决定 2026-12-20：采用推荐** ★ **a** |
 | **Q5** | 书库文件布局 ✅ | a) 人类可读目录（作者/标题），DB 记哈希；b) 内容寻址（哈希目录） | **已决定 2026-12-20：采用推荐** ★ **a**：用户可以在 Finder 中直接管理，也便于逃离（无锁定）；内容寻址只用于同步 blob 和缓存 |
@@ -648,7 +638,7 @@ Calibre 书库的结构是：根目录下的 `metadata.db` 加上每本书的文
 | **Q10** | FSRS 复习放在哪一侧 | a) myatoms 负责卡片和调度，Bookshelf 提供“从高亮生成卡片”和移动端复习入口；b) Bookshelf 本地自带完整的复习系统 | ★ **a**：避免两套卡片库；未连接 myatoms 的用户只提供导出。若坚持本地优先、离线复习，可改选 b，用 fsrs-rs 实现 |
 | **Q11** | AI 策略 | a) 默认关闭，可选 BYOK 或 myatoms 账号代理，本地嵌入；b) 内置托管 AI 作为卖点；c) 不做 AI | ★ **a**，M5 落地；M2 可以先做低风险的“元数据清洗”试点 |
 | **Q12** | 是否捆绑 Calibre / pandoc | a) 不捆绑，检测用户安装并引导；b) 捆绑 | ★ **a**（合规最简单，安装包也小） |
-| **Q13** | 首发语言与市场 | a) 中英双语首发，包含中文元数据源和 CJK 体验；b) 先英文 | ★ **a**：中文圈对 Calibre 痛点感受强，是 William 的主场；英文圈是规模所在，两者兼顾成本不高 |
+| **Q13** | 首发语言与市场 | a) 中英双语首发，包含中文元数据源和 CJK 体验；b) 先英文 | ★ **a** |
 | **Q14** | 插件系统的时机与技术 | a) 1.0 之后，WASM 组件模型；b) 1.0 前，JS 插件；c) 不做 | ★ **a** |
 | **Q15** | 移动端技术路线 | a) 先 Tauri mobile，M4 设决策门，原生壳（UniFFI）为退路；b) 直接原生壳 + Readium | ★ **a** |
 | **Q16** | ~~正式产品名~~ | **已决定：Bookshelf**（2026-12-20） | 后续行动：M1 前完成商标检索、域名和 App Store 重名检查；名称通用，搜索可见度弱，建议用“Bookshelf – ebook library”之类的副标题和独立域名弥补 |

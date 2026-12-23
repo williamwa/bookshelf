@@ -1,14 +1,14 @@
 # 开放问题
 
 > 状态：复核稿（2026-12-21）。替代 [DESIGN v0.1 §8.2](archive/DESIGN-v0.1.md#82-需要-william-决定的开放问题)。
-> 本文是**全部**未决问题的清单（含技术细节）。其中只有 William 能回答的，摘要在 [DECISIONS-FOR-WILLIAM.md](DECISIONS-FOR-WILLIAM.md)。已决定的问题记录在 [adr/](adr/README.md)。
+> 本文是未决问题的清单（含技术细节）。文中的 D 编号见 [§3](#3-d-编号对照)。已决定的问题记录在 [adr/](adr/README.md)。
 
 ## 1. 旧稿 Q1–Q17 的去向
 
 | 旧编号 | 问题 | 现状 | 去向 |
 |---|---|---|---|
 | Q1 | 许可证 | 已定（GPL-3.0 + CLA）；补充细节待确认 | [ADR-0015](adr/0015-license-gpl3-cla.md)、D13 |
-| Q2 | 商业模式 | 已定，但无证据，标为暂定 | [ADR-0016](adr/0016-business-model.md)、D14 |
+| Q2 | （编号保留） | — | 不在公开文档中 |
 | Q3 | React vs Svelte | 已定 React；热路径例外已同意（D6 a，2026-12-21） | [ADR-0004](adr/0004-frontend-react.md)、D6 |
 | Q4 | Calibre 兼容深度 | 已定；首次默认只读挂载（D3 a，2026-12-21） | [ADR-0009](adr/0009-calibre-compat.md)、D3 |
 | Q5 | 书库布局 | 已定“人类可读”；细节待复核 | [ADR-0010](adr/0010-library-layout.md)、D4 |
@@ -43,3 +43,27 @@
 | N12 | Linux 标题栏：自绘还是原生 | M3 | ADR-0023 |
 | N13 | Calibre GUI 运行时 `calibredb` 能否操作本地书库（旧稿断言，官方文档未写明） | 仅在做回写时需要（已推迟） | [ADR-0009](adr/0009-calibre-compat.md) |
 | N14 | 遥测：默认关闭还是首次启动征询 | M2 | FEATURES §9 二者都写了；推荐首次启动征询、默认不勾选 |
+
+## 3. D 编号对照
+
+其他文档用 D1–D17 指 William 在 2026-12-21 起逐项确认的问题。
+
+| 编号 | 问题 | 现状 | 详情 |
+|---|---|---|---|
+| D1 | v1 的范围 | 已定（b：收紧） | [ADR-0001](adr/0001-product-positioning.md) |
+| D2 | M1 前的用户访谈 | 已定（a：要做） | ADR-0001、[vision §5.2](vision.md#52-尚未验证的核心假设) |
+| D3 | 首次打开 Calibre 书库的默认动作 | 已定（a：只读挂载） | [ADR-0009](adr/0009-calibre-compat.md) |
+| D4 | 书库文件夹命名 | 未定（已按推荐方案实现） | [ADR-0010](adr/0010-library-layout.md) |
+| D5 | AI 的默认值与 v1 范围 | 已定（a：v1 不含 AI） | [ADR-0017](adr/0017-ai-defaults.md) |
+| D6 | React 热点组件的例外 | 已定（a：允许） | [ADR-0004](adr/0004-frontend-react.md) |
+| D7 | PDFium 二进制来源 | 已定（a：公开发布前自建） | [ADR-0008](adr/0008-pdf-pdfium-pdfjs.md) |
+| D8 | 同步方案是否推迟选型 | 未定 | [ADR-0013](adr/0013-sync.md) |
+| D9 | 测试机器 | 部分已定（先用 CI runner；实体机未定） | [ADR-0019](adr/0019-platform-order.md)、[real-world-setup §1](real-world-setup.md#1-测试设备) |
+| D10 | 仓库位置 | 已定（个人账号，2026-12-23 起公开） | [real-world-setup §2](real-world-setup.md#2-账号与基础设施) |
+| D11 | Windows 签名主体 | 未定 | [real-world-setup §2.1](real-world-setup.md#21-windows-代码签名更正) |
+| D12 | myatoms API 现状 | 未定 | [ADR-0018](adr/0018-myatoms.md) |
+| D13 | 许可证细节（or-later、CLA 形式） | 未定 | [ADR-0015](adr/0015-license-gpl3-cla.md) |
+| D14 | （编号保留） | — | 不在公开文档中 |
+| D15 | 多个 Calibre 书库怎么迁移 | 未定 | [ADR-0023](adr/0023-product-ui-batch-review.md) |
+| D16 | 自动更新的密钥与发布地址 | 未定 | [updates §1](updates.md#1-自动更新d16) |
+| D17 | 崩溃报告的后端 | 未定（现在只存本机） | [updates §2](updates.md#2-崩溃报告d17) |
