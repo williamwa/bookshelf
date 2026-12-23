@@ -193,14 +193,15 @@ function LibSwitcher() {
 }
 
 function StatusBar() {
-  const dev = useDevices().find(d => d.connected && d.kind !== 'email')
+  const devs = useDevices().filter(d => d.connected && d.kind !== 'email')
+  const dev = devs.find(d => d.supported !== false) || devs[0] // a usable reader first; else an MTP Kindle (unsupported)
   const total = useStore(s => s.libTotal), sel = useStore(s => s.selection.length), status = useStore(s => s.status)
   return <footer className="status">
     <span>{total != null ? tn('{n} 本书', total) : t('加载中…')}{sel > 1 ? ' · ' + t('已选 {n}', { n: sel }) : ''}</span>
     <span>{status}</span>
     <span className="sp" />
     <LibLabel />
-    {dev && <span style={{ cursor: "pointer" }} onClick={() => nav("devices", { id: dev.id })}>· ▣ {t('{device} 已连接', { device: dev.name })}</span>}
+    {dev && <span style={{ cursor: "pointer" }} onClick={() => nav("devices", { id: dev.id })}>· ▣ {dev.supported === false ? t('{device} 已连接（MTP，暂不支持）', { device: dev.name }) : t('{device} 已连接', { device: dev.name })}</span>}
   </footer>
 }
 

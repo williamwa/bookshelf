@@ -13,15 +13,17 @@
 //! * [`Matcher`] — maps a device book back to a library book (uuid → ISBN → title + author).
 //!
 //! Kindle over MTP (2024+ models, F-304) is not supported: those devices are not
-//! mounted as a file system. Linux exposes them through gvfs, which [`scan`]
-//! reports as `Kind::Mtp` (unsupported) so the UI can say so; macOS/Windows
-//! need an MTP stack and are not detected.
+//! mounted as a file system. [`scan`] still recognises them on every OS from the
+//! USB bus ([`mtp`], [`usb`]: vendor 0x1949 with an MTP interface) and reports them
+//! as `Kind::Mtp`, `supported: false`, so the UI can point to Send to Kindle.
 
 mod eject;
 pub mod kindle;
 pub mod kobo;
 pub mod kobo_loc;
 mod matcher;
+pub mod mtp;
+pub mod usb;
 
 pub use eject::{eject, EjectError};
 pub use matcher::{LibBook, Matcher};
@@ -96,9 +98,6 @@ pub fn mount_candidates() -> Vec<PathBuf> {
         }
         // some distros mount straight under /media
         add_children(&mut v, Path::new("/media"));
-        // gvfs: MTP devices (reported as unsupported)
-        let uid = unsafe { libc::getuid() };
-        add_children(&mut v, &PathBuf::from(format!("/run/user/{uid}/gvfs")));
     }
     #[cfg(windows)]
     {
@@ -121,32 +120,17 @@ pub fn mount_candidates() -> Vec<PathBuf> {
     v
 }
 
-/// Detect readers among the mounted volumes.
+/// Detect readers: mounted volumes, then Kindles on the USB bus over MTP (unsupported, F-304).
 pub fn scan() -> Vec<Device> {
-    mount_candidates().iter().filter_map(|p| probe(p)).collect()
+    let mut v: Vec<Device> = mount_candidates().iter().filter_map(|p| probe(p)).collect();
+    let kindles = v.iter().filter(|d| d.kind == Kind::Kindle).count();
+    v.extend(mtp::scan(kindles));
+    v
 }
 
 /// Is `root` the mount point of a supported reader? A few `stat`s and at most
 /// two small file reads; never writes.
 pub fn probe(root: &Path) -> Option<Device> {
-    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if name.starts_with("mtp:") {
-        let l = name.to_lowercase();
-        let label = if l.contains("kindle") { "Kindle (MTP)" } else { return None };
-        return Some(Device {
-            id: format!("mtp-{:012x}", fnv64(&name) & 0xffff_ffff_ffff),
-            kind: Kind::Mtp,
-            name: label.into(),
-            model: None,
-            serial: None,
-            firmware: None,
-            root: root.to_path_buf(),
-            free: None,
-            total: None,
-            supported: false,
-            formats: vec![],
-        });
-    }
     let kobo = root.join(".kobo");
     if kobo.is_dir() && (kobo.join("KoboReader.sqlite").is_file() || kobo.join("version").is_file()) {
         let v = std::fs::read_to_string(kobo.join("version")).ok().map(|s| kobo::parse_version(&s)).unwrap_or_default();
@@ -752,9 +736,11 @@ mod tests {
         std::fs::create_dir_all(k2.join("documents")).unwrap();
         std::fs::write(k2.join("documents/My Clippings.txt"), "").unwrap();
         assert_eq!(probe(&k2).unwrap().kind, Kind::Kindle);
-        let m = probe(&t.path().join("mtp:host=Amazon_Kindle_G0001")).unwrap();
-        assert_eq!((m.kind, m.supported), (Kind::Mtp, false));
-        assert!(probe(&t.path().join("mtp:host=SAMSUNG_Phone")).is_none());
+        // MTP Kindles come from the USB bus (mtp.rs), not from a folder
+        if cfg!(not(windows)) {
+            std::fs::create_dir_all(t.path().join("mtp:host=Amazon_Kindle_G0001")).unwrap();
+            assert!(probe(&t.path().join("mtp:host=Amazon_Kindle_G0001")).is_none());
+        }
     }
 
     #[test]

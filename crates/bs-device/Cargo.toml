@@ -1,6 +1,6 @@
 [package]
 name = "bs-device"
-description = "E-reader devices over USB mass storage (F-301 Kobo, F-303 Kindle USB, F-307): detection, books on device, send/delete, Kobo progress + highlights, Kindle My Clippings"
+description = "E-reader devices over USB mass storage (F-301 Kobo, F-303 Kindle USB, F-307), Kindle-over-MTP recognition (F-304, unsupported): detection, books on device, send/delete, Kobo progress + highlights, Kindle My Clippings"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

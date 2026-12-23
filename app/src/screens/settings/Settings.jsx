@@ -252,8 +252,8 @@ function DevicesTab() {
       {!devices.length && <div className="st-dev"><div className="ic off"><Icon name="dev" /></div><div className="b"><b>{t('还没有发现电子阅读器')}</b><small>{t('用 USB 线连接 Kobo 或 Kindle 并解锁，Bookshelf 会自动识别。')}</small></div></div>}
       {devices.map(d => <div key={d.id} className="st-dev" onClick={() => nav('devices', { id: d.id, title: d.name })}>
         <div className={'ic' + (d.connected ? '' : ' off')}><Icon name={d.kind === 'email' ? 'mail' : 'dev'} /></div>
-        <div className="b"><b>{d.name}</b><small>{d.kind === 'email' ? (d.address || t('邮件发送')) : d.connected ? t('USB · 设备上 {n} 本 · 剩余 {free}', { n: d.books ?? 0, free: size(d.free) }) : t('未连接 · 上次 {when}', { when: when(d) })}</small></div>
-        {d.kind === 'email' ? <Pill kind="ok">{t('已配置')}</Pill> : d.connected ? <Pill kind="ok">{t('已连接')}</Pill> : <Pill kind="mute">{t('未连接')}</Pill>}
+        <div className="b"><b>{d.name}</b><small>{d.kind === 'email' ? (d.address || t('邮件发送')) : d.kind === 'mtp' ? t('MTP · 暂不支持，请改用 Send to Kindle 邮件发送') : d.connected ? t('USB · 设备上 {n} 本 · 剩余 {free}', { n: d.books ?? 0, free: size(d.free) }) : t('未连接 · 上次 {when}', { when: when(d) })}</small></div>
+        {d.kind === 'email' ? <Pill kind="ok">{t('已配置')}</Pill> : d.kind === 'mtp' ? <Pill kind="warn">{t('不支持')}</Pill> : d.connected ? <Pill kind="ok">{t('已连接')}</Pill> : <Pill kind="mute">{t('未连接')}</Pill>}
         <Icon name="fwd" className="chev" />
       </div>)}
       <div className="st-dev add" onClick={() => { const el = document.getElementById('kindle-addr'); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus() }}>

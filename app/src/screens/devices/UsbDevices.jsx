@@ -7,6 +7,8 @@ import { useJobs, cancelJob } from '../activity/activity.js'
 import { t, tn, fmtDate } from '../../i18n.js'
 import { deviceBooks, deleteFromDevice, importNotes, ejectDevice, forgetDevice, sendToDevice, converterPath, onDeviceBooks, deviceJobs, fmtBytes } from './devices.js'
 import { errMsg } from '../../errors.js'
+import { openExternal } from '../../api.js'
+import { openKindle, AMAZON_HELP } from '../send/send.js'
 
 export function UsbDevice({ d }) {
   if (!d.connected) return <Offline d={d} />
@@ -103,13 +105,27 @@ function Books({ d }) {
   </>
 }
 
+// F-304: a Kindle over MTP (2024+ models; macOS IOKit / Windows SetupAPI / Linux sysfs, see bs_device::mtp) —
+// recognised, not supported: no transfer over MTP, so point to Send to Kindle (email) instead.
 function Mtp({ d }) {
+  const sel = useStore(s => s.selection)
+  const mail = () => sel.length ? openKindle(sel) : (nav('library'), toast(t('在书库中选中要发送的书，然后右键「发送到 Kindle…」'), { icon: 'mail', ms: 6000 }))
   return <>
-    <Header d={d}><Pill kind="warn">● {t('MTP 连接')}</Pill></Header>
-    <div className="dv-off">
+    <Header d={d}><Pill kind="warn">● {t('MTP 连接')}</Pill><Pill kind="mute">{t('不支持')}</Pill>{d.serial && <span className="muted">{d.serial}</span>}</Header>
+    <div className="dv-off dv-mtp">
       <div className="art"><Icon name="dev" size={44} /><i /></div>
       <b>{t('暂不支持通过 MTP 连接的设备')}</b>
       <span>{t('较新的 Kindle（2024 年起的型号）通过 MTP 而不是 U 盘模式连接，Bookshelf 还不能直接读写。可以先用 Send to Kindle 邮件发送书籍。')}</span>
+      <ol className="dv-steps">
+        <li>{t('在 设置 › 设备 中填写 Kindle 邮箱和发件邮箱')}</li>
+        <li>{t('把发件地址加入亚马逊的“已认可的发件人电子邮箱列表”')}</li>
+        <li>{t('在书库中选中书，选择“发送到 Kindle…”；Kindle 联网后就会收到')}</li>
+      </ol>
+      <div className="btns">
+        <button className="btn primary" onClick={mail}><Icon name="mail" />{sel.length ? tn('用邮件发送所选 {n} 本', sel.length) : t('用邮件发送书籍…')}</button>
+        <button className="btn" onClick={() => nav('settings', { tab: 'devices' })}><Icon name="gear" />{t('设置 Send to Kindle')}</button>
+        <button className="btn ghost" onClick={() => openExternal(AMAZON_HELP)}>{t('了解 Send to Kindle')}</button>
+      </div>
     </div>
   </>
 }

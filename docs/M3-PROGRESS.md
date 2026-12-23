@@ -7,7 +7,7 @@
 | F-301 Kobo USB（KEPUB 自研、进度/高亮导入） | 完成；假设备测试通过，**未上实机** |
 | F-302 Send to Kindle 邮件 | 完成；SMTP 未对真实 Amazon 地址发过 |
 | F-303 Kindle USB（旧款）+ `My Clippings.txt` | 完成（9 种语言的剪贴格式）；**未上实机** |
-| F-304 Kindle MTP | 未做：Linux 显示“不支持”，mac/win 尚不能识别 |
+| F-304 Kindle MTP | 识别后明确标为“不支持”，引导改用 Send to Kindle 邮件（m3/mtp-detect；三个系统都能识别，**未上实机**）；不做 MTP 传输 |
 | F-305 调用 `ebook-convert` | 完成；转换结果作为新格式加入，可撤销 |
 | F-306 myatoms 推送 | 按 ADR-0018 降级为笔记导出（Markdown / JSON `bookshelf.notes/1`），等 D12 |
 | F-307 设备页 | 完成 |
@@ -32,7 +32,7 @@
 - **PR #11 错误码本地化**：Rust 返回 `E:CODE` / `E:CODE|{json}`，前端 `errMsg()`（`app/src/errors.js`）翻译；约 126 处报错，新增 42 条文案，18 种语言 100%（1763 键）。
 - CI：macOS arm64 runner 经常因容量不足被取消，需要重跑；合并前要求所有检查都是 SUCCESS。
 
-**仍然是中文 / 未做**：系统通知标题（`jobs.rs`）、`calibre_query` 报告原因、Doctor 日志、迁移报告；`bookshelf://` scheme 未注册；Kobo 高亮无 CFI；Kindle MTP（mac/win）。
+**仍然是中文 / 未做**：系统通知标题（`jobs.rs`）、`calibre_query` 报告原因、Doctor 日志、迁移报告；`bookshelf://` scheme 未注册；Kobo 高亮无 CFI；~~Kindle MTP（mac/win）~~（m3/mtp-detect 已能识别，标为不支持）。
 
 ## Slice — USB 电子阅读器（2026-12-22，分支 `m3/devices`）
 
@@ -102,7 +102,7 @@ App（`app/src-tauri/src/devices.rs`）：
 - 从 Kobo 删掉的书，在设备重新扫描之前仍留在它的数据库里（Kobo 自己会清理）。
 - 设备上那些书库里没有的书，暂不提供"导入书库"。
 - mock 页面里的"同步规则 / 格式偏好"开关没有接后端，只在浏览器预览里出现。
-- F-304 MTP：只有 Linux gvfs 下能看到 MTP 设备（显示"暂不支持"）。macOS 和 Windows 上的 MTP Kindle 目前完全检测不到。
+- ~~F-304 MTP：只有 Linux gvfs 下能看到 MTP 设备~~：见下方「Kindle MTP 识别」，三个系统都从 USB 总线识别。
 
 ### 测试
 
@@ -228,3 +228,25 @@ App（`app/src-tauri/src/devices.rs`）：
 - `bs_epubout::cfi`：按 foliate epubcfi.js 的规则（相对 `<html>`、元素偶数步带 `[id]`、相邻文本合并、UTF-16 偏移、`buildRange` 公共前缀）生成 CFI；`kepub::span_map` 给出我们 KEPUB 写出的每个 `kobo.N.M` span 对应源文档的字节范围（写出是确定性的）。
 - `bs_device::kobo_loc::locate` 顺序：ContentID 给出章节 → `StartContainerPath`/`EndContainerPath`（koboSpan id 或步进路径）+ 偏移映射，并用高亮文字核对；不符则在该章（或 `chapter_index` 章）搜文字，多处时取最接近 `ChapterProgress` 的；章节不明时全书搜索，只接受唯一命中；都不中则不写 CFI。
 - 待真机确认：`StartOffset` 的单位（UTF-16 / 码点 / 字节；有文字核对与搜索兜底）；KEPUB 和普通 EPUB 的真实 ContentID 格式；普通 EPUB（RMSDK）容器路径的含义；非我们生成的 KEPUB（Kobo 商店、kepubify）只能靠文字搜索；非 XML 的 `text/html` 章节无法解析。
+
+## Kindle MTP 识别（m3/mtp-detect）
+
+M3 退出条件"Kindle MTP 不达标就明确标为不支持"：2024 年起的 Kindle 走 MTP、不挂载成 U 盘。现在三个系统都能认出它，在设备页显示为"已识别、不支持"，并引导用 Send to Kindle 邮件。**不做 MTP 文件传输。**
+
+- **统一模型**：`bs_device::scan()` = 挂载卷探测 + `mtp::scan(已挂载 Kindle 数)`。MTP Kindle 是 `Kind::Mtp`、`supported: false`、`root` 为空、id `mtp-<fnv64(vid:pid:serial)>`。App 端 `devices.rs` 不变（MTP 设备不记入已知设备；对它发送/列书/弹出仍返回 `E:MTP_UNSUPPORTED`）。
+- **枚举**（`crates/bs-device/src/usb.rs`，只用 std，可单独对任一 target 做类型检查）——都不起进程，3 秒轮询负担很小：
+  - macOS：IOKit `IOUSBHostDevice`，读 `idVendor`/`idProduct`/产品名/序列号，子节点 `IOUSBHostInterface` 的 `bInterfaceClass` 和接口名。IOKit 失败时回退到 `system_profiler -json SPUSBDataType SPUSBHostDataType`（最多 30 秒一次）。
+  - Windows：SetupAPI，`USB` 枚举器下当前存在的设备（含复合设备的 `&MI_xx` 子接口），只读 `VID_1949` 条目的 class / service / 名称。`WPD` 类或 `*WpdMtp` 驱动 → MTP；`USBSTOR` → U 盘。
+  - Linux：`/sys/bus/usb/devices`（`idVendor`、接口的 `bInterfaceClass`）。原来的 gvfs `mtp:host=…` 目录探测已删掉，避免重复。
+- **判定**（`mtp::detect`，纯函数）：只看 Amazon（0x1949）；有大容量存储接口（class 8）的跳过——那是旧款 Kindle，由挂载扫描显示；class 6 或名为 MTP 的接口 → MTP Kindle；接口未知时，只在没有已挂载 Kindle 时才算。产品名含 Fire / 以 `KF` 开头的（Fire 平板）跳过。
+- **UI**：设备页 MTP 视图——"MTP 连接"+"不支持"标签，说明、三步引导（设置邮箱 → 加入认可列表 → 发送到 Kindle），按钮"用邮件发送所选 N 本 / 用邮件发送书籍…"（打开 Send to Kindle 对话框）、"设置 Send to Kindle"、"了解 Send to Kindle"。对 MTP 设备按 ⌘⇧D 的提示带"发送到 Kindle…"按钮；状态栏优先显示可用设备，MTP 显示"已连接（MTP，暂不支持）"；设置 › 设备 › 已知设备里标"不支持"。
+- **假设备**：`BS_FAKE_MTP=1`（或 `=<产品名>`）加一台假 MTP Kindle。`bench/shots.py --m3` 默认设上它，并新增 `mtp` 场景（`shotMode.js`）。
+- 新增 9 条英文文案（已并入 `en.json`；其他语言待翻译）。
+
+测试（`cargo test --release -p bs-device`，新增 6 项）：`detect_rules`、`interface_classes`、`system_profiler_json`（含 MTP Kindle、挂载的旧款 Kindle、罗技接收器的 JSON 样本，以及 macOS 26 的 `USBDeviceKey*` 键）、`setupapi_lists`（单接口 WPD、复合设备、USBSTOR、无驱动、非 USB）、`sysfs_tree`（临时目录伪造 sysfs）、`fake_device_and_scan`（真实枚举不崩 + `BS_FAKE_MTP`）。`usb.rs` 对 `x86_64-pc-windows-msvc` / `x86_64-unknown-linux-gnu` / `aarch64-apple-darwin` 用 `rustc --emit metadata` 做过类型检查；本机 IOKit 调用跑通（无 Amazon 设备）。
+
+需要真机验证：
+- 各型号 Kindle（2024 Paperwhite / Colorsoft / Scribe）在 macOS 上是否有 `IOUSBHostInterface` 子节点（没有驱动时 macOS 可能不配置设备 → 接口未知，仍会显示，除非同时挂着旧款 Kindle）；产品名与序列号的实际字符串。
+- Windows 上 MTP Kindle 的 instance id、class（`WPD`）与 service（`WUDFWpdMtp`）是否如假设；复合设备时名称取自哪个子节点。
+- Linux 上 `bInterfaceClass` 是 06 还是 ff（接口名 `MTP`）。
+- 解锁前 / 只充电模式下的表现；旧款 Kindle 插入但尚未挂载的那一两秒是否闪现 MTP 卡片（有 class 8 接口时不会）。
