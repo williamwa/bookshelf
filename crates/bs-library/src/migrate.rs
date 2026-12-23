@@ -40,6 +40,7 @@ use serde_json::{json, Value};
 
 use crate::cleanup::{DupIndex, DupInput};
 use crate::import::{cover_jpeg, title_sort, Progress};
+use crate::fsx::prof;
 use crate::{fsx, now_ms, opf, sanitize, short_id, Library, BOOKS, IMPORT_MARKER, META_DIR};
 
 pub const JOB_KIND: &str = "migrate";
@@ -1396,6 +1397,21 @@ struct Ctx<'a> {
     pay: &'a JobPayload,
 }
 
+/// New books per worker that share one durability barrier.
+const NEW_BATCH: usize = 16;
+
+/// A new book moved into `books/` (marker still in place), not committed yet.
+struct StagedNew {
+    uuid: String,
+    short: String,
+    rel: String,
+    target: PathBuf,
+    copied: Vec<(String, PathBuf, u64, String, i64)>, // (FORMAT, staged, size, sha, mtime ms)
+    fnames: Vec<String>,
+    cover: Option<(u32, u32)>,
+    warnings: Vec<String>,
+}
+
 // ------------------------------------------------------------------ Library API
 
 impl Library {
@@ -1691,8 +1707,12 @@ impl Library {
         };
         progress(&snap("", "running"));
         if !items.is_empty() {
+            let t = prof::start();
             let src = read_source(&pay.source, &pay.data_dir)
                 .with_context(|| format!("read Calibre library {}", pay.source.display()))?;
+            if let Some(t) = t {
+                eprintln!("migrate-profile read_source {:.2}s", t.elapsed().as_secs_f64());
+            }
             anyhow::ensure!(
                 src.att.library_uuid == pay.library_uuid,
                 "{} is a different Calibre library now (uuid {} ≠ {})",
@@ -1715,29 +1735,61 @@ impl Library {
                 .num_threads(threads.max(1))
                 .thread_name(|i| format!("bs-migrate-{i}"))
                 .build()?;
-            pool.install(|| {
-                items.par_iter().for_each(|(idx, it)| {
-                    if cancel.load(Ordering::SeqCst) {
-                        return;
+            let finish = |idx: i64, it: &ItemPayload, r: Result<()>| {
+                match r {
+                    Ok(()) => migrated.fetch_add(1, Ordering::SeqCst),
+                    Err(e) => {
+                        let _ = self.finish_item(job, idx, "failed", it.book_id, Some(&json!({ "action": it.action, "error": format!("{e:#}") }).to_string()));
+                        failed.fetch_add(1, Ordering::SeqCst)
                     }
-                    let r = match by_key.get(&it.key) {
-                        None => {
+                };
+                done.fetch_add(1, Ordering::SeqCst);
+                progress(&snap(&it.title, "running"));
+            };
+            pool.install(|| {
+                // New books go in batches: each is staged and moved into
+                // books/ (with its marker), then one durability barrier
+                // covers the batch, then each book gets its own commit. A
+                // full flush per book serialised the whole run on APFS.
+                items.par_chunks(NEW_BATCH).for_each(|chunk| {
+                    let mut staged: Vec<(i64, &ItemPayload, &CalBook, Result<StagedNew>)> = Vec::new();
+                    for (idx, it) in chunk {
+                        if cancel.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        let Some(&i) = by_key.get(&it.key) else {
                             let _ = self.finish_item(job, *idx, "skipped", it.book_id, Some(&json!({ "action": "gone", "warnings": ["deleted from Calibre before it was migrated"] }).to_string()));
                             skipped.fetch_add(1, Ordering::SeqCst);
                             done.fetch_add(1, Ordering::SeqCst);
-                            return;
+                            continue;
+                        };
+                        let b = &src.books[i];
+                        let update = match (it.action, it.book_id) {
+                            (Action::Update, Some(id)) => self.book_exists(id).map(|e| e.then_some(id)),
+                            _ => Ok(None),
+                        };
+                        match update {
+                            Ok(Some(id)) => finish(*idx, it, self.update_book_from(&ctx, *idx, id, b)),
+                            Err(e) => finish(*idx, it, Err(e)),
+                            Ok(None) => staged.push((*idx, it, b, self.stage_new(&ctx, b))),
                         }
-                        Some(&i) => self.migrate_item(&ctx, *idx, it, &src.books[i]),
-                    };
-                    match r {
-                        Ok(()) => migrated.fetch_add(1, Ordering::SeqCst),
-                        Err(e) => {
-                            let _ = self.finish_item(job, *idx, "failed", it.book_id, Some(&json!({ "action": it.action, "error": format!("{e:#}") }).to_string()));
-                            failed.fetch_add(1, Ordering::SeqCst)
+                    }
+                    if staged.iter().any(|s| s.3.is_ok()) {
+                        // files, covers, OPFs, markers and renames of the
+                        // whole batch durable before any of its commits
+                        if let Err(e) = fsx::barrier(&self.root().join(BOOKS)) {
+                            for s in staged.iter_mut() {
+                                if let Ok(n) = &s.3 {
+                                    let _ = std::fs::remove_dir_all(&n.target);
+                                    s.3 = Err(anyhow::anyhow!("{e:#}"));
+                                }
+                            }
                         }
-                    };
-                    done.fetch_add(1, Ordering::SeqCst);
-                    progress(&snap(&it.title, "running"));
+                    }
+                    for (idx, it, b, st) in staged {
+                        let r = st.and_then(|n| self.commit_new(&ctx, idx, b, n));
+                        finish(idx, it, r);
+                    }
                 })
             });
         }
@@ -1762,22 +1814,22 @@ impl Library {
             }
         }
         let p = snap("", state);
+        if prof::on() {
+            eprintln!("migrate-profile {}", prof::take());
+        }
         progress(&p);
         Ok(p)
     }
 
-    fn migrate_item(&self, ctx: &Ctx, idx: i64, it: &ItemPayload, b: &CalBook) -> Result<()> {
-        match (it.action, it.book_id) {
-            (Action::Update, Some(id)) if self.book_exists(id)? => {
-                self.update_book_from(ctx, idx, id, b)
-            }
-            _ => {
-                let stage = self.staging().join(crate::new_uuid());
-                let r = self.migrate_new(ctx, idx, b, &stage);
-                let _ = std::fs::remove_dir_all(&stage);
-                r
-            }
-        }
+    /// A new book up to its rename into `books/` (still carrying its
+    /// `.import` marker, so recovery drops it if the commit never happens).
+    /// Its syncs are plain fsyncs: the caller runs [`fsx::barrier`] before
+    /// [`Self::commit_new`].
+    fn stage_new(&self, ctx: &Ctx, b: &CalBook) -> Result<StagedNew> {
+        let stage = self.staging().join(crate::new_uuid());
+        let r = fsx::deferred(|| self.stage_new_in(ctx, b, &stage));
+        let _ = std::fs::remove_dir_all(&stage);
+        r
     }
 
     fn book_exists(&self, id: i64) -> Result<bool> {
@@ -1812,7 +1864,7 @@ impl Library {
         self.fresh_id()
     }
 
-    fn migrate_new(&self, ctx: &Ctx, idx: i64, b: &CalBook, stage: &Path) -> Result<()> {
+    fn stage_new_in(&self, ctx: &Ctx, b: &CalBook, stage: &Path) -> Result<StagedNew> {
         let src_root = &ctx.src.root;
         std::fs::create_dir_all(stage)?;
         let mut warnings = Vec::new();
@@ -1829,8 +1881,10 @@ impl Library {
             };
             let ext = fmt.to_lowercase();
             let part = stage.join(format!("src-{i}.{ext}.part"));
+            let t = prof::start();
             let (size, sha, _) =
                 fsx::copy_into(&p, &part, None).with_context(|| format!("copy {}", p.display()))?;
+            prof::end(prof::COPY, t);
             let fin = stage.join(format!("src-{i}.{ext}"));
             std::fs::rename(&part, &fin)?;
             let mtime = m
@@ -1841,16 +1895,22 @@ impl Library {
             copied.push((fmt.clone(), fin, size, sha, mtime.unwrap_or(0)));
         }
         // 2) cover
+        let t = prof::start();
         let cover = if b.has_cover {
             self.read_cover(src_root, b, &mut warnings)
         } else {
             None
         };
+        prof::end(prof::COVER_READ, t);
         if let Some((jpg, _, _)) = &cover {
+            let t = prof::start();
             fsx::write_atomic(&stage.join("cover.jpg"), jpg)?;
+            prof::end(prof::COVER_WRITE, t);
         }
         // 3) identity + names
+        let t = prof::start();
         let (mut uuid, mut short) = self.identity_for(b)?;
+        prof::end(prof::IDENTITY, t);
         let mut dir = sanitize::book_dir(&short, &b.title);
         if self.root().join(BOOKS).join(&dir).exists() {
             (uuid, short) = self.fresh_id()?;
@@ -1878,73 +1938,105 @@ impl Library {
                 role: "original".into(),
             })
             .collect();
+        let t = prof::start();
         opf::write(stage, &full)?;
+        prof::end(prof::OPF_WRITE, t);
+        let t = prof::start();
         fsx::write_atomic(&stage.join(IMPORT_MARKER), uuid.as_bytes())?;
+        prof::end(prof::MARKER, t);
+        let t = prof::start();
         fsx::fsync_dir(stage);
-        // 4) into books/, then the DB commit makes it real
+        prof::end(prof::FSYNC_STAGE, t);
+        // 4) into books/; after the barrier the DB commit makes it real
+        let t = prof::start();
         let target = self.root().join(&rel);
         anyhow::ensure!(!target.exists(), "{} exists", target.display());
         std::fs::rename(stage, &target)
             .with_context(|| format!("move into {}", target.display()))?;
-        fsx::fsync_dir(&self.root().join(BOOKS));
-        let now = now_ms();
-        let device = self.device().to_string();
-        let res = ItemResult {
-            action: Some(Action::New),
+        prof::end(prof::RENAME_BOOKS, t);
+        Ok(StagedNew {
+            uuid,
+            short,
+            rel,
+            target,
+            copied,
+            fnames,
+            cover: cover.map(|(_, w, h)| (w, h)),
             warnings,
-            files: copied.len(),
-            bytes: copied.iter().map(|c| c.2).sum(),
-        };
+        })
+    }
+
+    /// Commit one staged new book (its own transaction, with its job_item).
+    fn commit_new(&self, ctx: &Ctx, idx: i64, b: &CalBook, n: StagedNew) -> Result<()> {
+        let device = self.device().to_string();
         let committed = (|| -> Result<()> {
+            let t = prof::start();
             let mut c = self.conn();
+            prof::end(prof::DB_WAIT, t);
+            let t = prof::start();
             let tx = c.transaction()?;
-            tx.execute(
-                "INSERT INTO book(uuid, short_id, path, title, title_sort, author_sort, added_at, modified_at, updated_at, origin_device)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, ?8)",
-                params![uuid, short, rel, b.title, b.sort, b.author_sort, now, device],
-            )?;
-            let id = tx.last_insert_rowid();
-            write_meta(&tx, id, b, &ctx.pay.fields, &device, now)?;
-            for ((fmt, _, size, sha, mtime), n) in copied.iter().zip(&fnames) {
-                let srcp = b.file_path(
-                    src_root,
-                    fmt,
-                    &b.formats
-                        .iter()
-                        .find(|f| &f.0 == fmt)
-                        .map(|f| f.1.clone())
-                        .unwrap_or_default(),
-                );
-                tx.execute(
-                    "INSERT INTO file(uuid, book_id, format, name, size, sha256, mtime, role, source_path, updated_at, origin_device)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'original', ?8, ?9, ?10)",
-                    params![crate::new_uuid(), id, fmt, n, *size as i64, sha, mtime, srcp.to_string_lossy(), now, device],
-                )?;
-            }
-            if let Some((_, w, h)) = &cover {
-                tx.execute("INSERT INTO cover(book_id, name, w, h, source, updated_at) VALUES (?1, 'cover.jpg', ?2, ?3, 'calibre', ?4)", params![id, w, h, now])?;
-            }
-            upsert_source(&tx, id, &ctx.pay.library_uuid, b, now)?;
-            tx.execute(
-                "UPDATE job_item SET state='done', book_id=?, message=? WHERE job_id=? AND idx=?",
-                params![id, serde_json::to_string(&res)?, ctx.job, idx],
-            )?;
-            tx.execute(
-                "UPDATE job SET done=done+1, updated_at=? WHERE id=?",
-                params![now_ms(), ctx.job],
-            )?;
+            self.insert_new(&tx, ctx, idx, b, &n, &device)?;
             tx.commit()?;
+            prof::end(prof::DB_TX, t);
             Ok(())
         })();
         match &committed {
             Ok(()) => {
-                let _ = std::fs::remove_file(target.join(IMPORT_MARKER));
+                let _ = std::fs::remove_file(n.target.join(IMPORT_MARKER));
             }
             Err(_) => {
-                let _ = std::fs::remove_dir_all(&target);
+                let _ = std::fs::remove_dir_all(&n.target);
             }
         }
         committed
+    }
+
+    fn insert_new(&self, tx: &Transaction, ctx: &Ctx, idx: i64, b: &CalBook, n: &StagedNew, device: &str) -> Result<()> {
+        let StagedNew { uuid, short, rel, copied, fnames, cover, warnings, .. } = n;
+        let src_root = &ctx.src.root;
+        let now = now_ms();
+        let res = ItemResult {
+            action: Some(Action::New),
+            warnings: warnings.clone(),
+            files: copied.len(),
+            bytes: copied.iter().map(|c| c.2).sum(),
+        };
+        tx.execute(
+            "INSERT INTO book(uuid, short_id, path, title, title_sort, author_sort, added_at, modified_at, updated_at, origin_device)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7, ?8)",
+            params![uuid, short, rel, b.title, b.sort, b.author_sort, now, device],
+        )?;
+        let id = tx.last_insert_rowid();
+        write_meta(tx, id, b, &ctx.pay.fields, &device, now)?;
+        for ((fmt, _, size, sha, mtime), n) in copied.iter().zip(fnames) {
+            let srcp = b.file_path(
+                src_root,
+                fmt,
+                &b.formats
+                    .iter()
+                    .find(|f| &f.0 == fmt)
+                    .map(|f| f.1.clone())
+                    .unwrap_or_default(),
+            );
+            tx.execute(
+                "INSERT INTO file(uuid, book_id, format, name, size, sha256, mtime, role, source_path, updated_at, origin_device)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'original', ?8, ?9, ?10)",
+                params![crate::new_uuid(), id, fmt, n, *size as i64, sha, mtime, srcp.to_string_lossy(), now, device],
+            )?;
+        }
+        if let Some((w, h)) = &cover {
+            tx.execute("INSERT INTO cover(book_id, name, w, h, source, updated_at) VALUES (?1, 'cover.jpg', ?2, ?3, 'calibre', ?4)", params![id, w, h, now])?;
+        }
+        upsert_source(tx, id, &ctx.pay.library_uuid, b, now)?;
+        tx.execute(
+            "UPDATE job_item SET state='done', book_id=?, message=? WHERE job_id=? AND idx=?",
+            params![id, serde_json::to_string(&res)?, ctx.job, idx],
+        )?;
+        tx.execute(
+            "UPDATE job SET done=done+1, updated_at=? WHERE id=?",
+            params![now_ms(), ctx.job],
+        )?;
+        Ok(())
     }
 
     fn read_cover(

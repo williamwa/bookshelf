@@ -93,7 +93,9 @@ pub fn copy_into(src: &Path, dst: &Path, known_sha: Option<&str>) -> Result<(u64
     if try_clone(src, dst) {
         let f = File::open(dst)?;
         let size = f.metadata()?.len();
-        f.sync_all()?;
+        let t = prof::start();
+        sync_file(&f)?;
+        prof::end(prof::SYNC_FILE, t);
         let sha = match known_sha {
             Some(s) => s.to_string(),
             None => sha256_file(dst)?,
@@ -105,7 +107,9 @@ pub fn copy_into(src: &Path, dst: &Path, known_sha: Option<&str>) -> Result<(u64
     let mut bw = std::io::BufWriter::with_capacity(256 << 10, w);
     let (n, sha) = copy_hash(r, &mut bw)?;
     let w = bw.into_inner().map_err(|e| e.into_error())?;
-    w.sync_all()?;
+    let t = prof::start();
+    sync_file(&w)?;
+    prof::end(prof::SYNC_FILE, t);
     Ok((n, sha, CopyKind::Copy))
 }
 
@@ -115,7 +119,9 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     {
         let mut f = File::create(&tmp).with_context(|| format!("create {}", tmp.display()))?;
         f.write_all(bytes)?;
-        f.sync_all()?;
+        let t = prof::start();
+        sync_file(&f)?;
+        prof::end(prof::SYNC_FILE, t);
     }
     std::fs::rename(&tmp, path)?;
     Ok(())
@@ -125,10 +131,80 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 pub fn fsync_dir(p: &Path) {
     #[cfg(unix)]
     if let Ok(f) = File::open(p) {
-        let _ = f.sync_all();
+        let t = prof::start();
+        let _ = sync_file(&f);
+        prof::end(prof::SYNC_DIR, t);
     }
     #[cfg(not(unix))]
     let _ = p;
+}
+
+thread_local! {
+    static DEFERRED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` with deferred syncs on this thread: on macOS the fsyncs done by
+/// [`copy_into`], [`write_atomic`] and [`fsync_dir`] become plain `fsync`
+/// (data handed to the drive) instead of `F_FULLFSYNC` (drive cache flushed
+/// too, several ms each and serialised across the whole APFS container).
+/// The caller MUST call [`barrier`] before anything (a DB commit) relies on
+/// the files being durable. Elsewhere `fsync` already flushes the drive
+/// cache, so this is a no-op.
+pub fn deferred<R>(f: impl FnOnce() -> R) -> R {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            DEFERRED.with(|d| d.set(self.0));
+        }
+    }
+    // measurement switch: keep a full sync per file (the pre-M3 behaviour)
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = !*OFF.get_or_init(|| std::env::var_os("BS_NO_DEFER_SYNC").is_some());
+    let _reset = Reset(DEFERRED.with(|d| d.replace(on)));
+    f()
+}
+
+fn sync_file(f: &File) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    if DEFERRED.with(|d| d.get()) {
+        use std::os::fd::AsRawFd;
+        return if unsafe { libc::fsync(f.as_raw_fd()) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) };
+    }
+    f.sync_all()
+}
+
+/// Durability barrier after [`deferred`] writes: one full sync
+/// (`F_FULLFSYNC` on macOS, which also commits the APFS transaction holding
+/// the renames) of directory `p`. Everything this thread fsynced before the
+/// call is on stable storage when it returns. Concurrent callers share a
+/// flush: a flush that started after a caller arrived covers it too, so
+/// with N workers there are far fewer than N flushes in flight.
+pub fn barrier(p: &Path) -> Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Mutex;
+    static ARRIVED: AtomicU64 = AtomicU64::new(0);
+    static COVERED: Mutex<u64> = Mutex::new(0);
+    let t = prof::start();
+    let me = ARRIVED.fetch_add(1, Ordering::SeqCst) + 1;
+    let mut covered = COVERED.lock().unwrap_or_else(|e| e.into_inner());
+    if *covered < me {
+        // every caller that arrived so far has finished its fsyncs
+        let upto = ARRIVED.load(Ordering::SeqCst);
+        let tf = prof::start();
+        if File::open(p).and_then(|f| f.sync_all()).is_err() {
+            // a filesystem that cannot full-sync a directory: the drive
+            // cache flush is device-wide, so full-sync a scratch file instead
+            let s = p.join(format!(".barrier-{}", std::process::id()));
+            let r = File::create(&s).and_then(|mut f| f.write_all(b"x").and_then(|_| f.sync_all()));
+            let _ = std::fs::remove_file(&s);
+            r.with_context(|| format!("sync {}", p.display()))?;
+        }
+        prof::end(prof::FULL_FLUSH, tf);
+        *covered = upto;
+    }
+    drop(covered);
+    prof::end(prof::BARRIER, t);
+    Ok(())
 }
 
 /// Free bytes on the volume holding `p`.
@@ -181,5 +257,57 @@ mod tests {
         assert_eq!(std::fs::read(d.path().join("b.txt")).unwrap(), b"abc");
         write_atomic(&d.path().join("c.opf"), b"x").unwrap();
         assert!(!d.path().join("c.opf.part").exists());
+    }
+}
+
+/// Opt-in phase timing for measurement (`BS_MIGRATE_PROFILE=1`): wall time
+/// summed over worker threads per phase, printed to stderr by the caller.
+pub mod prof {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::OnceLock;
+    use std::time::Instant;
+
+    pub const NAMES: [&str; 14] = ["copy", "cover_read", "cover_write", "opf_write", "marker", "fsync_stage", "rename_books", "identity", "db_wait", "db_tx", "sync_file", "sync_dir", "barrier", "full_flush"];
+    pub const COPY: usize = 0;
+    pub const COVER_READ: usize = 1;
+    pub const COVER_WRITE: usize = 2;
+    pub const OPF_WRITE: usize = 3;
+    pub const MARKER: usize = 4;
+    pub const FSYNC_STAGE: usize = 5;
+    pub const RENAME_BOOKS: usize = 6;
+    pub const IDENTITY: usize = 7;
+    pub const DB_WAIT: usize = 8;
+    pub const DB_TX: usize = 9;
+    pub const SYNC_FILE: usize = 10;
+    pub const SYNC_DIR: usize = 11;
+    pub const BARRIER: usize = 12;
+    pub const FULL_FLUSH: usize = 13;
+    static NS: [AtomicU64; 14] = [const { AtomicU64::new(0) }; 14];
+    static N: [AtomicU64; 14] = [const { AtomicU64::new(0) }; 14];
+
+    pub fn on() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("BS_MIGRATE_PROFILE").is_some())
+    }
+    pub fn start() -> Option<Instant> {
+        on().then(Instant::now)
+    }
+    pub fn end(slot: usize, t: Option<Instant>) {
+        if let Some(t) = t {
+            NS[slot].fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            N[slot].fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    /// `{phase: {s, n}}` since the last call (resets the counters).
+    pub fn take() -> serde_json::Value {
+        let mut m = serde_json::Map::new();
+        for (i, k) in NAMES.iter().enumerate() {
+            let ns = NS[i].swap(0, Ordering::Relaxed);
+            let n = N[i].swap(0, Ordering::Relaxed);
+            if n > 0 {
+                m.insert(k.to_string(), serde_json::json!({ "s": (ns as f64 / 1e7).round() / 100.0, "n": n }));
+            }
+        }
+        serde_json::Value::Object(m)
     }
 }

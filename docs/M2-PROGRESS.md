@@ -531,6 +531,7 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 - **作业**：
   - 复用导入的 `job`/`job_item` 机制，kind 为 `migrate`。规划阶段把每本书分类为 new / update / unchanged / conflict。unchanged 和 conflict 直接标成 skipped。
   - 新书走和导入相同的暂存协议：`staging/<uuid>`，fsync，`.import` 标记，rename，然后一个事务提交。
+  - M3 `m3/migrate-perf`：每个工作线程一次处理 16 本新书（`NEW_BATCH`）。每本照旧暂存、带标记 rename 进 `books/`，但文件、封面、OPF、标记和目录的 fsync 在 macOS 上用普通 `fsync`（`fsx::deferred`）。这 16 本之后做一次 `fsx::barrier`（对 `books/` 做 `F_FULLFSYNC`，并发的线程共享同一次刷盘），然后每本仍各自一个事务提交。提交前所有文件已落到稳定存储，崩溃后带标记但没提交的目录照旧在打开时清掉。Linux 上 `fsync` 本来就会刷盘，所以行为不变。
   - 更新：先原子替换内容变了的文件，再在一个事务里写元数据。
   - 被杀掉以后，`recover()` 清理半成品。再次对同一个来源运行时，会接着未完成的作业继续。
 - **字段**：
@@ -583,6 +584,23 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 | 20,000 本（729MB） | 340–478s（约 42–59 本/秒） | 8.6–12.7s | 4.3s |
 
   - 瓶颈是 fsync 和 IO，和导入的基线（41–86 本/秒）一致。峰值 RSS：5k 时 54MB，20k 时 154MB。
+- **M3 `m3/migrate-perf` 重新测量**（同一台机器，2026-12-23；20k 书库用 `synth-library --count 20000 --link-mode copy --files <迁移测试用的 6 个小 EPUB + 1 个 PDF>` 生成，765MB；磁盘 97% 满、剩约 14GB；每次测量前确认没有 cargo/rustc/bookshelf-app 在跑）：
+
+| 20,000 本，`run_s` | 中位数 | 范围 | 次数 |
+|---|---|---|---|
+| 修改前（origin/main），空闲 | 260.5s（77 本/秒） | 258.0–272.3s | 4 |
+| 只把逐文件 `F_FULLFSYNC` 换成 fsync + 每本一次屏障 | 61.2s | 59.6–61.5s | 5 |
+| 最终（每 16 本一次屏障） | 25.7s（778 本/秒） | 25.5–25.9s | 3 |
+| 修改前，同时跑 `synth-library` 循环（CPU + 小文件写入） | 274.6s | 270.5–278.6s | 2 |
+| 最终，同时跑 `synth-library` 循环 | 33.5s | 32.7–34.2s | 2 |
+| 修改前，同时有一个进程循环写 32KB + `F_FULLFSYNC` | 296.5s | — | 1 |
+| 最终，同时有一个进程循环写 32KB + `F_FULLFSYNC` | 50.9s | — | 1 |
+
+  - 5,000 本：6.1–6.3s（原 63–67s）。报告和验证：20k 1.4–1.7s（修改前同机 2.8–4.0s，只是少了磁盘争用）。再跑一次：5k 0.08s，20k 0.5s。峰值 RSS 不变（20k 约 155MB）。
+  - 分阶段耗时（`BS_MIGRATE_PROFILE=1`，8 个线程的时间加总，单位线程·秒；修改前 → 最终）：复制文件 187 → 20，封面读取 11 → 7，封面写入 316 → 22，OPF 写入 328 → 21，标记写入 333 → 20，staging 目录 fsync 149 → 3，rename 进 `books/` + 目录 fsync 247 → 13，取 uuid 的查询 41 → 20，等数据库锁 34 → 17，数据库事务 89 → 15，屏障 0 → 7（1244 次真正刷盘，约 5.5ms 一次）。读取 Calibre 来源 0.1s，规划 0.3s。修改前光是 `F_FULLFSYNC` 就有 78,175 次文件 + 40,002 次目录，共 788 线程·秒。
+  - 原因：Rust 的 `File::sync_all` 在 macOS 上是 `F_FULLFSYNC`。每本书 6 次左右（每个格式文件、封面、OPF、标记、两个目录），每次都要提交整个 APFS 事务并清空磁盘缓存，而且全卷串行。刷盘期间别的线程的 create/rename 也被卡住，所以写一个 1KB 的 OPF 平均要 16ms。用 profile 构建去掉屏障做对照，是 20s；所以剩下的大部分时间是 APFS 元数据操作本身（`sys` 时间约 90s）。
+  - 曾试过把一批 16 本合成一个事务（每本一个 SAVEPOINT）：30.1–30.8s，反而更慢，因为大事务持锁期间别的线程取 uuid 的查询要等。没有采用。
+  - 测量开关：`BS_MIGRATE_PROFILE=1` 在 stderr 打印分阶段耗时；`BS_NO_DEFER_SYNC=1` 恢复逐文件 `F_FULLFSYNC`（20k 测得 256.9s，与修改前相同）。
 - **App 端到端**（`python3 -I bench/run.py --profile smoke --only app-library`，真实 app 进程、不可见窗口）：
   - 新增了 `migrate` 阶段，它不需要语料。
   - 用 500 本合成 Calibre 书库（无书文件）测试。
@@ -592,7 +610,7 @@ App 冒烟基准（`python3 -I bench/run.py --profile smoke --only app-search,ap
 
 ### 已知限制 / 未做
 
-- 20k 本时速度低于线性（每本的平均耗时比 5k 高），两次测量差异也大（340s 对 478s）。怀疑原因是 `books/` 目录很大时 fsync 变慢，以及 WAL 增长。还没有定位。
+- ~~20k 本时速度低于线性（每本的平均耗时比 5k 高），两次测量差异也大（340s 对 478s）。怀疑原因是 `books/` 目录很大时 fsync 变慢，以及 WAL 增长。还没有定位。~~ M3 `m3/migrate-perf`：时间几乎都花在 `F_FULLFSYNC` 上（见上面的重新测量），不是 `books/` 目录大小或 WAL 增长。空闲时修改前的版本 4 次在 258–272s，波动约 5%。340–478s 那两次是在别的 worktree 并行构建和跑测试时测的；`F_FULLFSYNC` 会清空整盘缓存、提交整个 APFS 事务，所以别的进程写得越多、刷盘越多，它就越慢。本次复现了一部分：CPU 加小文件写入负载慢约 5%，再加一个循环 `F_FULLFSYNC` 的进程慢约 13%。更重的并行测试（多个 import/migrate 测试同时刷盘）加上磁盘接近满，可以解释剩下的差距，但没有直接复现。导入（`import.rs`）用的是同样的逐文件 `F_FULLFSYNC`，可以照搬这次的改法，还没做。
 - ~~Calibre 的 `annotations` 里非 EPUB 格式（PDF 等）的标注不迁移，只计数。~~ M3 `m3/calibre-annots`：高亮以无位置笔记导入，书签和阅读位置仍跳过（见文首）。
 - 合并进一个已有书库时，不会和已有的书做内容去重：同一本书如果已经导入过，迁移后会出现两份。
 - 报告界面最多显示 50 条跳过或警告、30 条不一致。完整内容在 `.bookshelf/reports/`。
