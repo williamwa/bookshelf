@@ -138,6 +138,18 @@ export async function readingGet(id, touch = false) {
   return r
 }
 
+/** TXT chapter rules a book was split with: {version, rule, current, stale} or null (never split yet). */
+export async function txtRules(id) {
+  if (!isTauri) return null
+  return invoke('txt_rules', { id })
+}
+
+/** Re-split a TXT book with the current built-in chapter rules; returns the new txtRules(). */
+export async function txtResplit(id) {
+  if (!isTauri) return { version: 1, rule: 'auto', current: 1, stale: false }
+  return invoke('txt_resplit', { id })
+}
+
 /** Save the reading position (call debounced, and once on close). A book without status becomes 'reading'. */
 export async function saveProgress(id, cfi, fraction) {
   if (!isTauri) { const m = mockBook(id); m.cfi = cfi; m.fraction = fraction; m.status ||= 'reading'; m.updated = Date.now(); return }
@@ -378,6 +390,8 @@ export async function shelfBook(id) { return isTauri ? invoke('shelf_book', { id
 export async function shelfUpdate(id, fields) { return isTauri ? invoke('shelf_update', { id, fields }) : null }
 /** Inspector save: fields as shelfUpdate plus optional new cover (absolute image path). One undo group. */
 export async function shelfEdit(id, fields, cover = null) { return isTauri ? invoke('shelf_edit', { id, fields, cover }) : null }
+/** Preview of a picked cover image (as it would be stored, scaled down) → data: URL. Rejects images the library can't use. */
+export async function shelfCoverPreview(path) { return isTauri ? invoke('shelf_cover_preview', { path }) : null }
 /** Batch edit: `{set:{field: value}, add_tags:[], remove_tags:[], series:{name, start, step}}` over ids
  *  (series index increments in ids order). One undo group, all-or-nothing. */
 export async function shelfBatch(ids, edit) { return isTauri ? invoke('shelf_batch', { ids, edit }) : null }

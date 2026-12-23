@@ -364,6 +364,32 @@ pub async fn shelf_edit(app: tauri::AppHandle, state: St<'_>, id: i64, fields: s
     .await
 }
 
+/// Preview of a picked cover image for the edit form, before saving: the
+/// image as the library would store it (same checks as [`shelf_edit`]),
+/// scaled down, as a `data:image/jpeg` URL.
+#[tauri::command]
+pub async fn shelf_cover_preview(path: String) -> Result<String, String> {
+    blocking(move || {
+        let p = expand_home(&path);
+        let len = std::fs::metadata(&p).map_err(|x| format!("{}: {x}", p.display()))?.len();
+        if len > MAX_COVER {
+            return Err(format!("image too large ({} MB)", len >> 20));
+        }
+        let bytes = std::fs::read(&p).map_err(|x| format!("{}: {x}", p.display()))?;
+        let (jpg, w, h) = bs_library::import::cover_jpeg(&bytes).ok_or("not a supported image (JPEG, PNG, GIF or WebP)")?;
+        let jpg = if w > 360 || h > 540 {
+            let img = image::load_from_memory(&jpg).map_err(|x| x.to_string())?.thumbnail(360, 540).to_rgb8();
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85).encode_image(&img).map_err(|x| x.to_string())?;
+            out
+        } else {
+            jpg
+        };
+        Ok(format!("data:image/jpeg;base64,{}", crate::inbox::b64(&jpg)))
+    })
+    .await
+}
+
 /// Batch edit (F-203): `{set: {field: value}, add_tags, remove_tags, series: {name, start, step}}`
 /// over `ids` (series index increments in `ids` order). One undo group; all-or-nothing.
 #[tauri::command]

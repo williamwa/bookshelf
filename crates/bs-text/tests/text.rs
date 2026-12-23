@@ -196,3 +196,20 @@ fn fifty_megabytes() {
     assert_eq!(book.text.len(), t.len());
     assert!(t_all.as_secs_f64() < 5.0, "{t_all:?}");
 }
+
+/// Books record the chapter rule version they were split with; unknown versions fall back to the current rules.
+#[test]
+fn rule_version() {
+    use bs_text::chapters::{effective_rules, split, split_with, OLDEST_RULES, RULES_VERSION};
+    let t = "第一章 起\n正文一。\n第二章 承\n正文二。\n";
+    assert_eq!(Book::from_bytes(t.as_bytes()).rules, RULES_VERSION);
+    assert_eq!(Book::from_bytes_with(t.as_bytes(), 0).rules, RULES_VERSION, "never-recorded / unknown → current");
+    assert_eq!(Book::from_bytes_with(t.as_bytes(), RULES_VERSION + 7).rules, RULES_VERSION, "from a newer app → current");
+    const _: () = assert!(OLDEST_RULES >= 1 && OLDEST_RULES <= RULES_VERSION);
+    for v in OLDEST_RULES..=RULES_VERSION {
+        assert_eq!(effective_rules(v), v);
+        assert_eq!(Book::from_bytes_with(t.as_bytes(), v).rules, v);
+    }
+    assert_eq!(split_with(t, RULES_VERSION), split(t));
+    assert_eq!(split(t).len(), 2);
+}

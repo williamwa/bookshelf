@@ -17,6 +17,35 @@
 //! contiguously, in order, so section *i* is spine item *i* of the generated
 //! EPUB and full-text section *i*.
 
+/// Version of the built-in chapter rules. **Bump it whenever a change to
+/// this module can move a section boundary** (new heading pattern, TOC or
+/// size thresholds …): reading positions and highlights are EPUB CFIs into
+/// the sections, so the app records per book which version split it (see
+/// [`split_with`]) and offers a re-split when the book is behind.
+pub const RULES_VERSION: u32 = 1;
+/// Oldest rule version [`split_with`] can still reproduce.
+pub const OLDEST_RULES: u32 = 1;
+
+/// The rule version a book recorded as `v` is actually split with: `v` while
+/// it can still be reproduced, otherwise the current rules.
+pub fn effective_rules(v: u32) -> u32 {
+    if (OLDEST_RULES..=RULES_VERSION).contains(&v) {
+        v
+    } else {
+        RULES_VERSION
+    }
+}
+
+/// [`split`] with the rules of version `v` (see [`effective_rules`]), so a
+/// book keeps its sections — and its CFIs — until the user re-splits it.
+/// When the rules change, keep the old behaviour reachable here behind its
+/// version (e.g. `1 => split_v1(text)`) for as long as `OLDEST_RULES` allows.
+pub fn split_with(text: &str, v: u32) -> Vec<Section> {
+    // only one rule set so far, so every reproducible version is the current one
+    debug_assert_eq!(effective_rules(v), RULES_VERSION);
+    split(text)
+}
+
 /// Split a chapter longer than this (bytes) …
 pub const MAX_SECTION: usize = 256 << 10;
 /// … into parts of about this size; also the size of fixed-size parts.

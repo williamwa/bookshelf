@@ -23,16 +23,21 @@
   - 批量编辑评分重复显示两行星。
 
 M2 后续（不阻塞合并）：
-- TXT 章节规则按书记录版本；
-- 统一两种封面操作；
+- ~~TXT 章节规则按书记录版本~~（已做，M3 `m3/lib-cleanup`，见下）；
+- ~~统一两种封面操作~~（已做，M3 `m3/lib-cleanup`，见下）；
 - 原生菜单加撤销/重做；
-- 编辑表单里预览封面；
+- ~~编辑表单里预览封面~~（已做，M3 `m3/lib-cleanup`，见下）；
 - 打不开的书库在 App 里提供"从 metadata.opf 恢复"；
 - 2 万本迁移耗时波动（340–478 s）；
 - 非 EPUB 的 Calibre 批注；
 - 迁移时与已有书去重；
 - 豆瓣来源；
 - Rust 端任务错误信息仍是中文。
+
+M3 `m3/lib-cleanup` 完成的三项：
+- **封面只剩一种操作 `cover`。** 编辑器、合并、联网补全、"从文件设封面"都走 `merge::cover_change`：状态 `{"blob": sha256|null, "row": {w,h,source}|null}`，图片按内容存在 `.bookshelf/covers/<sha>.jpg`，撤销/重做只有一条路径（`merge::replay_cover`，文件在提交后由 `merge::finish` 写）。旧的 `cover_file` 行（`{"file": 快照, "row": bool, …}`）不迁移，由 `merge::cover_state` 读成同一形式，照常撤销/重做。顺带修了一个 bug：打开书库时的封面 GC 只认 `cover` 行，会删掉 `cover_file` 行引用的快照，之后撤销合并/联网封面就失败；现在两种行都保留，快照真丢了也只保留当前封面而不让撤销中途报错。封面没变时不再记一行。
+- **TXT 分章规则版本。** `bs_text::chapters::RULES_VERSION`（现为 1；改动可能移动章节边界时必须加 1）和 `OLDEST_RULES`；`chapters::split_with` / `Book::open_with` 按指定版本分章，版本不认识就用当前规则。阅读器第一次把某本 TXT 转成 EPUB 时，在 `userdata.db` 的 `txt_split(lib, book, version, rule, at)` 记下版本和规则（`auto`，给以后的用户自选规则留位置），以后一直按这个版本切分，CFI 不会因为规则更新而失效。书的详情里 TXT 格式行在版本落后时显示"用旧版分章规则切分 · 重新分章"；重新分章（`txt_resplit`）改记为当前版本并清掉转换缓存。全文索引仍用当前规则。
+- **编辑表单预览封面。** 之前选了新封面只显示文件名；现在 `shelf_cover_preview` 按书库会存的样子（同样的格式检查）缩小后返回 data URL，表单里直接替换封面缩略图，"撤回"恢复原封面。不支持的图片选的时候就报错。
 
 ## Slice 1 — 自有书库（2026-12-22）
 

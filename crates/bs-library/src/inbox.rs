@@ -496,8 +496,10 @@ impl Library {
                 if locks.contains("cover") {
                     skipped.push("cover".into());
                 } else {
-                    post.push(cover_change(self, &tx, g, id, Some((jpg, *w, *h, "online")))?);
-                    n += 1;
+                    if let Some(p) = cover_change(self, &tx, g, id, Some((jpg, *w, *h, "online")))? {
+                        post.push(p);
+                        n += 1;
+                    }
                 }
             }
             if n == 0 {

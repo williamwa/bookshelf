@@ -1,7 +1,7 @@
 // Library inspector (W1): single book details / batch edit (UI.md §5.3) / library summary.
 import { useEffect, useMemo, useState } from 'react'
 import { useStore, set, get, nav, openOverlay } from '../../store.js'
-import { libWindow, readingMeta, readingGet, readingList, setReadingStatus, useReadingVersion, shelfUpdate } from '../../api.js'
+import { libWindow, readingMeta, readingGet, readingList, setReadingStatus, useReadingVersion, shelfUpdate, txtRules, txtResplit } from '../../api.js'
 import { HL_COLORS } from '../../mock.js'
 import { Icon, toast, wip, MOD } from '../../ui/kit.jsx'
 import { Cover, rowById, rememberRows, useDetails, useLibEpoch, Stars, STATUS_T, fmtSize, ago, year, sanitize, bookMenu, authorsText } from './parts.jsx'
@@ -58,6 +58,16 @@ function Single({ id }) {
   const ids = d?.identifiers ? Object.entries(d.identifiers).filter(([, x]) => x) : []
   const hls = useMemo(() => (rd?.anns || []).filter(a => a.kind === 'hl').sort((x, y) => (x.pos ?? 0) - (y.pos ?? 0)), [rd])
   const nHl = rd ? rd.counts?.hl ?? hls.length : m.notes
+  const hasTxt = !!d?.formats?.some(f => f.fmt === 'TXT')
+  const [txr, setTxr] = useState(null)   // txtRules(id): chapter rules the TXT was split with
+  useEffect(() => {
+    if (!hasTxt) return setTxr(null)
+    let alive = true
+    txtRules(id).then(x => alive && setTxr(x || null), () => alive && setTxr(null))
+    return () => { alive = false }
+  }, [id, hasTxt, rv])
+  const resplit = () => txtResplit(id).then(x => { setTxr(x); toast(t('已重新分章。阅读位置和高亮可能略有偏移。'), { icon: 'done' }) },
+    e => toast(t('重新分章失败：{err}', { err: errMsg(e) })))
 
   const mark = k => {
     const prev = status || null, next = k === status ? null : k
@@ -108,7 +118,8 @@ function Single({ id }) {
       <div className="field"><label>{t('出版')}</label><div className="v">{[d?.publisher, year(d?.pubdate)].filter(Boolean).join(' · ') || <span className="muted">—</span>}</div></div>
       {d?.languages?.length > 0 && <div className="field"><label>{t('语言')}</label><div className="v">{d.languages.join(', ')}</div></div>}
       <div className="field"><label>{t('格式')}</label><div className="v">
-        {d?.formats?.length ? d.formats.map(f => <div key={f.fmt} className="frow"><span className="fmt">{f.fmt}</span><span className="muted">{fmtSize(f.size)}</span></div>)
+        {d?.formats?.length ? d.formats.map(f => <div key={f.fmt} className="frow"><span className="fmt">{f.fmt}</span><span className="muted">{fmtSize(f.size)}</span>
+          {f.fmt === 'TXT' && txr?.stale && <span className="txt-old" title={t('按当前分章规则（第 {n} 版）重新切分这本书', { n: txr.current })}>{t('用旧版分章规则切分')} · <span className="link" onClick={resplit}>{t('重新分章')}</span></span>}</div>)
           : <span className="muted">{d ? t('无文件') : '…'}</span>}
       </div></div>
       {ids.length > 0 && <div className="field"><label>{t('标识')}</label><div className="v">

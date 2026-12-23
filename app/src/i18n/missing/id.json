@@ -1,0 +1,9 @@
+{
+ "_note": "Translate the values (English → Bahasa Indonesia); keep {placeholders}. Plural values need exactly: other. Then: node scripts/i18n.mjs --apply id src/i18n/missing/id.json",
+ "新封面预览": "New cover preview",
+ "已重新分章。阅读位置和高亮可能略有偏移。": "Re-split. Reading position and highlights may shift slightly.",
+ "重新分章失败：{err}": "Couldn't re-split: {err}",
+ "按当前分章规则（第 {n} 版）重新切分这本书": "Re-split this book with the current chapter rules (version {n})",
+ "用旧版分章规则切分": "Split with older chapter rules",
+ "重新分章": "Re-split"
+}

@@ -30,7 +30,7 @@ fn active(st: &AppState) -> Result<(String, Arc<Library>), String> {
     Ok((current_lib_id(st)?, l.lib.clone()))
 }
 
-fn book_ref(st: &AppState, id: i64) -> Result<BookRef, String> {
+pub(crate) fn book_ref(st: &AppState, id: i64) -> Result<BookRef, String> {
     let (lib_id, lib) = active(st)?;
     let r = lib.ids.binary_search(&id).map_err(|_| format!("no book {id}"))?;
     let uuid = lib.uuid.get(r);

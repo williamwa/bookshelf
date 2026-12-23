@@ -17,6 +17,16 @@ pub struct Store {
     db: Mutex<Connection>,
 }
 
+/// Chapter rules a TXT book was split with: rule-set version
+/// (`bs_text::chapters::RULES_VERSION` at the time) and the rule chosen
+/// (`auto` = built-in detection; room for a user-chosen rule).
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct TxtSplit {
+    pub version: u32,
+    pub rule: String,
+    pub at: i64,
+}
+
 /// Identity + display snapshot of a book in some library.
 #[derive(Clone, Debug)]
 pub struct BookRef {
@@ -143,6 +153,10 @@ CREATE TABLE IF NOT EXISTS read_log(
 CREATE TABLE IF NOT EXISTS finished(
   lib TEXT NOT NULL, book TEXT NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY(lib, book));
+CREATE TABLE IF NOT EXISTS txt_split(
+  lib TEXT NOT NULL, book TEXT NOT NULL, version INTEGER NOT NULL,
+  rule TEXT NOT NULL DEFAULT 'auto', at INTEGER NOT NULL,
+  PRIMARY KEY(lib, book));
 PRAGMA user_version = 1;
 ";
 
@@ -228,6 +242,35 @@ impl Store {
             .optional()
             .map_err(e)?
             .unwrap_or_default())
+    }
+
+    /// The chapter rules a TXT book was split with (F-209), if it has been.
+    pub fn txt_split(&self, lib: &str, book: &str) -> R<Option<TxtSplit>> {
+        let c = self.db.lock().unwrap();
+        c.query_row("SELECT version, rule, at FROM txt_split WHERE lib=?1 AND book=?2", params![lib, book], |r| Ok(TxtSplit { version: r.get(0)?, rule: r.get(1)?, at: r.get(2)? }))
+            .optional()
+            .map_err(e)
+    }
+
+    /// The rules to split a TXT book with: the recorded ones, or — on its
+    /// first split — `version`/`rule`, which are recorded.
+    pub fn txt_split_first(&self, b: &BookRef, version: u32, rule: &str) -> R<TxtSplit> {
+        {
+            let c = self.db.lock().unwrap();
+            c.execute("INSERT OR IGNORE INTO txt_split(lib, book, version, rule, at) VALUES(?1,?2,?3,?4,?5)", params![b.lib, b.book, version, rule, now_ms()]).map_err(e)?;
+        }
+        Ok(self.txt_split(&b.lib, &b.book)?.expect("just inserted"))
+    }
+
+    /// Re-split: record new rules for a TXT book.
+    pub fn set_txt_split(&self, b: &BookRef, version: u32, rule: &str) -> R<()> {
+        let c = self.db.lock().unwrap();
+        c.execute(
+            "INSERT INTO txt_split(lib, book, version, rule, at) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(lib, book) DO UPDATE SET version=?3, rule=?4, at=?5",
+            params![b.lib, b.book, version, rule, now_ms()],
+        )
+        .map_err(e)?;
+        Ok(())
     }
 
     /// Record that the book was opened in the reader.
@@ -543,6 +586,20 @@ mod tests {
             created: 0,
             updated: 0,
         }
+    }
+
+    #[test]
+    fn txt_split_recorded_once() {
+        let s = Store::memory();
+        let b = bk("L1", "u1");
+        assert_eq!(s.txt_split("L1", "u1").unwrap(), None);
+        assert_eq!(s.txt_split_first(&b, 1, "auto").unwrap().version, 1);
+        // later opens keep the first split's rules even when the built-in ones moved on
+        assert_eq!(s.txt_split_first(&b, 2, "auto").unwrap().version, 1);
+        s.set_txt_split(&b, 2, "auto").unwrap();
+        let r = s.txt_split("L1", "u1").unwrap().unwrap();
+        assert_eq!((r.version, r.rule.as_str()), (2, "auto"));
+        assert_eq!(s.txt_split("L2", "u1").unwrap(), None, "per library");
     }
 
     #[test]

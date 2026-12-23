@@ -29,20 +29,32 @@ pub struct Book {
     pub lossy: bool,
     pub lang: &'static str,
     pub sections: Vec<Section>,
+    /// Chapter rule version the sections were split with ([`chapters::RULES_VERSION`] unless asked otherwise).
+    pub rules: u32,
 }
 
 impl Book {
     pub fn from_bytes(b: &[u8]) -> Book {
+        Book::from_bytes_with(b, chapters::RULES_VERSION)
+    }
+
+    /// Split with chapter rule version `rules` (see [`chapters::split_with`]).
+    pub fn from_bytes_with(b: &[u8], rules: u32) -> Book {
         let d = decode::decode(b);
         let lang = decode::guess_lang(&d.text, d.encoding);
-        let sections = chapters::split(&d.text);
-        Book { text: d.text, encoding: d.encoding, lossy: d.lossy, lang, sections }
+        let rules = chapters::effective_rules(rules);
+        let sections = chapters::split_with(&d.text, rules);
+        Book { text: d.text, encoding: d.encoding, lossy: d.lossy, lang, sections, rules }
     }
 
     pub fn open(path: &Path) -> Result<Book> {
+        Book::open_with(path, chapters::RULES_VERSION)
+    }
+
+    pub fn open_with(path: &Path, rules: u32) -> Result<Book> {
         let len = std::fs::metadata(path).with_context(|| path.display().to_string())?.len();
         anyhow::ensure!(len <= MAX_FILE, "E:FILE_TOO_BIG");
-        Ok(Book::from_bytes(&std::fs::read(path).with_context(|| path.display().to_string())?))
+        Ok(Book::from_bytes_with(&std::fs::read(path).with_context(|| path.display().to_string())?, rules))
     }
 
     /// Plain text per section (heading line + body), aligned with the EPUB spine.
