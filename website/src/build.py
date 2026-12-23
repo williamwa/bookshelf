@@ -3,7 +3,7 @@ import json, os, html
 from pathlib import Path
 SRC=Path(__file__).resolve().parent
 OUT=SRC.parent/'site'
-BASE=os.environ.get('SITE_URL','https://shelfmere.vercel.app').rstrip('/')
+BASE=os.environ.get('SITE_URL','https://www.shelfmere.com').rstrip('/')
 C=json.loads((SRC/'content.json').read_text())
 def e(s): return html.escape(s,quote=True)
 def lines(s): return '<br>'.join(e(s).split('\n'))

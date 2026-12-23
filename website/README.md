@@ -1,6 +1,6 @@
 # Shelfmere · 书屿官网
 
-线上地址：https://shelfmere.vercel.app （英文 `/`，中文 `/zh/`）。纯静态网页，没有 JavaScript、cookies、统计或表单。
+线上地址：https://www.shelfmere.com （英文 `/`，中文 `/zh/`）。`shelfmere.com` 会跳转到 `www`，https://shelfmere.vercel.app 是 Vercel 自带的备用地址。纯静态网页，没有 JavaScript、cookies、统计或表单。
 
 - `src/content.json`：中英文全部文案。
 - `src/build.py`：生成两种语言的页面、404、robots 和 sitemap，只用 Python 标准库。
@@ -18,7 +18,7 @@ python3 website/src/check.py
 python3 -m http.server 8766 --bind 127.0.0.1 --directory website/site
 ```
 
-生成的文件要和源码一起提交。页面里的规范网址默认是 https://shelfmere.vercel.app ，换域名时用 `SITE_URL=https://新域名 python3 website/src/build.py` 重新生成。
+生成的文件要和源码一起提交。规范网址、分享图和 sitemap 默认使用 https://www.shelfmere.com ；要临时换成别的地址，用 `SITE_URL=https://其他地址 python3 website/src/build.py`。
 
 ## 部署
 
