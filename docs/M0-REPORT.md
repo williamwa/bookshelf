@@ -183,7 +183,7 @@
 - **Windows/Linux 实机**：首批数据已经用 GitHub Actions runner 拿到，但 R3 验收仍然需要实机。需要决定用谁的机器、什么型号（成本/平台）。还需要一台 M1/16GB 复测热启动和即时搜索。
 
 **已决定（2026-12-21）**
-- **GitHub**：放在 William 的个人账号下，私有仓库 `williamwa/bookshelf`，CI 已运行。
+- **GitHub**：放在 William 的个人账号下，私有仓库 `williamwa/bookshelf`，CI 已运行。（2026-12-23 更新：仓库已改名为 `williamwa/shelfmere` 并公开。）
 - **PDFium 二进制**：开发期继续用锁定版本的 bblanchon/pdfium-binaries 预编译包（chromium/8179，校验 sha256）。**从 Chromium 源码自行构建 PDFium 是发布前任务**，要在第一个公开发布之前完成，解决供应链问题。
 - **Windows/Linux 首批数据**：用 GitHub Actions runner（见 §3）。
 

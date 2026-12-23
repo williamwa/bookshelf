@@ -39,7 +39,7 @@ GPL-3.0 + CLA（选定）、MIT/Apache、开放核心、闭源。旧稿的比较
 
 1. **GPL-3.0-only 还是 GPL-3.0-or-later**：旧稿没写。or-later 便于将来与 GPL-4 代码组合，但把部分控制交给 FSF；有 CLA 时差别不大。建议 **or-later**。（Calibre 仓库的 LICENSE 是 GPLv3 全文，源码头写 `__license__ = 'GPL v3'`，是否含“或更高版本”**未核实**，不作为依据。）
 2. **CLA 形式**：版权转让式还是许可授予式（如 Apache ICLA 风格）。许可授予式对贡献者更友好，也足够支持双许可。建议许可授予式 + CLA Assistant。
-3. **何时公开仓库**：旧稿是 M3（1.0）。建议 M2 Beta 时公开，以便社区渠道（MobileRead、r/Calibre）获得信任——这是“自由软件是获客杠杆”这一理由的前提。
+3. ✅ **何时公开仓库**：已定，仓库自 2026-12-23 起公开（William 决定）。原讨论：旧稿是 M3（1.0），建议 M2 Beta 时公开，以便社区渠道（MobileRead、r/Calibre）获得信任——这是“自由软件是获客杠杆”这一理由的前提。
 
 ## 撤销成本
 

@@ -20,7 +20,7 @@
 
 | 事项 | 说明 | 何时需要 | 核实状态 |
 |---|---|---|---|
-| **GitHub 仓库** | CI 依赖它 | 已有 | **已定（D10）**：William 个人账号下 `williamwa/shelfmere`（私有），暂不建组织 |
+| **GitHub 仓库** | CI 依赖它 | 已有 | **已定（D10）**：William 个人账号下 `williamwa/shelfmere`，暂不建组织；2026-12-23 起公开 |
 | **Apple Developer Program**（99 美元/年） | macOS 代码签名与公证（notarization）、TestFlight | M1（Alpha 需要签名公证） | 价格为旧稿数据，**未复核** |
 | **Windows 代码签名** | 见 §2.1 | M2 前 | 见下 |
 | Google Play 开发者账号（一次性 25 美元） | 移动端 | 移动端里程碑 | **未复核** |
@@ -46,4 +46,4 @@
 ### 2.2 macOS 签名与公证
 
 - 需要 Developer ID 证书 + 公证；M0 发现新构建二进制首次运行 759ms，疑似 macOS 一次性校验，签名公证后需复测（[roadmap M1](roadmap.md#m1--私测-alpha更快的-calibre-书库浏览器--阅读器macos)）。
-- 如果仓库公开后接受外部 PR，签名密钥只能存在受保护的 CI 环境中，PR 构建不签名。
+- 仓库已公开。如果接受外部 PR，签名密钥只能存在受保护的 CI 环境中，PR 构建不签名。

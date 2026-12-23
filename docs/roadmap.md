@@ -13,7 +13,7 @@
 | Windows 验证提前到 M0 收尾；发布仍在 M2 | Calibre 用户 75% 在 Windows（ADR-0019） |
 | 正文全文搜索从旧 M3 提前到 M2（P1） | Tantivy 已在 M0 验证 |
 | AI、CBR、myatoms 双向、今日回顾、原地监视文件夹移出 v1 | 见 [requirements.md §1.4](requirements.md#14-v1-明确砍掉相对-features-72) |
-| 公开仓库建议从 1.0 提前到 M2 Beta | 自由软件的信任是获客杠杆，需要尽早可见（ADR-0015） |
+| 公开仓库建议从 1.0 提前到 M2 Beta（✅ 2026-12-23 已公开） | 自由软件的信任是获客杠杆，需要尽早可见（ADR-0015） |
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ flowchart LR
 **进入条件**：M0 分支合并（✅ 2026-12-21，PR #1）。
 
 **工作**：
-1. ✅ 仓库已在 William 个人账号下（`williamwa/shelfmere`，私有；D10 已定），CI 已运行。
+1. ✅ 仓库已在 William 个人账号下（`williamwa/shelfmere`，2026-12-23 起公开；D10），CI 已运行。
 2. **临时方案（D9）**：✅ 已在 GitHub Actions 的 Windows / Linux runner 上跑 M0 bench（2000 本 smoke 书库），数据见 [M0 报告 §3“CI runner 数据”](M0-REPORT.md#3-结果)：功能三平台都通过；性能数字因无 GPU 只作参考，其中 Linux（WebKitGTK）软件渲染下明显差于 Windows（WebView2）。实体机（Windows 中档、M1/16GB Mac，见 [real-world-setup.md §1](real-world-setup.md#1-测试设备)）用谁的、买还是借仍未定；到位后在实体机上跑启动、即时搜索、封面墙、EPUB/PDF 打开。
 3. 在 M1/16GB 上复测热启动与即时搜索。
 4. ✅ CI 在三平台上跑通构建 + 核心测试 + 无头基准（基准只看趋势，不作门槛，因为 CI 虚拟机没有 GPU）。
