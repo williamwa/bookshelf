@@ -194,6 +194,17 @@ enum Outcome {
     Failed,
 }
 
+/// A book moved into `books/` (marker still in place), not committed yet.
+struct Staged {
+    target: PathBuf,
+    full: opf::BookFull,
+    /// sha256 of each file, in source order
+    shas: Vec<String>,
+    /// (w, h, bytes) of cover.jpg
+    cover: Option<(u32, u32, usize)>,
+    drm: bool,
+}
+
 // ------------------------------------------------------------------ scan
 
 fn mtime_ns(m: &std::fs::Metadata) -> i128 {
@@ -720,30 +731,68 @@ impl Library {
         };
         progress(&snap("", "running"));
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads.max(1)).thread_name(|i| format!("bs-import-{i}")).build()?;
+        let finish = |label: &str, o: Outcome| {
+            match o {
+                Outcome::Imported => imported.fetch_add(1, Ordering::SeqCst),
+                Outcome::Duplicate => dups.fetch_add(1, Ordering::SeqCst),
+                Outcome::Failed => failed.fetch_add(1, Ordering::SeqCst),
+            };
+            done.fetch_add(1, Ordering::SeqCst);
+            progress(&snap(label, "running"));
+        };
         pool.install(|| {
-            items.par_iter().for_each(|(idx, payload)| {
-                if cancel.load(Ordering::SeqCst) {
-                    return;
-                }
-                let files: Vec<SrcFile> = match serde_json::from_str(payload) {
-                    Ok(f) => f,
-                    Err(e) => {
-                        let _ = self.finish_item(job, *idx, "failed", None, Some(&format!("bad job item: {e}")));
-                        failed.fetch_add(1, Ordering::SeqCst);
-                        done.fetch_add(1, Ordering::SeqCst);
-                        return;
+            // Same batching as migration: each book is staged and moved into
+            // books/ (with its marker) using plain fsyncs, one durability
+            // barrier covers the batch, then each book gets its own commit.
+            // A full flush per file serialised the whole import on APFS.
+            items.par_chunks(crate::migrate::NEW_BATCH).for_each(|chunk| {
+                let mut staged: Vec<(i64, String, Vec<SrcFile>, Result<Staged>)> = Vec::new();
+                for (idx, payload) in chunk {
+                    if cancel.load(Ordering::SeqCst) {
+                        break;
                     }
-                };
-                let label = files.first().map(|f| f.stem.clone()).unwrap_or_default();
-                match self.import_item(job, *idx, &files) {
-                    Outcome::Imported => imported.fetch_add(1, Ordering::SeqCst),
-                    Outcome::Duplicate => dups.fetch_add(1, Ordering::SeqCst),
-                    Outcome::Failed => failed.fetch_add(1, Ordering::SeqCst),
-                };
-                done.fetch_add(1, Ordering::SeqCst);
-                progress(&snap(&label, "running"));
+                    let files: Vec<SrcFile> = match serde_json::from_str(payload) {
+                        Ok(f) => f,
+                        Err(e) => {
+                            let _ = self.finish_item(job, *idx, "failed", None, Some(&format!("bad job item: {e}")));
+                            finish("", Outcome::Failed);
+                            continue;
+                        }
+                    };
+                    let label = files.first().map(|f| f.stem.clone()).unwrap_or_default();
+                    match self.stage_item(job, *idx, &files) {
+                        Ok(Some(s)) => staged.push((*idx, label, files, Ok(s))),
+                        Ok(None) => finish(&label, Outcome::Duplicate),
+                        Err(e) => staged.push((*idx, label, files, Err(e))),
+                    }
+                }
+                if staged.iter().any(|s| s.3.is_ok()) {
+                    // files, covers, OPFs, markers and renames of the whole
+                    // batch durable before any of its commits
+                    if let Err(e) = fsx::barrier(&self.root().join(BOOKS)) {
+                        for s in staged.iter_mut() {
+                            if let Ok(st) = &s.3 {
+                                let _ = std::fs::remove_dir_all(&st.target);
+                                s.3 = Err(anyhow!("{e:#}"));
+                            }
+                        }
+                    }
+                }
+                for (idx, label, files, st) in staged {
+                    let o = match st.and_then(|s| self.commit_item(job, idx, &files, s)) {
+                        Ok(o) => o,
+                        Err(e) => {
+                            let _ = self.finish_item(job, idx, "failed", None, Some(&format!("{e:#}")));
+                            Outcome::Failed
+                        }
+                    };
+                    finish(&label, o);
+                }
             })
         });
+        if fsx::prof::on() {
+            eprintln!("import-profile {}", fsx::prof::take());
+        }
         let state = if cancel.load(Ordering::SeqCst) { "cancelled" } else { "done" };
         {
             let c = self.conn();
@@ -770,21 +819,18 @@ impl Library {
         Ok(())
     }
 
-    fn import_item(&self, job: i64, idx: i64, files: &[SrcFile]) -> Outcome {
+    /// A book up to its rename into `books/` (still carrying its `.import`
+    /// marker, so recovery drops it if the commit never happens), or `None`
+    /// if it is a duplicate (recorded). Its syncs are plain fsyncs: the
+    /// caller runs [`fsx::barrier`] before [`Self::commit_item`].
+    fn stage_item(&self, job: i64, idx: i64, files: &[SrcFile]) -> Result<Option<Staged>> {
         let stage = self.staging().join(crate::new_uuid());
-        let r = self.import_item_inner(job, idx, files, &stage);
+        let r = fsx::deferred(|| self.stage_item_in(job, idx, files, &stage));
         let _ = std::fs::remove_dir_all(&stage);
-        match r {
-            Ok(o) => o,
-            Err(e) => {
-                let msg = format!("{e:#}");
-                let _ = self.finish_item(job, idx, "failed", None, Some(&msg));
-                Outcome::Failed
-            }
-        }
+        r
     }
 
-    fn import_item_inner(&self, job: i64, idx: i64, files: &[SrcFile], stage: &Path) -> Result<Outcome> {
+    fn stage_item_in(&self, job: i64, idx: i64, files: &[SrcFile], stage: &Path) -> Result<Option<Staged>> {
         anyhow::ensure!(!files.is_empty(), "empty item");
         // early duplicate check with known hashes (saves the copy)
         {
@@ -794,7 +840,7 @@ impl Library {
                     drop(c);
                     let msg = format!("already in library: {}", d.title);
                     self.finish_item(job, idx, "duplicate", Some(d.book_id), Some(&msg))?;
-                    return Ok(Outcome::Duplicate);
+                    return Ok(None);
                 }
             }
         }
@@ -810,13 +856,17 @@ impl Library {
                     // a known hash for a clone of an unchanged source
                     let m = std::fs::metadata(path).with_context(|| format!("{}", path.display()))?;
                     let unchanged = m.len() == f.size && mtime_ns(&m) == f.mtime_ns;
+                    let t = fsx::prof::start();
                     let (size, sha, _kind) = fsx::copy_into(path, &part, if unchanged { known.as_deref() } else { None })?;
+                    fsx::prof::end(fsx::prof::COPY, t);
                     (size, sha)
                 }
                 Origin::Zip { .. } => {
+                    let t = fsx::prof::start();
                     let mut w = std::fs::File::create(&part)?;
                     let (n, sha) = fsx::copy_hash(f.open()?, &mut w)?;
-                    w.sync_all()?;
+                    fsx::sync_file(&w)?;
+                    fsx::prof::end(fsx::prof::COPY, t);
                     (n, sha)
                 }
             };
@@ -844,13 +894,25 @@ impl Library {
         let title = m.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| files[p].stem.clone());
         let drm = m.drm;
         // 3) cover.jpg
+        let t = fsx::prof::start();
         let cover = m.cover.take().and_then(|b| cover_jpeg(&b));
+        fsx::prof::end(fsx::prof::COVER_READ, t);
         if let Some((jpg, _, _)) = &cover {
+            let t = fsx::prof::start();
             fsx::write_atomic(&stage.join("cover.jpg"), jpg)?;
+            fsx::prof::end(fsx::prof::COVER_WRITE, t);
         }
         // 4) identity + final names
-        let (uuid, short) = self.fresh_id()?;
-        let dir = sanitize::book_dir(&short, &title);
+        // (no scan of books/ per book, as in migration: O(n) each and done
+        // under the DB lock. Only an exact-path clash takes the scanning way.)
+        let t = fsx::prof::start();
+        let (mut uuid, mut short) = self.fresh_id_db()?;
+        let mut dir = sanitize::book_dir(&short, &title);
+        if self.root().join(BOOKS).join(&dir).exists() {
+            (uuid, short) = self.fresh_id()?;
+            dir = sanitize::book_dir(&short, &title);
+        }
+        fsx::prof::end(fsx::prof::IDENTITY, t);
         let stem = sanitize::book_file_stem(&title, &m.authors);
         let mut names: Vec<String> = Vec::new();
         for (i, f) in files.iter().enumerate() {
@@ -890,18 +952,35 @@ impl Library {
             ..Default::default()
         };
         full.author_sort = full.authors.iter().map(|a| a.1.clone()).collect::<Vec<_>>().join(" & ");
+        let t = fsx::prof::start();
         opf::write(stage, &full)?;
+        fsx::prof::end(fsx::prof::OPF_WRITE, t);
+        let t = fsx::prof::start();
         fsx::write_atomic(&stage.join(IMPORT_MARKER), uuid.as_bytes())?;
+        fsx::prof::end(fsx::prof::MARKER, t);
+        let t = fsx::prof::start();
         fsx::fsync_dir(stage);
-        // 5) into books/ (atomic rename), then the DB commit makes it real
+        fsx::prof::end(fsx::prof::FSYNC_STAGE, t);
+        // 5) into books/ (atomic rename); after the barrier the DB commit makes it real
+        let t = fsx::prof::start();
         let target = self.root().join(&rel);
         anyhow::ensure!(!target.exists(), "{} exists", target.display());
         std::fs::rename(stage, &target).with_context(|| format!("move into {}", target.display()))?;
-        fsx::fsync_dir(&self.root().join(BOOKS));
+        fsx::prof::end(fsx::prof::RENAME_BOOKS, t);
+        let shas = copied.into_iter().map(|c| c.3).collect();
+        Ok(Some(Staged { target, full, shas, cover: cover.map(|c| (c.1, c.2, c.0.len())), drm }))
+    }
+
+    /// Commit one staged book (its own transaction, with its job_item); on
+    /// a duplicate or an error its directory is removed again.
+    fn commit_item(&self, job: i64, idx: i64, files: &[SrcFile], s: Staged) -> Result<Outcome> {
         let committed = (|| -> Result<Outcome> {
+            let t = fsx::prof::start();
             let mut c = self.conn();
+            fsx::prof::end(fsx::prof::DB_WAIT, t);
+            let t = fsx::prof::start();
             let tx = c.transaction()?;
-            for (_, _, _, sha) in &copied {
+            for sha in &s.shas {
                 if let Some(d) = dup_of(&tx, sha)? {
                     drop(tx);
                     drop(c);
@@ -910,21 +989,35 @@ impl Library {
                     return Ok(Outcome::Duplicate);
                 }
             }
-            let id = insert_book(&tx, &full, self.device(), files, &cover.as_ref().map(|c| (c.1, c.2, c.0.len())), drm)?;
+            let id = insert_book(&tx, &s.full, self.device(), files, &s.cover, s.drm)?;
             tx.execute("UPDATE job_item SET state='done', book_id=?, message=NULL WHERE job_id=? AND idx=?", params![id, job, idx])?;
             tx.execute("UPDATE job SET done=done+1, updated_at=? WHERE id=?", params![now_ms(), job])?;
             tx.commit()?;
+            fsx::prof::end(fsx::prof::DB_TX, t);
             Ok(Outcome::Imported)
         })();
         match &committed {
             Ok(Outcome::Imported) => {
-                let _ = std::fs::remove_file(target.join(IMPORT_MARKER));
+                let _ = std::fs::remove_file(s.target.join(IMPORT_MARKER));
             }
             _ => {
-                let _ = std::fs::remove_dir_all(&target);
+                let _ = std::fs::remove_dir_all(&s.target);
             }
         }
         committed
+    }
+
+    /// A UUIDv7 whose short id is unused in the DB (disk not scanned).
+    fn fresh_id_db(&self) -> Result<(String, String)> {
+        let c = self.conn();
+        for _ in 0..16 {
+            let u = crate::new_uuid();
+            let s = short_id(&u);
+            if !c.query_row("SELECT 1 FROM book WHERE short_id=?", [&s], |_| Ok(true)).optional()?.unwrap_or(false) {
+                return Ok((u, s));
+            }
+        }
+        bail!("could not allocate a book id")
     }
 
     /// A UUIDv7 whose short id is unused (DB and disk).

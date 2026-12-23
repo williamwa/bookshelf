@@ -164,7 +164,8 @@ pub fn deferred<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-fn sync_file(f: &File) -> std::io::Result<()> {
+/// fsync `f`: `F_FULLFSYNC` on macOS, plain `fsync` inside [`deferred`].
+pub fn sync_file(f: &File) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     if DEFERRED.with(|d| d.get()) {
         use std::os::fd::AsRawFd;
@@ -260,7 +261,7 @@ mod tests {
     }
 }
 
-/// Opt-in phase timing for measurement (`BS_MIGRATE_PROFILE=1`): wall time
+/// Opt-in phase timing for measurement (`BS_MIGRATE_PROFILE=1`, migrate and import): wall time
 /// summed over worker threads per phase, printed to stderr by the caller.
 pub mod prof {
     use std::sync::atomic::{AtomicU64, Ordering};
