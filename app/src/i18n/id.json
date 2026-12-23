@@ -37,6 +37,8 @@
  "Calibre 书库": "Pustaka Calibre",
  "Calibre 书库 只读 附加 切换": "Pustaka Calibre hanya baca pasang beralih",
  "Calibre 书库会被完整复制到一个 Bookshelf 书库（书和文件都复制过去，原书库保持不动）。可以新建一个，也可以合并进已有的书库；以后再运行迁移只会更新有变化的书。": "Pustaka Calibre disalin sepenuhnya ke pustaka Bookshelf (buku dan file disalin; aslinya tetap utuh). Buat pustaka baru atau gabungkan ke pustaka yang ada; menjalankan migrasi lagi nanti hanya memperbarui buku yang berubah.",
+ "Calibre 书库内疑似重复的书": "Kemungkinan duplikat di dalam pustaka Calibre",
+ "Calibre 书库内疑似重复：{groups} 组，{books} 本（都已导入）": "Kemungkinan duplikat di dalam pustaka Calibre: {groups} grup, {books} buku (semua sudah diimpor)",
  "Calibre 书库只读取，不会被改动；中断后可以继续。": "Pustaka Calibre hanya dibaca, tidak pernah diubah. Migrasi yang terputus dapat dilanjutkan.",
  "Calibre 书库只读：Bookshelf 不写入 Calibre 的数据库。要编辑元数据，请把书迁移到 Bookshelf 书库。": "Pustaka Calibre hanya baca: Bookshelf tidak pernah menulis ke database Calibre. Untuk mengedit metadata, migrasikan buku ke pustaka Bookshelf.",
  "Calibre 书库和普通文件夹是只读的；新建或切换到 Bookshelf 书库后，这里会列出需要整理的书。": "Pustaka Calibre dan folder biasa bersifat hanya baca. Buat atau beralih ke pustaka Bookshelf, dan buku yang perlu dirapikan akan muncul di sini.",
@@ -197,6 +199,8 @@
  "{n} 条建议待确认": {
   "other": "{n} saran perlu ditinjau"
  },
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书（ISBN 或书名 + 作者相同）：都会照常导入，不会合并，报告里会列出": "{books} catatan Calibre dalam {n} grup tampaknya merupakan buku yang sama (ISBN sama, atau judul + penulis sama): semuanya diimpor seperti biasa, tidak ada yang digabungkan, dan akan dicantumkan dalam laporan",
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书，都已导入、没有合并；需要的话可以在书库里合并": "{books} catatan Calibre dalam {n} grup tampaknya merupakan buku yang sama; semuanya sudah diimpor dan tidak ada yang digabungkan. Jika perlu, Anda dapat menggabungkannya di pustaka",
  "{n} 自动匹配": "{n} cocok otomatis",
  "{n} 需注意": "{n} perlu perhatian",
  "{n} 项": "{n} item",

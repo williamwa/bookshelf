@@ -37,6 +37,8 @@
  "Calibre 书库": "Calibre-bibliotheek",
  "Calibre 书库 只读 附加 切换": "Calibre bibliotheek alleen-lezen koppelen wisselen",
  "Calibre 书库会被完整复制到一个 Bookshelf 书库（书和文件都复制过去，原书库保持不动）。可以新建一个，也可以合并进已有的书库；以后再运行迁移只会更新有变化的书。": "De Calibre-bibliotheek wordt volledig gekopieerd naar een Bookshelf-bibliotheek (boeken en bestanden worden gekopieerd; het origineel blijft onaangeroerd). Maak een nieuwe aan of voeg samen met een bestaande; later opnieuw migreren werkt alleen gewijzigde boeken bij.",
+ "Calibre 书库内疑似重复的书": "Mogelijke duplicaten binnen de Calibre-bibliotheek",
+ "Calibre 书库内疑似重复：{groups} 组，{books} 本（都已导入）": "Mogelijke duplicaten binnen de Calibre-bibliotheek — groepen: {groups}, boeken: {books} (allemaal geïmporteerd)",
  "Calibre 书库只读取，不会被改动；中断后可以继续。": "De Calibre-bibliotheek wordt alleen gelezen, nooit gewijzigd. Een onderbroken migratie kan worden hervat.",
  "Calibre 书库只读：Bookshelf 不写入 Calibre 的数据库。要编辑元数据，请把书迁移到 Bookshelf 书库。": "Calibre-bibliotheken zijn alleen-lezen: Bookshelf schrijft nooit naar de database van Calibre. Migreer de boeken naar een Bookshelf-bibliotheek om metadata te wijzigen.",
  "Calibre 书库和普通文件夹是只读的；新建或切换到 Bookshelf 书库后，这里会列出需要整理的书。": "Calibre-bibliotheken en gewone mappen zijn alleen-lezen. Maak een Bookshelf-bibliotheek aan of schakel ernaar over, dan verschijnen hier de boeken die ordening nodig hebben.",
@@ -221,6 +223,8 @@
   "one": "{n} suggestie om te bekijken",
   "other": "{n} suggesties om te bekijken"
  },
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书（ISBN 或书名 + 作者相同）：都会照常导入，不会合并，报告里会列出": "Calibre-records die hetzelfde boek lijken te zijn (zelfde ISBN, of zelfde titel + auteurs) — groepen: {n}, records: {books}. Ze worden allemaal gewoon geïmporteerd, er wordt niets samengevoegd; het rapport vermeldt ze",
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书，都已导入、没有合并；需要的话可以在书库里合并": "Calibre-records die hetzelfde boek lijken te zijn — groepen: {n}, records: {books}. Ze zijn allemaal geïmporteerd en niet samengevoegd; als je wilt, kun je ze in de bibliotheek samenvoegen",
  "{n} 自动匹配": "{n} automatisch gekoppeld",
  "{n} 需注意": "{n} vereisen aandacht",
  "{n} 项": "{n} items",

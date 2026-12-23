@@ -37,6 +37,8 @@
  "Calibre 书库": "Libreria Calibre",
  "Calibre 书库 只读 附加 切换": "libreria Calibre sola lettura collega cambia",
  "Calibre 书库会被完整复制到一个 Bookshelf 书库（书和文件都复制过去，原书库保持不动）。可以新建一个，也可以合并进已有的书库；以后再运行迁移只会更新有变化的书。": "La libreria Calibre viene copiata per intero in una libreria Bookshelf (libri e file vengono copiati; l'originale resta intatto). Creane una nuova o uniscila a una esistente; se in seguito esegui di nuovo la migrazione, verranno aggiornati solo i libri modificati.",
+ "Calibre 书库内疑似重复的书": "Possibili duplicati all'interno della libreria Calibre",
+ "Calibre 书库内疑似重复：{groups} 组，{books} 本（都已导入）": "Possibili duplicati all'interno della libreria Calibre — gruppi: {groups}, libri: {books} (tutti importati)",
  "Calibre 书库只读取，不会被改动；中断后可以继续。": "La libreria Calibre viene solo letta, mai modificata. Una migrazione interrotta si può riprendere.",
  "Calibre 书库只读：Bookshelf 不写入 Calibre 的数据库。要编辑元数据，请把书迁移到 Bookshelf 书库。": "Le librerie Calibre sono di sola lettura: Bookshelf non scrive mai nel database di Calibre. Per modificare i metadati, migra i libri in una libreria Bookshelf.",
  "Calibre 书库和普通文件夹是只读的；新建或切换到 Bookshelf 书库后，这里会列出需要整理的书。": "Le librerie Calibre e le cartelle semplici sono di sola lettura. Crea o passa a una libreria Bookshelf e qui verranno elencati i libri da riordinare.",
@@ -245,6 +247,8 @@
   "many": "{n} di suggerimenti da rivedere",
   "other": "{n} suggerimenti da rivedere"
  },
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书（ISBN 或书名 + 作者相同）：都会照常导入，不会合并，报告里会列出": "Record Calibre che sembrano lo stesso libro (stesso ISBN, o stesso titolo + autori) — gruppi: {n}, record: {books}. Vengono tutti importati come di consueto, senza unire nulla; il rapporto li elenca",
+ "{n} 组共 {books} 条 Calibre 记录看起来是同一本书，都已导入、没有合并；需要的话可以在书库里合并": "Record Calibre che sembrano lo stesso libro — gruppi: {n}, record: {books}. Sono stati tutti importati e nessuno è stato unito; se serve, si possono unire nella libreria",
  "{n} 自动匹配": "{n} abbinati automaticamente",
  "{n} 需注意": "{n} da controllare",
  "{n} 项": "{n} elementi",
