@@ -207,6 +207,7 @@ function fullReport(r) {
   for (const x of cols.filter(x => x.status !== 'migrated')) L.push('  ' + t('跳过 #{label}（{name}，{type}）：{reason}', { label: x.label, name: x.name, type: x.datatype, reason: x.reason || '' }))
   L.push(t('智能书架：{count} 个（保存的搜索 / 虚拟书库）', { count: r.shelves.length }))
   L.push(t('阅读数据：高亮 {h}，书签 {b}，阅读位置 {p}，无法映射 {s}', { h: a.highlights, b: a.bookmarks, p: a.positions, s: a.skipped }))
+  if (a.unlocated) L.push('  ' + t('导入的标注 {n} 条：{l} 条有位置，{u} 条没有位置（只在笔记和导出中出现，无法跳转）', { n: a.imported, l: a.located, u: a.unlocated }))
   const dupl = r.duplicates || []
   if (dupl.length) { L.push(t('已在书库中，未导入（{count}）：', { count: dupl.length })); for (const x of dupl.slice(0, 50)) L.push(`  #${x.calibre_id} ${x.title} = ${t('书 {id}《{title}》（{why}）', { id: x.book_id, title: x.book_title, why: dupWhy(x.why) })}`) }
   if (r.skipped.length) { L.push(t('跳过的项目（{count}）：', { count: r.skipped.length })); for (const k of r.skipped.slice(0, 50)) L.push(`  ${k.what}: ${errMsg(k.reason)}`) }
@@ -249,6 +250,7 @@ function Report({ d }) {
           <li>{t('自定义列 {n} 个，智能书架 {s} 个', { n: r.custom_columns.filter(x => x.field).length, s: r.shelves.length })}</li>
           <li>{t('高亮 {h}、书签 {b}、阅读位置 {p}', { h: r.annotations.highlights, b: r.annotations.bookmarks, p: r.annotations.positions })}
             {merged && (merged.annotations + merged.positions + merged.carried) ? t('（本次写入阅读数据 {n} 条）', { n: merged.annotations + merged.positions + merged.carried }) : ''}</li>
+          {r.annotations.unlocated > 0 && <li>{t('导入的标注 {n} 条：{l} 条有位置，{u} 条没有位置（只在笔记和导出中出现，无法跳转）', { n: r.annotations.imported, l: r.annotations.located, u: r.annotations.unlocated })}</li>}
         </ul>
         {r.duplicates?.length > 0 && <><h4>{t('已在书库中，未导入')}</h4><ul className="mig-notes">{r.duplicates.slice(0, 50).map((x, k) => <li key={k}><b>{x.title}</b> <span className="muted">= 《{x.book_title}》 · {dupWhy(x.why)}</span></li>)}
           {r.duplicates.length > 50 && <li className="muted">{tn('另有 {n} 项', r.duplicates.length - 50)}</li>}</ul></>}

@@ -239,6 +239,8 @@ fn full_rerun_update_conflict_readonly() {
             "SELECT count(*) FROM calibre_annotation WHERE kind='progress'"
         ) > 0
     );
+    // highlights the generator put on PDFs: imported without a position
+    assert!(one(&bs, "SELECT count(*) FROM calibre_annotation WHERE kind='hl' AND json_extract(data,'$.cfi')=''") > 0);
     // the Calibre uuid is kept as the book uuid (reading data keyed by it carries over)
     assert_eq!(one(&bs, "SELECT count(*) FROM book b JOIN calibre_source cs ON cs.book_id=b.id WHERE b.uuid=cs.calibre_uuid"), 300);
     assert_eq!(tree(&cal), before, "the Calibre library was modified");
@@ -599,4 +601,87 @@ fn duplicates_skipped_and_reported() {
     assert_eq!(rep.coverage.books_migrated, n);
     drop(lib);
     assert_eq!(check(&bs), 2 * n as i64);
+}
+
+/// Calibre viewer annotations on non-EPUB formats. Calibre shows PDF / AZW3 /
+/// MOBI through a copy it converted itself, so their CFIs don't point into
+/// the file the reader opens: highlights are imported without a position
+/// (text, note, colour, chapter kept; `cfi = ""`), bookmarks and last-read
+/// positions (nothing but a position) are skipped and reported. EPUB keeps
+/// its located highlights and bookmarks. Counts: imported / located / unlocated.
+#[test]
+fn non_epub_annotations_unlocated() {
+    let d = tempfile::tempdir().unwrap();
+    let cal = calibre(d.path(), 6, 11);
+    let bs = d.path().join("bs");
+    let ins = |book: i64, fmt: &str, typ: &str, aid: &str, data: serde_json::Value| {
+        format!(
+            "INSERT INTO annotations(book,format,user_type,user,timestamp,annot_id,annot_type,annot_data,searchable_text) VALUES ({book},'{fmt}','local','viewer',1.7e9,'{aid}','{typ}','{}','')",
+            data.to_string().replace('\'', "''")
+        )
+    };
+    use serde_json::json;
+    let hl = |uuid: &str, text: &str, note: &str, si: i64| {
+        json!({"type": "highlight", "uuid": uuid, "highlighted_text": text, "notes": note, "start_cfi": "/2/4/6/1:0", "end_cfi": "/2/4/6/1:12",
+               "spine_index": si, "toc_family_titles": ["Part 1", format!("Chapter {si}")], "style": {"kind": "color", "type": "builtin", "which": "pink"},
+               "timestamp": "2025-05-01T10:00:00.000Z"})
+    };
+    let bm = json!({"type": "bookmark", "uuid": "b", "title": "Mark", "pos_type": "epubcfi", "pos": "epubcfi(/8/2/4/2:0)", "timestamp": "2025-05-01T10:00:00.000Z"});
+    calibre_sql(&cal, &[
+        "DELETE FROM annotations",
+        "DELETE FROM last_read_positions",
+        // book 1: EPUB (located) + PDF
+        &ins(1, "EPUB", "highlight", "e1", hl("e1", "epub passage", "", 1)),
+        &ins(1, "PDF", "highlight", "p1", hl("p1", "pdf passage", "my pdf note", 2)),
+        &ins(1, "PDF", "highlight", "p2", hl("p2", "", "", 3)),
+        &ins(1, "PDF", "highlight", "p3", json!({"type": "highlight", "uuid": "p3", "removed": true})),
+        &ins(1, "PDF", "bookmark", "pb", bm.clone()),
+        // book 2: AZW3 + an EPUB bookmark + an AZW3 last-read position
+        &ins(2, "AZW3", "highlight", "k1", hl("k1", "kf8 passage", "", 0)),
+        &ins(2, "AZW3", "bookmark", "kb", bm.clone()),
+        &ins(2, "EPUB", "bookmark", "eb", bm.clone()),
+        "INSERT INTO last_read_positions(book,format,user,device,cfi,epoch,pos_frac) VALUES (2,'AZW3','_','_','epubcfi(/4/2/4/2:0)',1.7e9,0.4)",
+    ]);
+
+    let v = migrate(&cal, &bs);
+    assert_eq!(v["failed"], 0, "{v}");
+    let lib = Library::open(&bs, Options::default()).unwrap();
+    let rep = lib.migrate_report(v["job"].as_i64().unwrap()).unwrap();
+    let a = &rep.annotations;
+    assert_eq!((a.highlights, a.bookmarks, a.positions), (3, 1, 0), "{}", rep.summary());
+    assert_eq!((a.imported, a.located, a.unlocated), (4, 2, 2), "{}", rep.summary());
+    // empty PDF highlight, PDF bookmark, AZW3 bookmark, AZW3 last-read position
+    assert_eq!(a.skipped, 4, "{}", rep.summary());
+    let reasons: Vec<_> = rep.skipped.iter().filter(|s| s.what.contains("annotation")).map(|s| s.reason.as_str()).collect();
+    for r in [r#"E:CAL_HL_EMPTY|{"fmt":"PDF"}"#, r#"E:CAL_BOOKMARK_UNMAPPED|{"fmt":"PDF"}"#, r#"E:CAL_BOOKMARK_UNMAPPED|{"fmt":"AZW3"}"#, r#"E:CAL_POSITION_UNMAPPED|{"fmt":"AZW3"}"#] {
+        assert!(reasons.contains(&r), "{r} not in {reasons:?}");
+    }
+    assert!(rep.summary().contains("annotations imported: 4 (2 located, 2 without a position"), "{}", rep.summary());
+
+    // the content waiting for the app's userdata
+    let p = lib.pending_annotations().unwrap();
+    assert_eq!(p.len(), 4);
+    let by = |id: &str| p.iter().find(|x| x.ann_id == id).unwrap_or_else(|| panic!("{id} missing: {p:?}"));
+    let pdf = &by("calibre-p1").data;
+    assert_eq!((pdf["kind"].as_str(), pdf["cfi"].as_str(), pdf["text"].as_str(), pdf["note"].as_str()), (Some("hl"), Some(""), Some("pdf passage"), Some("my pdf note")));
+    assert_eq!((pdf["color"].as_str(), pdf["chapter"].as_str(), pdf["extra"]["format"].as_str()), (Some("pink"), Some("Chapter 2"), Some("PDF")));
+    assert!(pdf["extra"].get("index").is_none(), "an unlocated highlight must not carry a section index");
+    assert_eq!(pdf["created"].as_i64(), Some(1746093600000));
+    let kf8 = &by("calibre-k1").data;
+    assert_eq!((kf8["cfi"].as_str(), kf8["text"].as_str(), kf8["extra"]["format"].as_str()), (Some(""), Some("kf8 passage"), Some("AZW3")));
+    let epub = p.iter().find(|x| x.kind == "hl" && x.data["cfi"] != "").unwrap();
+    assert_eq!((epub.data["cfi"].as_str(), epub.data["text"].as_str()), (Some("epubcfi(/6/4!/4/6,/1:0,/1:12)"), Some("epub passage")));
+    let ebm = p.iter().find(|x| x.kind == "bookmark").unwrap();
+    assert_eq!(ebm.data["cfi"], "epubcfi(/6/8!/4/2:0)");
+    drop(lib);
+    assert_eq!(one(&bs, "SELECT count(*) FROM calibre_annotation WHERE json_extract(data,'$.cfi')=''"), 2);
+
+    // re-run: nothing new, nothing duplicated, same counts
+    let v = migrate(&cal, &bs);
+    let lib = Library::open(&bs, Options::default()).unwrap();
+    let rep = lib.migrate_report(v["job"].as_i64().unwrap()).unwrap();
+    assert_eq!(rep.unchanged, 6, "{}", rep.summary());
+    let a = &rep.annotations;
+    assert_eq!((a.imported, a.located, a.unlocated, a.skipped), (4, 2, 2, 4));
+    assert_eq!(lib.pending_annotations().unwrap().len(), 4);
 }
