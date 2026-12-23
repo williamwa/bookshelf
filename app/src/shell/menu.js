@@ -14,8 +14,8 @@ import { switchLib, KIND } from './libraries.js'
 import { undoLast, redoLast, onHistory } from '../screens/library/edit.js'
 import { accelsOf, keyOwner, undoTarget, isEditable, splitSpec, diffState } from './menuModel.js'
 
-const SITE = 'https://github.com/williamwa/shelfmere'
-const ISSUES = SITE + '/issues/new'
+const SITE = 'https://www.shelfmere.com'
+const ISSUES = 'https://github.com/williamwa/shelfmere/issues/new'
 const DYN_LABELS = new Set(['edit.undo', 'edit.redo'])
 
 // Book commands act on the library selection: not from the reader / onboarding or under a dialog
