@@ -41,8 +41,10 @@ pub struct RestoreReport {
     pub rehashed_files: Vec<String>,
     /// Directories whose uuid was already taken by another folder (got a new uuid).
     pub duplicate_uuids: Vec<String>,
-    /// Directories with no book file at all (left alone, not in the new DB).
+    /// Directories with no book file at all, or half-imported (left alone, not in the new DB).
     pub skipped: Vec<String>,
+    /// The same directories with the reason: `no_book_file` | `half_imported`.
+    pub skips: Vec<SkipReason>,
     /// Tables copied from the old database: (table, rows).
     pub salvaged: Vec<(String, usize)>,
     /// Tables that could not be copied: (table, error).
@@ -53,6 +55,32 @@ pub struct RestoreReport {
     /// Where the old library.db went (None: there was none).
     pub backup: Option<String>,
     pub ms: f64,
+}
+
+/// A book directory that did not become a book, and why.
+#[derive(Clone, Debug, Serialize)]
+pub struct SkipReason {
+    /// Library-relative path (`books/<dir>` or `trash/<dir>`).
+    pub path: String,
+    /// `no_book_file` (no file of a known format) | `half_imported` (an import that never committed).
+    pub reason: &'static str,
+}
+
+/// The library uuid kept outside the database (`.bookshelf/library-id`, written by [`crate::Library::open`]).
+pub fn saved_uuid(root: &Path) -> Option<String> {
+    std::fs::read_to_string(root.join(META_DIR).join(LIBRARY_ID)).ok().map(|s| s.trim().to_string()).filter(|s| uuid::Uuid::parse_str(s).is_ok())
+}
+
+/// `root` is a Bookshelf library folder (`.bookshelf/` and `books/`) whose
+/// `library.db` cannot be used: missing, empty or unreadable. Returns the
+/// doctor's detail for it (`E:DB_MISSING` or the SQLite error), else None.
+/// Read-only. These are the libraries [`restore`] can bring back.
+pub fn db_problem(root: &Path) -> Option<String> {
+    if !root.join(META_DIR).is_dir() || !root.join(BOOKS).is_dir() {
+        return None;
+    }
+    let rep = crate::doctor::examine(root, false).ok()?;
+    rep.issues.into_iter().find(|i| i.kind == "db_unreadable").map(|i| i.detail)
 }
 
 /// A book directory read back into a [`opf::BookFull`] (`id` 0, not inserted).
@@ -286,6 +314,12 @@ pub(crate) fn assign_ids(tx: &Transaction, b: &mut opf::BookFull) -> Result<bool
 /// Rebuild `<root>/library.db` from the sidecars. Takes the library lock
 /// (fails if the library is open). See the module docs.
 pub fn restore(root: &Path) -> Result<RestoreReport> {
+    restore_with(root, &|_, _, _| {})
+}
+
+/// [`restore`] with progress: `progress(done, total, current folder)` once
+/// before the first book folder and after each one.
+pub fn restore_with(root: &Path, progress: &dyn Fn(usize, usize, &str)) -> Result<RestoreReport> {
     let t0 = std::time::Instant::now();
     anyhow::ensure!(root.join(BOOKS).is_dir(), "{} has no books/ folder; not a Bookshelf library", root.display());
     std::fs::create_dir_all(root.join(META_DIR))?;
@@ -309,8 +343,7 @@ pub fn restore(root: &Path) -> Result<RestoreReport> {
     } else {
         HashMap::new()
     };
-    let id_file = std::fs::read_to_string(root.join(META_DIR).join(LIBRARY_ID)).ok().map(|s| s.trim().to_string()).filter(|s| uuid::Uuid::parse_str(s).is_ok());
-    let lib_uuid = match old_meta.get("library_uuid").cloned().or(id_file) {
+    let lib_uuid = match old_meta.get("library_uuid").cloned().or_else(|| saved_uuid(root)) {
         Some(u) => u,
         None => {
             rep.new_uuid = true;
@@ -339,14 +372,19 @@ pub fn restore(root: &Path) -> Result<RestoreReport> {
     }
     {
         let tx = c.transaction()?;
-        for rel in &rels {
+        let total = rels.len();
+        progress(0, total, "");
+        for (k, rel) in rels.iter().enumerate() {
+            progress(k, total, rel);
             // half-imported folders (never committed) are not books
             if root.join(rel).join(crate::IMPORT_MARKER).exists() {
                 rep.skipped.push(rel.clone());
+                rep.skips.push(SkipReason { path: rel.clone(), reason: "half_imported" });
                 continue;
             }
             let Some(mut d) = read_dir_book(root, rel) else {
                 rep.skipped.push(rel.clone());
+                rep.skips.push(SkipReason { path: rel.clone(), reason: "no_book_file" });
                 continue;
             };
             if !d.from_opf {
@@ -368,6 +406,7 @@ pub fn restore(root: &Path) -> Result<RestoreReport> {
             }
         }
         tx.commit()?;
+        progress(total, total, "");
     }
     if old.exists() {
         salvage(&c, &old, &mut rep);
@@ -382,7 +421,7 @@ pub fn restore(root: &Path) -> Result<RestoreReport> {
     if old.exists() {
         let b = backup.join(format!("library-{ts}.db"));
         std::fs::rename(&old, &b).with_context(|| format!("move {} aside", old.display()))?;
-        rep.backup = Some(b.strip_prefix(root).unwrap_or(&b).to_string_lossy().into_owned());
+        rep.backup = Some(format!("{META_DIR}/backup/library-{ts}.db"));
     }
     for x in ["-wal", "-shm"] {
         let p = PathBuf::from(format!("{}{x}", old.display()));

@@ -2,7 +2,8 @@
 // (each one logged in .bookshelf/reports/), or rebuild library.db from the books' metadata.opf.
 import { useState } from 'react'
 import { toast } from '../../ui/kit.jsx'
-import { shelfDoctor, shelfDoctorFix, shelfRebuildDb, askConfirm } from '../../api.js'
+import { shelfDoctor, shelfDoctorFix } from '../../api.js'
+import { rebuildLibrary } from '../../shell/rebuild.js'
 import { t, tn } from '../../i18n.js'
 import { Row } from './controls.jsx'
 import { errMsg } from '../../errors.js'
@@ -53,12 +54,9 @@ export function DoctorRows() {
     run(!!rep?.deep)
   }
   const rebuild = async () => {
-    if (!await askConfirm(t('从每本书文件夹里的 metadata.opf 重建书库数据库？现有数据库会移到 .bookshelf/backup/ 保留。书架和自定义字段会尽量从旧数据库复制。'), { ok: t('重建') })) return
     setBusy('rebuild')
     try {
-      const r = await shelfRebuildDb()
-      toast(t('已重建：{n} 本书，废纸篓 {m} 本', { n: r.books, m: r.trashed }), { icon: 'done', ms: 6000 })
-      setRep(null)
+      if (await rebuildLibrary()) setRep(null)
     } catch (e) { toast(errMsg(e), { icon: 'x', ms: 8000 }) }
     setBusy('')
   }

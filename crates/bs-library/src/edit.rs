@@ -9,8 +9,6 @@
 //! Disk-touching operations update the DB first and then move files; the
 //! recovery in `Library::open` finishes a move the DB already describes.
 
-use std::path::Path;
-
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use sha2::Digest;
@@ -261,15 +259,8 @@ pub struct TrashEntry {
     pub size: i64,
 }
 
-struct CoverChange {
-    before: Value,
-    after: Value,
-    /// the book's `cover.jpg`
-    dst: std::path::PathBuf,
-}
-
-/// Point the `cover` row at a logged state (`{"row": {w, h, source} | null}`).
-fn set_cover_row(tx: &Transaction, id: i64, state: &Value, now: i64) -> Result<()> {
+/// Point the `cover` row at a logged state (`{"blob": sha, "row": {w, h, source} | null}`).
+pub(crate) fn set_cover_row(tx: &Transaction, id: i64, state: &Value, now: i64) -> Result<()> {
     match state["row"].as_object() {
         Some(r) => {
             tx.execute(
@@ -321,42 +312,27 @@ impl Library {
     /// value or an unreadable image changes nothing).
     pub fn update_book_cover(&self, id: i64, fields: &Map<String, Value>, cover: Option<&[u8]>) -> Result<Option<i64>> {
         let now = now_ms();
-        // the cover is prepared outside the transaction: blobs are content-addressed, so a
-        // blob written for an edit that then fails is harmless (collected on the next open)
         let cover = match cover {
-            Some(bytes) => Some(self.prepare_cover(id, bytes)?),
+            Some(bytes) => Some(crate::import::cover_jpeg(bytes).context("not a supported image (JPEG, PNG, GIF or WebP)")?),
             None => None,
         };
+        let mut post = None;
         let mut c = self.conn();
         let tx = c.transaction()?;
         let grp = next_grp(&tx)?;
         let mut changed = self.apply_fields(&tx, grp, id, fields, now)?;
-        if let Some(cv) = &cover {
-            if cv.before["blob"] != cv.after["blob"] || cv.before["row"].is_null() {
-                set_cover_row(&tx, id, &cv.after, now)?;
-                log(&tx, grp, "cover", id, Some("cover"), &cv.before, &cv.after, "done")?;
-                touch(&tx, id, now)?;
-                changed += 1;
-            }
+        if let Some((jpg, w, h)) = &cover {
+            // the same cover op as merge / online (`merge::cover_change`); blobs written for an
+            // edit that then rolls back are harmless (collected on the next open)
+            post = crate::merge::cover_change(self, &tx, grp, id, Some((jpg, *w, *h, "user")))?;
+            changed += post.is_some() as usize;
         }
         if changed == 0 {
             return Ok(None); // rollback: also restores the redo stack
         }
-        // the file goes in place before the commit; a failed commit puts the old one back
-        let wrote = match &cover {
-            Some(cv) if cv.before["blob"] != cv.after["blob"] || cv.before["row"].is_null() => {
-                self.put_cover_file(&cv.dst, &cv.after)?;
-                true
-            }
-            _ => false,
-        };
-        if let Err(x) = tx.commit() {
-            if let (true, Some(cv)) = (wrote, &cover) {
-                let _ = self.put_cover_file(&cv.dst, &cv.before);
-            }
-            return Err(x.into());
-        }
+        tx.commit()?;
         drop(c);
+        crate::merge::finish(self, post.as_slice())?;
         self.write_opf(&[id]);
         Ok(Some(grp))
     }
@@ -453,44 +429,15 @@ impl Library {
         self.root().join(crate::META_DIR).join("covers")
     }
 
-    /// Normalise `bytes` to JPEG, store it (and the current cover) as
-    /// content-addressed blobs, and describe before/after for the log.
-    fn prepare_cover(&self, id: i64, bytes: &[u8]) -> Result<CoverChange> {
-        let (jpg, w, h) = crate::import::cover_jpeg(bytes).context("not a supported image (JPEG, PNG, GIF or WebP)")?;
-        let dir = self.book_dir(id)?;
-        std::fs::create_dir_all(self.covers_dir())?;
-        let row: Option<(Option<i64>, Option<i64>, Option<String>)> =
-            self.conn().query_row("SELECT w, h, source FROM cover WHERE book_id=?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
-        let old = std::fs::read(dir.join("cover.jpg")).ok();
-        let before = json!({
-            "blob": old.as_deref().map(|b| self.put_blob(b)).transpose()?,
-            "row": row.map(|(w, h, s)| json!({"w": w, "h": h, "source": s})),
-        });
-        let after = json!({"blob": self.put_blob(&jpg)?, "row": {"w": w, "h": h, "source": "user"}});
-        Ok(CoverChange { before, after, dst: dir.join("cover.jpg") })
-    }
-
-    fn put_blob(&self, bytes: &[u8]) -> Result<String> {
+    /// Store cover bytes as a content-addressed blob; returns its sha256.
+    pub(crate) fn put_blob(&self, bytes: &[u8]) -> Result<String> {
         let sha = fsx::hex(&sha2::Sha256::digest(bytes));
         let p = self.covers_dir().join(format!("{sha}.jpg"));
         if !p.exists() {
+            std::fs::create_dir_all(self.covers_dir())?;
             fsx::write_atomic(&p, bytes)?;
         }
         Ok(sha)
-    }
-
-    /// Make the book's `cover.jpg` match a logged cover state (`{"blob": sha|null}`).
-    fn put_cover_file(&self, dst: &Path, state: &Value) -> Result<()> {
-        match state["blob"].as_str() {
-            Some(sha) => {
-                let bytes = std::fs::read(self.covers_dir().join(format!("{sha}.jpg"))).with_context(|| format!("cover blob {sha} missing"))?;
-                fsx::write_atomic(dst, &bytes)?;
-            }
-            None => {
-                let _ = std::fs::remove_file(dst);
-            }
-        }
-        Ok(())
     }
 
     /// Delete cover blobs no undo entry refers to any more.
@@ -502,12 +449,13 @@ impl Library {
         let mut keep = std::collections::HashSet::new();
         {
             let c = self.conn();
-            let mut s = c.prepare("SELECT before, after FROM edit_log WHERE op='cover'")?;
+            // legacy `cover_file` rows point at `<uuid>.jpg` snapshots in the same dir
+            let mut s = c.prepare("SELECT before, after FROM edit_log WHERE op IN ('cover', 'cover_file')")?;
             let rows: Vec<(String, String)> = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
             for (b, a) in rows {
                 for v in [b, a] {
-                    if let Some(sha) = serde_json::from_str::<Value>(&v).ok().and_then(|v| v["blob"].as_str().map(str::to_string)) {
-                        keep.insert(format!("{sha}.jpg"));
+                    if let Some(f) = serde_json::from_str::<Value>(&v).ok().and_then(|v| crate::merge::cover_state(&v).1) {
+                        keep.insert(f.rsplit('/').next().unwrap_or("").to_string());
                     }
                 }
             }
@@ -692,8 +640,7 @@ impl Library {
         let now = now_ms();
         let mut moves: Vec<(String, String)> = Vec::new();
         let mut renames: Vec<i64> = Vec::new();
-        let mut covers: Vec<(i64, Value)> = Vec::new();
-        let mut post: Vec<crate::merge::Post> = Vec::new(); // merge file work (slice 5)
+        let mut post: Vec<crate::merge::Post> = Vec::new(); // file work after the commit
         {
             let mut c = self.conn();
             let tx = c.transaction()?;
@@ -723,17 +670,14 @@ impl Library {
                         }
                         moves.push((src.to_string(), dst.to_string()));
                     }
-                    "cover" => {
-                        set_cover_row(&tx, book, target, now)?;
-                        touch(&tx, book, now)?;
-                        covers.push((book, target.clone()));
-                    }
+                    // one cover op; `cover_file` is the pre-M3 merge/online form, still replayable
+                    "cover" | "cover_file" => post.push(crate::merge::replay_cover(&tx, book, target, now)?),
                     "rename" => {
                         apply_rename_db(&tx, book, target)?;
                         tx.execute("UPDATE edit_log SET state='pending' WHERE id=?", [log_id])?;
                         renames.push(log_id);
                     }
-                    "add_file" | "add_format" | "cover_file" => post.push(crate::merge::replay_row(&tx, &op, book, &from, &to, undo)?),
+                    "add_file" | "add_format" => post.push(crate::merge::replay_row(&tx, &op, &to, undo)?),
                     _ => {}
                 }
             }
@@ -748,10 +692,6 @@ impl Library {
         }
         for id in renames {
             finish_rename(self, id)?;
-        }
-        for (book, state) in &covers {
-            let dst = self.book_dir(*book)?.join("cover.jpg");
-            self.put_cover_file(&dst, state)?;
         }
         crate::merge::finish(self, &post)?;
         self.write_opf(&info.books);

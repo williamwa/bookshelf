@@ -128,6 +128,7 @@
 .lib-insp .field .v{min-width:0;overflow-wrap:anywhere}
 .lib-insp .field .path{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib-insp .frow{display:flex;align-items:center;gap:6px;font-size:12px;line-height:20px}
+.lib-insp .frow .txt-old{font-size:11px;color:var(--warn)}
 .lib-insp .fmtc{display:inline-flex;align-items:center;gap:2px;margin-inline-end:8px;font-size:12px}
 .lib-insp .ident{font-size:12px}
 .lib-insp .ident code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-2)}

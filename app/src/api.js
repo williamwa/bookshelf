@@ -138,6 +138,18 @@ export async function readingGet(id, touch = false) {
   return r
 }
 
+/** TXT chapter rules a book was split with: {version, rule, current, stale} or null (never split yet). */
+export async function txtRules(id) {
+  if (!isTauri) return null
+  return invoke('txt_rules', { id })
+}
+
+/** Re-split a TXT book with the current built-in chapter rules; returns the new txtRules(). */
+export async function txtResplit(id) {
+  if (!isTauri) return { version: 1, rule: 'auto', current: 1, stale: false }
+  return invoke('txt_resplit', { id })
+}
+
 /** Save the reading position (call debounced, and once on close). A book without status becomes 'reading'. */
 export async function saveProgress(id, cfi, fraction) {
   if (!isTauri) { const m = mockBook(id); m.cfi = cfi; m.fraction = fraction; m.status ||= 'reading'; m.updated = Date.now(); return }
@@ -355,7 +367,8 @@ export async function shelfMigratePreview(source) {
   return invoke('shelf_migrate_preview', { source })
 }
 /** Plan (or resume) and start; resolves with the job id. */
-export async function shelfMigrateStart(source) { return isTauri ? invoke('shelf_migrate_start', { source }) : null }
+/** Start (or resume) a migration → job id. importDuplicates: also import Calibre books already in the library. */
+export async function shelfMigrateStart(source, importDuplicates = false) { return isTauri ? invoke('shelf_migrate_start', { source, importDuplicates }) : null }
 /** {report, summary, merged} of a migration job (latest when job is null) or null. */
 export async function shelfMigrateReport(job = null) { return isTauri ? invoke('shelf_migrate_report', { job }) : null }
 export function onMigrateDone(cb) {
@@ -378,6 +391,8 @@ export async function shelfBook(id) { return isTauri ? invoke('shelf_book', { id
 export async function shelfUpdate(id, fields) { return isTauri ? invoke('shelf_update', { id, fields }) : null }
 /** Inspector save: fields as shelfUpdate plus optional new cover (absolute image path). One undo group. */
 export async function shelfEdit(id, fields, cover = null) { return isTauri ? invoke('shelf_edit', { id, fields, cover }) : null }
+/** Preview of a picked cover image (as it would be stored, scaled down) → data: URL. Rejects images the library can't use. */
+export async function shelfCoverPreview(path) { return isTauri ? invoke('shelf_cover_preview', { path }) : null }
 /** Batch edit: `{set:{field: value}, add_tags:[], remove_tags:[], series:{name, start, step}}` over ids
  *  (series index increments in ids order). One undo group, all-or-nothing. */
 export async function shelfBatch(ids, edit) { return isTauri ? invoke('shelf_batch', { ids, edit }) : null }
@@ -387,6 +402,12 @@ export async function askConfirm(message, { title = '', ok = t('好'), cancel = 
   if (!isTauri) return window.confirm(message)
   const { ask } = await import('@tauri-apps/plugin-dialog')
   return ask(message, { title, kind: warning ? 'warning' : 'info', okLabel: ok, cancelLabel: cancel })
+}
+/** Native message box (one OK button). */
+export async function showMessage(message, { title = '', warning = false } = {}) {
+  if (!isTauri) return window.alert(message)
+  const { message: msg } = await import('@tauri-apps/plugin-dialog')
+  return msg(message, { title, kind: warning ? 'warning' : 'info' })
 }
 /** Native picker for a cover image → path or null. */
 export async function pickCoverImage() {
@@ -413,6 +434,7 @@ export async function shelfDoctor(deep = false) { return isTauri ? invoke('shelf
 /** Apply the fixes of issue ids → {fixed, failed, results:[{id, ok, message}], log} */
 export async function shelfDoctorFix(ids, deep = false) { return isTauri ? invoke('shelf_doctor_fix', { ids, deep }) : { fixed: 0, failed: 0, results: [] } }
 /** Rebuild library.db from metadata.opf (old DB kept in .bookshelf/backup/) → RestoreReport */
+/** Start rebuilding library.db from the OPFs as a background job (kind 'restore') → job id. path: a library that failed to open (default the active one). */
 export async function shelfRebuildDb(path = null) { return isTauri ? invoke('shelf_rebuild_db', { path }) : null }
 /** Native picker for files to import (multiple) or a folder → [path] or null. */
 export async function pickImport(dir = false) {

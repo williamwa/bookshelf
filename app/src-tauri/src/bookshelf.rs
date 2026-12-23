@@ -27,14 +27,16 @@ pub(crate) type St<'a> = tauri::State<'a, Arc<AppState>>;
 /// import is still running in after a switch — that import keeps its `Arc`).
 static OPEN: Mutex<Option<Arc<Shelf>>> = Mutex::new(None);
 
+/// A Bookshelf library, also one whose library.db is gone (it opens with
+/// `E:DB_UNREADABLE` and the UI offers to rebuild it from the OPFs).
 pub fn is_shelf(p: &Path) -> bool {
-    bs_library::is_library(p)
+    bs_library::is_library(p) || (p.join(bs_library::META_DIR).is_dir() && p.join(bs_library::BOOKS).is_dir())
 }
 
 /// Registry id of a Bookshelf library: its own uuid, so moving the folder
 /// keeps reading data (userdata.db is keyed by `(lib id, book uuid)`).
 pub fn lib_id(p: &Path) -> Option<String> {
-    bs_library::peek_uuid(p).map(|u| format!("bs-{u}"))
+    bs_library::peek_uuid(p).or_else(|| bs_library::restore::saved_uuid(p)).map(|u| format!("bs-{u}"))
 }
 
 pub(crate) fn e(x: anyhow::Error) -> String {
@@ -70,10 +72,17 @@ fn open(root: &Path) -> Result<Arc<Shelf>, String> {
         return Ok(l.clone());
     }
     *g = None;
-    let l = Arc::new(Shelf::open(root, Options::default()).map_err(e)?);
+    let l = Arc::new(Shelf::open(root, Options::default()).map_err(|x| unreadable(root).unwrap_or_else(|| e(x)))?);
     l.set_hook(Some(pdf_hook()));
     *g = Some(l.clone());
     Ok(l)
+}
+
+/// `E:DB_UNREADABLE` when library.db is missing or not a database (the
+/// books and their metadata.opf are there: the UI offers to rebuild it).
+fn unreadable(root: &Path) -> Option<String> {
+    let d = bs_library::restore::db_problem(root)?;
+    Some(format!("E:DB_UNREADABLE|{}", serde_json::json!({"path": root.display().to_string(), "detail": d})))
 }
 
 /// Release the writer lock when another kind of library becomes active.
@@ -360,6 +369,32 @@ pub async fn shelf_edit(app: tauri::AppHandle, state: St<'_>, id: i64, fields: s
             None => None,
         };
         s.update_book_cover(id, &fields, img.as_deref())
+    })
+    .await
+}
+
+/// Preview of a picked cover image for the edit form, before saving: the
+/// image as the library would store it (same checks as [`shelf_edit`]),
+/// scaled down, as a `data:image/jpeg` URL.
+#[tauri::command]
+pub async fn shelf_cover_preview(path: String) -> Result<String, String> {
+    blocking(move || {
+        let p = expand_home(&path);
+        let len = std::fs::metadata(&p).map_err(|x| format!("{}: {x}", p.display()))?.len();
+        if len > MAX_COVER {
+            return Err(format!("image too large ({} MB)", len >> 20));
+        }
+        let bytes = std::fs::read(&p).map_err(|x| format!("{}: {x}", p.display()))?;
+        let (jpg, w, h) = bs_library::import::cover_jpeg(&bytes).ok_or("not a supported image (JPEG, PNG, GIF or WebP)")?;
+        let jpg = if w > 360 || h > 540 {
+            let img = image::load_from_memory(&jpg).map_err(|x| x.to_string())?.thumbnail(360, 540).to_rgb8();
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85).encode_image(&img).map_err(|x| x.to_string())?;
+            out
+        } else {
+            jpg
+        };
+        Ok(format!("data:image/jpeg;base64,{}", crate::inbox::b64(&jpg)))
     })
     .await
 }

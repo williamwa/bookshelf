@@ -1,7 +1,7 @@
 // Inspector edit mode for one book (F-203, Bookshelf libraries only).
 // Enter (in a one-line field) or ⌘S saves, Esc cancels; everything saved is one undo step.
 import { useEffect, useRef, useState } from 'react'
-import { shelfBook, shelfEdit, pickCoverImage } from '../../api.js'
+import { shelfBook, shelfEdit, pickCoverImage, shelfCoverPreview } from '../../api.js'
 import { Icon, toast, MOD } from '../../ui/kit.jsx'
 import { Cover, rowById, Stars } from './parts.jsx'
 import { fromBook, validate, diff } from './editModel.js'
@@ -51,6 +51,7 @@ export function EditForm({ id }) {
   const [orig, setOrig] = useState(null)       // form state as loaded
   const [f, setF] = useState(null)             // edited form state
   const [cover, setCover] = useState(null)     // picked image path
+  const [preview, setPreview] = useState(null) // data: URL of the picked image
   const [err, setErr] = useState(null)         // load / save error
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)    // show validation only after the first save attempt
@@ -95,17 +96,23 @@ export function EditForm({ id }) {
     else if (e.key === 'Enter' && (mod || e.target.tagName === 'INPUT')) { e.preventDefault(); save() }
   }
   const pick = async () => {
-    try { const p = await pickCoverImage(); if (p) setCover(p) } catch (e) { toast(errMsg(e)) }
+    try {
+      const p = await pickCoverImage()
+      if (!p) return
+      setPreview(await shelfCoverPreview(p))   // throws for an image the library can't use
+      setCover(p)
+    } catch (e) { toast(errMsg(e)) }
   }
   const row = rowById.get(id)
 
   return <form className="insp-in ed" ref={root} onKeyDown={onKey} onSubmit={e => { e.preventDefault(); save() }} noValidate>
     <div className="sec-t" style={{ marginTop: 0 }}>{t('编辑元数据')}</div>
     <div className="hero">
-      <div className="cv"><Cover id={id} title={f.title} authors={f.authors.join(' & ')} cover={row ? row.cover : true} v={row?.v ?? 0} w={72} badges={false} eager /></div>
+      <div className="cv">{cover && preview ? <img className="ed-preview" src={preview} alt={t('新封面预览')} title={t('新封面预览')} />
+        : <Cover id={id} title={f.title} authors={f.authors.join(' & ')} cover={row ? row.cover : true} v={row?.v ?? 0} w={72} badges={false} eager />}</div>
       <div className="ed-cover">
         <button type="button" className="btn" onClick={pick}><Icon name="import" />{t('更换封面…')}</button>
-        {cover ? <div className="sm">{t('新封面：{name}', { name: cover.split(/[\\/]/).pop() })} <span className="link" onClick={() => setCover(null)}>{t('撤回')}</span></div>
+        {cover ? <div className="sm">{t('新封面：{name}', { name: cover.split(/[\\/]/).pop() })} <span className="link" onClick={() => { setCover(null); setPreview(null) }}>{t('撤回')}</span></div>
           : <div className="muted xs">{t('JPEG、PNG、GIF 或 WebP，保存后生效')}</div>}
       </div>
     </div>

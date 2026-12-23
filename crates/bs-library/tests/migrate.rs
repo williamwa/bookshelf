@@ -518,3 +518,85 @@ fn one_conn(lib: &Library, sql: &str) -> i64 {
     let c = rusqlite::Connection::open(lib.db_path()).unwrap();
     c.query_row(sql, [], |r| r.get(0)).unwrap()
 }
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            copy_dir(&p, &to.join(e.file_name()));
+        } else {
+            std::fs::copy(&p, to.join(e.file_name())).unwrap();
+        }
+    }
+}
+
+/// Migrating a Calibre library into a library that already has its books:
+/// new books matching an existing one by uuid, ISBN, or title + authors
+/// are skipped and listed with the matched book; the verification does not
+/// count them as missing; `import_duplicates` imports them anyway.
+#[test]
+fn duplicates_skipped_and_reported() {
+    use bs_library::migrate::MigrateOptions;
+    let d = tempfile::tempdir().unwrap();
+    let n = 12;
+    let cal = calibre(d.path(), n, 3);
+    let bs = d.path().join("bs");
+    migrate(&cal, &bs);
+    assert_eq!(check(&bs), n as i64);
+
+    // the same books in another Calibre library: new library uuid, new book uuids except A,
+    // B keeps its ISBN, C and D lose theirs, D gets a title nobody has
+    let cal2 = d.path().join("cal2");
+    copy_dir(&cal, &cal2);
+    let ids: Vec<i64> = {
+        let c = rusqlite::Connection::open(cal2.join("metadata.db")).unwrap();
+        let mut s = c.prepare("SELECT id FROM books WHERE id IN (SELECT book FROM identifiers WHERE type='isbn') AND id IN (SELECT book FROM books_authors_link) ORDER BY id").unwrap();
+        s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    assert!(ids.len() >= 4, "synthetic books have ISBNs and authors");
+    let (a, b, cc, dd) = (ids[0], ids[1], ids[2], ids[3]);
+    calibre_sql(&cal2, &[
+        "UPDATE library_id SET uuid=uuid4()",
+        &format!("UPDATE books SET uuid=uuid4() WHERE id<>{a}"),
+        &format!("DELETE FROM identifiers WHERE book IN ({cc},{dd})"),
+        &format!("UPDATE books SET title='Zz Quite Unlike Any Other' WHERE id={dd}"),
+    ]);
+    let title_of = |id: i64| -> String {
+        let c = rusqlite::Connection::open(cal2.join("metadata.db")).unwrap();
+        c.query_row("SELECT title FROM books WHERE id=?", [id], |r| r.get(0)).unwrap()
+    };
+
+    let lib = Library::open(&bs, Options::default()).unwrap();
+    let pv = lib.migrate_preview(&cal2).unwrap();
+    assert_eq!((pv.new, pv.duplicates), (n, n - 1));
+
+    let rep = lib.migrate_with(&cal2, 2, MigrateOptions::default(), &|_| {}).unwrap();
+    assert_eq!((rep.new, rep.failed, rep.duplicates.len()), (1, 0, n - 1), "{}", rep.summary());
+    let why = |id: i64| rep.duplicates.iter().find(|x| x.calibre_id == id).map(|x| (x.why.as_str(), x.book_title.clone()));
+    assert_eq!(why(a), Some(("uuid", title_of(a))));
+    assert_eq!(why(b), Some(("isbn", title_of(b))));
+    assert_eq!(why(cc).map(|x| x.0), Some("title_authors"));
+    assert_eq!(why(dd), None);
+    assert_eq!(one_conn(&lib, "SELECT count(*) FROM book WHERE deleted=0"), n as i64 + 1);
+    assert_eq!(one_conn(&lib, "SELECT count(*) FROM book WHERE title='Zz Quite Unlike Any Other'"), 1);
+    // the matched books are real, live books of the library
+    for x in &rep.duplicates {
+        assert_eq!(one_conn(&lib, &format!("SELECT count(*) FROM book WHERE deleted=0 AND id={}", x.book_id)), 1);
+    }
+    let cov = &rep.coverage;
+    assert_eq!((cov.books_migrated, cov.duplicates_skipped), (1, n - 1));
+    assert!(cov.percent >= 99.9, "{}", rep.summary());
+    assert!(rep.summary().contains("Already in the library, not imported (11)"), "{}", rep.summary());
+    let v = lib.verify_migration(&cal2).unwrap();
+    assert_eq!((v.books_migrated, v.duplicates_skipped), (1, n - 1));
+    assert!(v.percent >= 99.9);
+
+    // import anyway: the skipped ones are planned as new again and imported (A gets a fresh uuid)
+    let rep = lib.migrate_with(&cal2, 2, MigrateOptions { import_duplicates: true }, &|_| {}).unwrap();
+    assert_eq!((rep.new, rep.failed, rep.unchanged, rep.duplicates.len()), (n - 1, 0, 1, 0), "{}", rep.summary());
+    assert_eq!(one_conn(&lib, "SELECT count(*) FROM book WHERE deleted=0"), 2 * n as i64);
+    assert_eq!(rep.coverage.books_migrated, n);
+    drop(lib);
+    assert_eq!(check(&bs), 2 * n as i64);
+}

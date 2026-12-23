@@ -418,7 +418,7 @@ pub fn after_import(app: &tauri::AppHandle, st: &crate::AppState, shelf: &std::s
     });
 }
 
-fn b64(b: &[u8]) -> String {
+pub(crate) fn b64(b: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = String::with_capacity(b.len().div_ceil(3) * 4);
     for ch in b.chunks(3) {

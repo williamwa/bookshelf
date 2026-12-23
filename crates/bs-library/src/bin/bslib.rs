@@ -86,6 +86,9 @@ enum Cmd {
         /// Do not print the human-readable report.
         #[arg(long)]
         quiet: bool,
+        /// Import Calibre books already in the library (same uuid, ISBN, or title + authors) instead of skipping them.
+        #[arg(long)]
+        import_duplicates: bool,
     },
 }
 
@@ -191,7 +194,7 @@ fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&rep)?);
         }
         Cmd::GenCorpus { src, out, n } => gen_corpus(&src, &out, n)?,
-        Cmd::Migrate { calibre, target, report, threads, dry_run, verbose, quiet } => {
+        Cmd::Migrate { calibre, target, report, threads, dry_run, verbose, quiet, import_duplicates } => {
             let lib = if bs_library::is_library(&target) { Library::open(&target, o)? } else { Library::create(&target, o)? };
             if dry_run {
                 println!("{}", serde_json::to_string_pretty(&lib.migrate_preview(&calibre)?)?);
@@ -200,7 +203,7 @@ fn main() -> Result<()> {
             let t0 = Instant::now();
             let job = match lib.unfinished_migration(&calibre)? {
                 Some(j) => j,
-                None => lib.create_migrate_job(&calibre)?,
+                None => lib.create_migrate_job_with(&calibre, bs_library::migrate::MigrateOptions { import_duplicates })?,
             };
             let plan_s = t0.elapsed().as_secs_f64();
             let t1 = Instant::now();

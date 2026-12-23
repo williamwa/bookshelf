@@ -1,6 +1,7 @@
 /* Metadata editing (F-203): inspector edit form, batch form, trash view. Scoped under .lib-insp .ed* / .ed-trash. */
 .lib-insp .ed .hero{align-items:flex-start}
 .lib-insp .ed-cover{display:flex;flex-direction:column;gap:6px;min-width:0;padding-top:2px}
+.lib-insp .ed-preview{display:block;width:72px;height:108px;object-fit:cover;border-radius:3px;box-shadow:0 1px 1px rgba(0,0,0,.08),0 4px 10px rgba(40,30,20,.10)}
 .lib-insp .ed-grid{display:grid;grid-template-columns:64px minmax(0,1fr);gap:7px 8px;align-items:start;margin-top:12px}
 .lib-insp .ed-grid>label,.lib-insp .ed-lbl{color:var(--text-3);font-size:12px;padding-top:5px}
 .lib-insp .ed-lbl{display:block;margin:12px 0 4px;padding:0}

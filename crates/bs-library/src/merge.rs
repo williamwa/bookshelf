@@ -6,15 +6,16 @@
 //! ```text
 //! merge     keep            {} → {keep, others}        marker (history shows "merge")
 //! set       keep  <field>   before → after             per-field winners
-//! cover     keep            {file: snapshot|null} → {file: snapshot}
+//! cover     keep            {blob, row} → {blob, row}     same op as the editor's
 //! add_file  keep            {} → {file, from_file}     loser formats copied into keep's dir
 //! trash     loser           path → trash path          losers go to the trash
 //! ```
 //!
 //! Undo restores the losers from the trash, marks the copied file rows
 //! deleted and removes the copies, puts the old cover back and restores the
-//! old field values. Redo replays it. Cover versions are kept as snapshots in
-//! `.bookshelf/covers/` so a cover change can always be undone.
+//! old field values. Redo replays it. Cover versions are kept as
+//! content-addressed blobs in `.bookshelf/covers/` so a cover change can
+//! always be undone.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -41,70 +42,68 @@ pub enum Post {
     Stash { file: i64, stash: String, present: bool },
 }
 
-fn covers_dir(lib: &Library) -> PathBuf {
-    lib.root().join(META_DIR).join("covers")
-}
-
 fn book_rel_dir(tx: &Transaction, id: i64) -> Result<String> {
     let (p, t, del): (String, Option<String>, i64) = tx.query_row("SELECT path, trash_path, deleted FROM book WHERE id=?", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     Ok(if del != 0 { t.unwrap_or(p) } else { p })
 }
 
-/// Set the cover row to what `v` describes (`{"file": null}` = no cover).
-fn apply_cover_db(tx: &Transaction, book: i64, v: &Value) -> Result<()> {
-    if v["file"].is_null() || v["row"] == json!(false) {
-        tx.execute("DELETE FROM cover WHERE book_id=?", [book])?;
-    } else {
-        tx.execute(
-            "INSERT OR REPLACE INTO cover(book_id, name, sha256, w, h, source, updated_at) VALUES (?1, 'cover.jpg', ?2, ?3, ?4, ?5, ?6)",
-            params![book, v["sha256"].as_str(), v["w"].as_i64(), v["h"].as_i64(), v["source"].as_str(), now_ms()],
-        )?;
-    }
-    Ok(())
-}
-
-/// Replace a book's cover inside `tx` (logged as op `cover` in `grp`).
-/// `new`: (jpeg bytes, w, h, source) or `None` to remove the cover. The
-/// current cover is snapshotted first so undo can bring it back.
-pub(crate) fn cover_change(lib: &Library, tx: &Transaction, grp: i64, book: i64, new: Option<(&[u8], u32, u32, &str)>) -> Result<Post> {
-    let dir = covers_dir(lib);
-    std::fs::create_dir_all(&dir)?;
-    let rel = |name: &str| format!("{META_DIR}/covers/{name}");
+/// Replace a book's cover inside `tx` — the one cover operation, used by the
+/// metadata editor, merge, online metadata and "set cover from file".
+/// `new`: (jpeg bytes, w, h, source) or `None` to remove the cover.
+///
+/// Logged as op `cover` with states `{"blob": sha256|null, "row": {w, h, source}|null}`;
+/// the bytes live content-addressed in `.bookshelf/covers/<sha>.jpg`, so
+/// undo/redo can always rebuild `cover.jpg`. A lazily rendered PDF cover is
+/// a file without a row (`blob` set, `row` null). Returns `None` (and logs
+/// nothing) if the cover would not change. The file itself is written by
+/// [`finish`] after the commit.
+pub(crate) fn cover_change(lib: &Library, tx: &Transaction, grp: i64, book: i64, new: Option<(&[u8], u32, u32, &str)>) -> Result<Option<Post>> {
     let cur = lib.root().join(book_rel_dir(tx, book)?).join("cover.jpg");
-    let row: Option<(Option<String>, Option<i64>, Option<i64>, Option<String>)> =
-        tx.query_row("SELECT sha256, w, h, source FROM cover WHERE book_id=?", [book], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).optional()?;
-    let before = if cur.exists() {
-        let name = format!("{}.jpg", new_uuid());
-        let bytes = std::fs::read(&cur)?;
-        fsx::write_atomic(&dir.join(&name), &bytes)?;
-        match &row {
-            Some((sha, w, h, src)) => json!({"file": rel(&name), "row": true, "sha256": sha, "w": w, "h": h, "source": src}),
-            // a lazily rendered PDF page-1 cover has a file but no row
-            None => json!({"file": rel(&name), "row": false}),
-        }
-    } else {
-        json!({"file": null})
-    };
+    let row: Option<(Option<i64>, Option<i64>, Option<String>)> = tx.query_row("SELECT w, h, source FROM cover WHERE book_id=?", [book], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+    let before = json!({
+        "blob": std::fs::read(&cur).ok().map(|b| lib.put_blob(&b)).transpose()?,
+        "row": row.map(|(w, h, s)| json!({"w": w, "h": h, "source": s})),
+    });
     let after = match new {
-        Some((jpg, w, h, source)) => {
-            let name = format!("{}.jpg", new_uuid());
-            fsx::write_atomic(&dir.join(&name), jpg)?;
-            json!({"file": rel(&name), "row": true, "sha256": fsx::hex(&sha2_digest(jpg)), "w": w, "h": h, "source": source})
-        }
-        None => json!({"file": null}),
+        Some((jpg, w, h, source)) => json!({"blob": lib.put_blob(jpg)?, "row": {"w": w, "h": h, "source": source}}),
+        None => json!({"blob": null, "row": null}),
     };
-    apply_cover_db(tx, book, &after)?;
-    log(tx, grp, "cover_file", book, Some("cover"), &before, &after, "done")?; // distinct from edit.rs "cover" (blob-based)
-    Ok(Post::Cover { book, src: after["file"].as_str().map(str::to_string) })
+    if before["blob"] == after["blob"] && before["row"].is_null() == after["row"].is_null() {
+        return Ok(None);
+    }
+    let now = now_ms();
+    crate::edit::set_cover_row(tx, book, &after, now)?;
+    log(tx, grp, "cover", book, Some("cover"), &before, &after, "done")?;
+    touch(tx, book, now)?;
+    Ok(Some(Post::Cover { book, src: cover_state(&after).1 }))
 }
 
-fn sha2_digest(b: &[u8]) -> Vec<u8> {
-    use sha2::Digest;
-    sha2::Sha256::digest(b).to_vec()
+/// A logged cover state as (state for [`crate::edit::set_cover_row`], cover file
+/// relative to the root). Reads both forms:
+/// - op `cover`: `{"blob": sha|null, "row": {w, h, source}|null}`;
+/// - legacy op `cover_file` (merge/online before M3): `{"file": snapshot|null,
+///   "row": bool, "sha256", "w", "h", "source"}`, snapshot = `.bookshelf/covers/<uuid>.jpg`.
+pub(crate) fn cover_state(v: &Value) -> (Value, Option<String>) {
+    if v.get("blob").is_some() {
+        let file = v["blob"].as_str().map(|sha| format!("{META_DIR}/covers/{sha}.jpg"));
+        return (v.clone(), file);
+    }
+    let file = v["file"].as_str().map(str::to_string);
+    let row = if file.is_some() && v["row"] != json!(false) { json!({"w": v["w"], "h": v["h"], "source": v["source"]}) } else { Value::Null };
+    (json!({"blob": if row.is_null() { Value::Null } else { v["sha256"].clone() }, "row": row}), file)
 }
 
-/// DB side of undo/redo for the ops this module logs (called from `edit::replay`).
-pub(crate) fn replay_row(tx: &Transaction, op: &str, book: i64, from: &Value, to: &Value, undo: bool) -> Result<Post> {
+/// DB side of undo/redo for a cover row (op `cover`, or legacy `cover_file`);
+/// the file follows in [`finish`].
+pub(crate) fn replay_cover(tx: &Transaction, book: i64, target: &Value, now: i64) -> Result<Post> {
+    let (state, src) = cover_state(target);
+    crate::edit::set_cover_row(tx, book, &state, now)?;
+    touch(tx, book, now)?;
+    Ok(Post::Cover { book, src })
+}
+
+/// DB side of undo/redo for the file ops this module logs (called from `edit::replay`).
+pub(crate) fn replay_row(tx: &Transaction, op: &str, to: &Value, undo: bool) -> Result<Post> {
     match op {
         "add_file" => {
             let file = to["file"].as_i64().context("add_file: file")?;
@@ -117,11 +116,6 @@ pub(crate) fn replay_row(tx: &Transaction, op: &str, book: i64, from: &Value, to
             let stash = to["stash"].as_str().context("add_format: stash")?.to_string();
             tx.execute("UPDATE file SET deleted=?1, updated_at=?2 WHERE id=?3", params![undo, now_ms(), file])?;
             Ok(Post::Stash { file, stash, present: !undo })
-        }
-        "cover_file" => {
-            let target = if undo { from } else { to };
-            apply_cover_db(tx, book, target)?;
-            Ok(Post::Cover { book, src: target["file"].as_str().map(str::to_string) })
         }
         _ => bail!("not a merge op: {op}"),
     }
@@ -171,10 +165,12 @@ pub(crate) fn finish(lib: &Library, posts: &[Post]) -> Result<()> {
             Post::Cover { book, src } => {
                 let dst = lib.book_dir(*book)?.join("cover.jpg");
                 match src {
-                    Some(s) => {
-                        let bytes = std::fs::read(lib.root().join(s)).with_context(|| format!("cover snapshot {s}"))?;
-                        fsx::write_atomic(&dst, &bytes)?;
-                    }
+                    Some(s) => match std::fs::read(lib.root().join(s)) {
+                        Ok(bytes) => fsx::write_atomic(&dst, &bytes)?,
+                        // the DB side is already committed; a lost snapshot (legacy rows could lose theirs
+                        // to the blob GC before M3) leaves the current file rather than failing half-way
+                        Err(e) => eprintln!("cover {s}: {e}; keeping the current cover.jpg"),
+                    },
                     None => {
                         let _ = std::fs::remove_file(&dst);
                     }
@@ -433,8 +429,10 @@ impl Library {
                 let p = self.root().join(dir).join("cover.jpg");
                 if let Ok(bytes) = std::fs::read(&p) {
                     let (w, h): (i64, i64) = tx.query_row("SELECT coalesce(w,0), coalesce(h,0) FROM cover WHERE book_id=?", [src], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.unwrap_or((0, 0));
-                    posts.push(cover_change(self, &tx, grp, keep, Some((&bytes, w as u32, h as u32, "merge")))?);
-                    changed.push("cover".into());
+                    if let Some(p) = cover_change(self, &tx, grp, keep, Some((&bytes, w as u32, h as u32, "merge")))? {
+                        posts.push(p);
+                        changed.push("cover".into());
+                    }
                 }
             }
             for f in &planned {
@@ -509,10 +507,9 @@ impl Library {
             let tx = c.transaction()?;
             grp = next_grp(&tx)?;
             post = cover_change(self, &tx, grp, id, new.as_ref().map(|(j, w, h)| (j.as_slice(), *w, *h, source)))?;
-            touch(&tx, id, now_ms())?;
             tx.commit()?;
         }
-        finish(self, &[post])?;
+        finish(self, post.as_slice())?;
         Ok(grp)
     }
 
@@ -731,5 +728,136 @@ pub(crate) mod tests {
         assert!(!lib.book_dir(id).unwrap().join("cover.jpg").exists());
         lib.redo().unwrap();
         assert!(lib.book_dir(id).unwrap().join("cover.jpg").exists());
+    }
+
+    fn png(w: u32, h: u32, c: u8) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([c, 255 - c, 90]))).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        out
+    }
+
+    fn cover_bytes(lib: &Library, id: i64) -> Option<Vec<u8>> {
+        std::fs::read(lib.book_dir(id).unwrap().join("cover.jpg")).ok()
+    }
+
+    fn ops(lib: &Library) -> Vec<String> {
+        lib.conn().prepare("SELECT op FROM edit_log ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    }
+
+    #[test]
+    fn every_cover_change_is_one_op() {
+        let (_d, lib) = lib_with(&[("Dune.epub", epub("Dune", "Frank Herbert", "a")), ("Emma.epub", epub("Emma", "Jane Austen", "b"))]);
+        let (dune, emma) = (id_of(&lib, "Dune"), id_of(&lib, "Emma"));
+        lib.set_cover(dune, &png(40, 60, 10)).unwrap().unwrap();
+        lib.set_cover_file(emma, Some(&png(40, 60, 200)), "online").unwrap();
+        lib.merge(dune, &[emma], &serde_json::from_value(json!({"cover": emma})).unwrap()).unwrap();
+        let all = ops(&lib);
+        assert!(all.iter().filter(|o| o.starts_with("cover")).all(|o| o == "cover"), "{all:?}");
+        assert_eq!(all.iter().filter(|o| *o == "cover").count(), 3, "{all:?}");
+    }
+
+    #[test]
+    fn editor_cover_undo_redo() {
+        let (_d, lib) = lib_with(&[("Dune.epub", epub("Dune", "Frank Herbert", "a"))]);
+        let id = id_of(&lib, "Dune");
+        lib.set_cover(id, &png(40, 60, 10)).unwrap().unwrap();
+        let first = cover_bytes(&lib, id).unwrap();
+        let mut m = Map::new();
+        m.insert("title".into(), json!("Dune Messiah"));
+        lib.update_book_cover(id, &m, Some(&png(50, 70, 120))).unwrap().unwrap();
+        let second = cover_bytes(&lib, id).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(lib.book(id).unwrap().title, "Dune Messiah");
+        let h = lib.history().unwrap().undo.unwrap();
+        assert!(h.fields.contains(&"cover".to_string()) && h.fields.contains(&"title".to_string()), "{h:?}");
+
+        lib.undo().unwrap();
+        assert_eq!(cover_bytes(&lib, id).unwrap(), first, "previous cover back");
+        assert_eq!(lib.book(id).unwrap().title, "Dune");
+        let (w, src): (i64, String) = lib.conn().query_row("SELECT w, source FROM cover WHERE book_id=?", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!((w, src.as_str()), (40, "user"));
+
+        // reopening runs the blob GC; redo must still find its bytes
+        let root = lib.root().to_path_buf();
+        drop(lib);
+        let lib = Library::open(&root, crate::Options::default()).unwrap();
+        lib.redo().unwrap();
+        assert_eq!(cover_bytes(&lib, id).unwrap(), second);
+        assert_eq!(lib.book(id).unwrap().title, "Dune Messiah");
+        lib.undo().unwrap();
+        lib.undo().unwrap();
+        assert!(cover_bytes(&lib, id).is_none(), "back to no cover");
+        assert!(!lib.book(id).unwrap().has_cover);
+        assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check().unwrap());
+    }
+
+    #[test]
+    fn merge_cover_undo() {
+        let (_d, lib) = lib_with(&[("Dune.epub", epub("Dune", "Frank Herbert", "a")), ("Dune2.epub", epub("Dune 2", "Frank Herbert", "b"))]);
+        let (keep, other) = (id_of(&lib, "Dune"), id_of(&lib, "Dune 2"));
+        lib.set_cover(keep, &png(40, 60, 10)).unwrap().unwrap();
+        lib.set_cover(other, &png(40, 60, 200)).unwrap().unwrap();
+        let (mine, theirs) = (cover_bytes(&lib, keep).unwrap(), cover_bytes(&lib, other).unwrap());
+        lib.merge(keep, &[other], &serde_json::from_value(json!({"cover": other})).unwrap()).unwrap();
+        assert_eq!(cover_bytes(&lib, keep).unwrap(), theirs);
+        let root = lib.root().to_path_buf();
+        drop(lib);
+        let lib = Library::open(&root, crate::Options::default()).unwrap();
+        lib.undo().unwrap();
+        assert_eq!(cover_bytes(&lib, keep).unwrap(), mine, "kept book's own cover back");
+        assert!(!lib.book(other).unwrap().deleted);
+        lib.redo().unwrap();
+        assert_eq!(cover_bytes(&lib, keep).unwrap(), theirs);
+        assert!(lib.check().unwrap().is_empty(), "{:?}", lib.check().unwrap());
+    }
+
+    /// Rows written before M3 (op `cover_file`, uuid snapshots) still undo and redo, and the blob GC keeps their snapshots.
+    #[test]
+    fn legacy_cover_file_rows_still_undo() {
+        let (_d, lib) = lib_with(&[("Dune.epub", epub("Dune", "Frank Herbert", "a")), ("Emma.epub", epub("Emma", "Jane Austen", "b"))]);
+        let (dune, emma) = (id_of(&lib, "Dune"), id_of(&lib, "Emma"));
+        lib.set_cover(emma, &png(40, 60, 10)).unwrap().unwrap();
+        let old = cover_bytes(&lib, emma).unwrap();
+        let new = png(30, 45, 200);
+        let covers = lib.root().join(META_DIR).join("covers");
+        std::fs::write(covers.join("11111111-old.jpg"), &old).unwrap();
+        std::fs::write(covers.join("22222222-new.jpg"), &new).unwrap();
+        {
+            // a legacy online-cover change on Emma (had a cover) and one on Dune (had none), the way merge.rs logged them
+            let mut c = lib.conn();
+            let tx = c.transaction().unwrap();
+            let g = next_grp(&tx).unwrap();
+            let snap = |n: &str| format!("{META_DIR}/covers/{n}");
+            let before = json!({"file": snap("11111111-old.jpg"), "row": true, "sha256": "x", "w": 40, "h": 60, "source": "user"});
+            let after = json!({"file": snap("22222222-new.jpg"), "row": true, "sha256": "y", "w": 30, "h": 45, "source": "online"});
+            log(&tx, g, "cover_file", emma, Some("cover"), &before, &after, "done").unwrap();
+            log(&tx, g, "cover_file", dune, Some("cover"), &json!({"file": null}), &after, "done").unwrap();
+            tx.execute("UPDATE cover SET w=30, h=45, source='online' WHERE book_id=?", [emma]).unwrap();
+            tx.execute("INSERT INTO cover(book_id, name, sha256, w, h, source, updated_at) VALUES (?1, 'cover.jpg', 'y', 30, 45, 'online', 0)", [dune]).unwrap();
+            tx.commit().unwrap();
+        }
+        std::fs::write(lib.book_dir(emma).unwrap().join("cover.jpg"), &new).unwrap();
+        std::fs::write(lib.book_dir(dune).unwrap().join("cover.jpg"), &new).unwrap();
+        let root = lib.root().to_path_buf();
+        drop(lib);
+        let lib = Library::open(&root, crate::Options::default()).unwrap();
+        assert!(covers.join("11111111-old.jpg").exists() && covers.join("22222222-new.jpg").exists(), "GC keeps legacy snapshots");
+
+        lib.undo().unwrap();
+        assert_eq!(cover_bytes(&lib, emma).unwrap(), old);
+        assert!(cover_bytes(&lib, dune).is_none());
+        assert!(!lib.book(dune).unwrap().has_cover);
+        let src: String = lib.conn().query_row("SELECT source FROM cover WHERE book_id=?", [emma], |r| r.get(0)).unwrap();
+        assert_eq!(src, "user");
+        lib.redo().unwrap();
+        assert_eq!(cover_bytes(&lib, emma).unwrap(), new);
+        assert_eq!(cover_bytes(&lib, dune).unwrap(), new);
+        lib.undo().unwrap();
+        // a new cover change after the legacy rows uses the unified op and undoes on top of them
+        lib.set_cover(dune, &png(40, 60, 99)).unwrap().unwrap();
+        lib.undo().unwrap();
+        assert!(cover_bytes(&lib, dune).is_none());
+        lib.undo().unwrap(); // Emma's own set_cover
+        assert!(cover_bytes(&lib, emma).is_none());
     }
 }

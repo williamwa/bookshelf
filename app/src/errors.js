@@ -155,6 +155,13 @@ const CODES = {
   CQ_A_TODAY_EQ: () => t('按天比较的相对日期按时间段近似'),
   // library doctor (bs-library doctor.rs `detail`)
   DB_MISSING: () => t('library.db 不存在'),
+  // rebuilding library.db from metadata.opf (app doctor.rs shelf_rebuild_db)
+  DB_UNREADABLE: a => t('书库数据库无法读取（{detail}），可以从每本书的 metadata.opf 重建', a),
+  NOT_SHELF_LIBRARY: a => t('{path} 不是 Bookshelf 书库', a),
+  RESTORE_RUNNING: () => t('这个书库正在重建数据库'),
+  LIBRARY_LOCKED: () => t('书库正被另一个 Bookshelf 窗口或进程使用'),
+  RESTORE_SKIP_NO_BOOK_FILE: a => t('{path}：文件夹里没有书的文件，已跳过', a),
+  RESTORE_SKIP_HALF_IMPORTED: a => t('{path}：导入未完成，已跳过', a),
 }
 const tail = (s, x) => x ? s + ' ' + x : s
 

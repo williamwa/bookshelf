@@ -341,3 +341,82 @@ fn restore_round_trips_metadata() {
     // c) refused while the library is open
     assert!(bs_library::restore::restore(&root).is_err());
 }
+
+/// The app's "restore from metadata.opf" path: a library whose library.db is
+/// missing / empty / garbage is recognised (`db_problem`), never opened as an
+/// empty library, and `restore_with` rebuilds it with progress and a
+/// per-folder skip reason; the books and their metadata come back unchanged.
+#[test]
+fn restore_with_progress_and_skip_reasons() {
+    let d = tempfile::tempdir().unwrap();
+    let (root, _) = synth(d.path(), 5);
+    let lib = Library::open(&root, Options::default()).unwrap();
+    let uuid = lib.uuid().unwrap();
+    let before = snapshot(&lib);
+    drop(lib);
+    assert_eq!(bs_library::restore::db_problem(&root), None, "healthy library");
+    // folders that are not books: an empty one, and a half-imported one (import marker)
+    std::fs::create_dir_all(root.join("books/zzzzzzzz empty")).unwrap();
+    std::fs::create_dir_all(root.join("books/yyyyyyyy half")).unwrap();
+    std::fs::write(root.join("books/yyyyyyyy half/x.epub"), b"PK").unwrap();
+    std::fs::write(root.join("books/yyyyyyyy half/.import"), uuid.as_bytes()).unwrap();
+    let user_files = |root: &Path| -> Vec<String> {
+        let mut v: Vec<String> = walk(&root.join("books")).into_iter().chain(walk(&root.join("trash"))).map(|p| p.strip_prefix(root).unwrap().to_string_lossy().into_owned()).collect();
+        v.sort();
+        v
+    };
+    let files_before = user_files(&root);
+
+    // 1) an empty library.db (truncated): not opened as a fresh, empty library
+    for x in ["library.db-wal", "library.db-shm"] {
+        let _ = std::fs::remove_file(root.join(x));
+    }
+    std::fs::write(root.join("library.db"), b"").unwrap();
+    assert!(Library::open(&root, Options::default()).is_err(), "an empty library.db must not open as an empty library");
+    assert!(bs_library::restore::db_problem(&root).is_some());
+    // 2) missing: reported with the UI code, the uuid survives in .bookshelf/library-id
+    std::fs::remove_file(root.join("library.db")).unwrap();
+    assert_eq!(bs_library::restore::db_problem(&root).as_deref(), Some("E:DB_MISSING"));
+    assert_eq!(bs_library::restore::saved_uuid(&root).as_deref(), Some(uuid.as_str()));
+    assert!(Library::open(&root, Options::default()).is_err());
+
+    // restore with progress
+    let seen = std::sync::Mutex::new(Vec::<(usize, usize)>::new());
+    let rep = bs_library::restore::restore_with(&root, &|done, total, _| seen.lock().unwrap().push((done, total))).unwrap();
+    let seen = seen.into_inner().unwrap();
+    let total = 6 + 2; // 5 epubs + the txt (one of them in the trash) + 2 folders that are not books
+    assert_eq!(seen.first(), Some(&(0, total)));
+    assert_eq!(seen.last(), Some(&(total, total)));
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "progress goes forward: {seen:?}");
+    assert_eq!((rep.books, rep.trashed), (5, 1), "{rep:?}");
+    assert!(!rep.new_uuid && rep.backup.is_none());
+    let mut why: Vec<(String, &str)> = rep.skips.iter().map(|s| (s.path.clone(), s.reason)).collect();
+    why.sort();
+    assert_eq!(why, vec![("books/yyyyyyyy half".to_string(), "half_imported"), ("books/zzzzzzzz empty".to_string(), "no_book_file")]);
+    assert_eq!(rep.skipped.len(), 2);
+    // nothing of the user's was removed or moved
+    assert_eq!(user_files(&root), files_before);
+    // same books, same metadata (shelves live only in the DB)
+    let lib = Library::open(&root, Options::default()).unwrap();
+    assert_eq!(lib.uuid().unwrap(), uuid);
+    let strip = |s: &Snap| -> Snap {
+        s.iter()
+            .map(|(k, v)| {
+                let mut v = v.clone();
+                v.as_object_mut().unwrap().remove("shelves");
+                (k.clone(), v)
+            })
+            .collect()
+    };
+    assert_eq!(serde_json::to_string_pretty(&strip(&before)).unwrap(), serde_json::to_string_pretty(&strip(&snapshot(&lib))).unwrap());
+    drop(lib);
+
+    // 3) a garbage library.db is moved aside (timestamped), never deleted
+    std::fs::write(root.join("library.db"), vec![0x42u8; 8192]).unwrap();
+    assert!(bs_library::restore::db_problem(&root).is_some());
+    let rep = bs_library::restore::restore(&root).unwrap();
+    let backup = root.join(rep.backup.as_ref().unwrap());
+    assert!(rep.backup.as_ref().unwrap().starts_with(".bookshelf/backup/library-") && rep.backup.as_ref().unwrap().ends_with(".db"), "{:?}", rep.backup);
+    assert_eq!(std::fs::read(&backup).unwrap(), vec![0x42u8; 8192]);
+    assert_eq!(rep.books, 5);
+}

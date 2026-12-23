@@ -30,7 +30,7 @@ pub const LONG_MS: f64 = 5000.0;
 #[serde(default)]
 pub struct Job {
     pub id: u64,
-    /// "import" | "migrate" | "fts" | "inbox-scan" | "online-lookup" | "autofetch"
+    /// "import" | "migrate" | "fts" | "inbox-scan" | "online-lookup" | "autofetch" | "restore"
     pub kind: String,
     /// Library registry id / display name / folder the job runs in.
     pub lib: String,

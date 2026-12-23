@@ -96,6 +96,7 @@ function Summary({ j }) {
   else if (j.kind === 'online-lookup') text = (s.book ? s.book + ' · ' : '') + tn('{n} 个结果', s.candidates ?? 0)
   else if (j.kind === 'autofetch') text = tn('{n} 条建议待确认', s.suggested ?? 0)
   else if (j.kind === 'kindle-send') text = tn('已发送 {n} 封邮件', s.sent ?? 0) + (s.to?.length ? ' · ' + s.to.join(', ') : '')
+  else if (j.kind === 'restore') text = t('已恢复 {n} 本 · 跳过 {m}', { n: fmtNum((s.books ?? 0) + (s.trashed ?? 0)), m: fmtNum(s.skipped?.length ?? 0) })
   else if (j.kind === 'convert') text = tn('已转换 {n} 本为 {fmt}', s.converted ?? 0, { fmt: s.format || '' })
   return text && <div className="act-sum ell">{text}</div>
 }
