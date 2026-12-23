@@ -190,6 +190,9 @@ impl Library {
         anyhow::ensure!(is_library(root), "{} is not a Bookshelf library", root.display());
         let lock = take_lock(root)?;
         let mut c = open_conn(&root.join(DB_NAME), opts.durability)?;
+        // an empty file (truncated, or replaced) is not a fresh library: never migrate it into one and show 0 books
+        let tables: i64 = c.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
+        anyhow::ensure!(tables > 0 || schema::version(&c)? > 0, "{} is empty; rebuild it from the books' metadata.opf (restore)", root.join(DB_NAME).display());
         schema::migrate(&mut c)?;
         // the uuid outside the DB too, so `restore` keeps it if library.db is lost
         if let Ok(u) = c.query_row("SELECT value FROM meta WHERE key='library_uuid'", [], |r| r.get::<_, String>(0)) {

@@ -73,16 +73,18 @@ pub async fn shelf_migrate_preview(state: St<'_>, source: String) -> Result<Migr
 }
 
 /// Plan (or resume) a migration into the active Bookshelf library and run
-/// it in the background. Returns the job id at once.
+/// it in the background. Returns the job id at once. New Calibre books
+/// already in the library (same uuid, ISBN, or title + authors) are skipped
+/// and listed in the report unless `import_duplicates`.
 #[tauri::command]
-pub async fn shelf_migrate_start(app: tauri::AppHandle, state: St<'_>, source: String) -> Result<i64, String> {
+pub async fn shelf_migrate_start(app: tauri::AppHandle, state: St<'_>, source: String, import_duplicates: Option<bool>) -> Result<i64, String> {
     let st = state.inner().clone();
     blocking(move || {
         let src = check_source(&source)?;
         let shelf = active(&st)?;
         let job = match shelf.unfinished_migration(&src).map_err(e)? {
             Some(j) => j,
-            None => shelf.create_migrate_job(&src).map_err(e)?,
+            None => shelf.create_migrate_job_with(&src, bs_library::migrate::MigrateOptions { import_duplicates: import_duplicates.unwrap_or(false) }).map_err(e)?,
         };
         {
             let mut g = RUNNING.lock().unwrap();

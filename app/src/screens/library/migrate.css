@@ -14,3 +14,4 @@
 .mig-list{display:flex;flex-direction:column;gap:6px;padding:12px 18px}
 .mig-list .btn{justify-content:flex-start;gap:8px;max-width:100%}
 .mig-list .btn .muted{font-size:12px;min-width:0}
+.mig-dup{display:flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer}

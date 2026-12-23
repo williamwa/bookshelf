@@ -38,6 +38,7 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::cleanup::{DupIndex, DupInput};
 use crate::import::{cover_jpeg, title_sort, Progress};
 use crate::{fsx, now_ms, opf, sanitize, short_id, Library, BOOKS, IMPORT_MARKER, META_DIR};
 
@@ -725,6 +726,10 @@ pub struct MigratePreview {
     pub unchanged: usize,
     /// changed in Calibre but edited in Bookshelf (or trashed) since: kept as is
     pub conflicts: usize,
+    /// new books (counted in `new`) that are already in this library (same
+    /// uuid, ISBN, or title + authors): skipped unless imported anyway
+    #[serde(default)]
+    pub duplicates: usize,
     pub deleted: Vec<DeletedBook>,
     pub formats: usize,
     pub missing_files: usize,
@@ -745,6 +750,71 @@ enum Action {
     Update,
     Unchanged,
     Conflict,
+    /// a new book already in the library (not imported)
+    Duplicate,
+}
+
+/// Options of a migration plan.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct MigrateOptions {
+    /// Import Calibre books that are already in the library (same uuid,
+    /// ISBN, or title + authors) instead of skipping them.
+    pub import_duplicates: bool,
+}
+
+/// The existing book a new Calibre book duplicates.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DupOf {
+    pub book_id: i64,
+    pub title: String,
+    /// "uuid" | "isbn" | "title_authors"
+    pub why: String,
+}
+
+/// The live books of the target library, for duplicate detection
+/// ([`crate::cleanup::DupIndex`], plus the book uuid).
+struct Existing {
+    uuids: HashMap<String, i64>,
+    inputs: Vec<DupInput>,
+}
+
+impl Existing {
+    fn load(lib: &Library) -> Result<Self> {
+        let inputs = lib.dup_inputs()?;
+        let c = lib.conn();
+        let uuids = c
+            .prepare("SELECT uuid, id FROM book WHERE deleted=0")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Existing { uuids, inputs })
+    }
+
+    fn finder(&self) -> impl Fn(&CalBook) -> Option<DupOf> + '_ {
+        let ix = DupIndex::new(&self.inputs);
+        let titles: HashMap<i64, &str> = self.inputs.iter().map(|d| (d.id, d.title.as_str())).collect();
+        move |b: &CalBook| {
+            let hit = match self.uuids.get(&b.uuid).filter(|_| !b.uuid.is_empty()) {
+                Some(&id) => Some((id, "uuid")),
+                None => ix.find(&cal_dup_input(b)),
+            };
+            hit.map(|(id, why)| DupOf { book_id: id, title: titles.get(&id).unwrap_or(&"").to_string(), why: why.into() })
+        }
+    }
+}
+
+fn cal_dup_input(b: &CalBook) -> DupInput {
+    DupInput {
+        id: 0,
+        title: b.title.clone(),
+        authors: b.authors.iter().map(|a| a.0.clone()).collect(),
+        isbns: b
+            .identifiers
+            .iter()
+            .filter(|(t, _)| matches!(t.to_lowercase().as_str(), "isbn" | "isbn13" | "isbn10"))
+            .map(|(_, v)| v.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_uppercase())
+            .collect(),
+        series: b.series.iter().map(|s| (s.clone(), b.series_index)).collect(),
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -890,12 +960,27 @@ pub struct Coverage {
     pub mismatch_count: usize,
     /// source formats whose file is missing on disk (cannot be migrated)
     pub missing_source_files: usize,
+    /// source books not checked: skipped as already in the library
+    #[serde(default)]
+    pub duplicates_skipped: usize,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Skip {
     pub what: String,
     pub reason: String,
+}
+
+/// A Calibre book not migrated because the library already has it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct DupSkip {
+    pub calibre_id: i64,
+    pub title: String,
+    /// the existing Bookshelf book
+    pub book_id: i64,
+    pub book_title: String,
+    /// "uuid" | "isbn" | "title_authors"
+    pub why: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -935,6 +1020,9 @@ pub struct MigrateReport {
     pub annotations: AnnCounts,
     pub coverage: Coverage,
     pub skipped: Vec<Skip>,
+    /// new books skipped because they are already in the library
+    #[serde(default)]
+    pub duplicates: Vec<DupSkip>,
     pub warnings: Vec<String>,
 }
 
@@ -1022,6 +1110,24 @@ impl MigrateReport {
             "Reading data: {} highlights, {} bookmarks, {} positions, {} unmappable",
             a.highlights, a.bookmarks, a.positions, a.skipped
         );
+        if !self.duplicates.is_empty() {
+            let _ = writeln!(
+                s,
+                "Already in the library, not imported ({}):",
+                self.duplicates.len()
+            );
+            for d in self.duplicates.iter().take(50) {
+                let _ = writeln!(
+                    s,
+                    "  #{} {} = book {} {} (same {})",
+                    d.calibre_id,
+                    d.title,
+                    d.book_id,
+                    d.book_title,
+                    d.why.replace('_', " + ")
+                );
+            }
+        }
         if !self.skipped.is_empty() {
             let _ = writeln!(s, "Skipped items ({}):", self.skipped.len());
             for k in self.skipped.iter().take(50) {
@@ -1252,6 +1358,8 @@ impl Library {
         check_paths(src, self.root())?;
         let source = read_source(src, &self.migrate_data_dir())?;
         let lib_uuid = source.att.library_uuid.clone();
+        let existing = Existing::load(self)?;
+        let dup_of = existing.finder();
         let c = self.conn();
         let known = known_books(&c, &lib_uuid)?;
         let deleted = deleted_books(&c, &lib_uuid, &source)?;
@@ -1266,13 +1374,17 @@ impl Library {
             mut bytes,
             mut anns,
         ) = (0, 0, 0, 0, 0, 0, 0u64, 0);
+        let mut duplicates = 0;
         for b in &source.books {
             let (a, _) = classify(b, &known);
             match a {
                 Action::New => new += 1,
                 Action::Update => changed += 1,
                 Action::Unchanged => unchanged += 1,
-                Action::Conflict => conflicts += 1,
+                Action::Conflict | Action::Duplicate => conflicts += 1,
+            }
+            if a == Action::New && dup_of(b).is_some() {
+                duplicates += 1;
             }
             formats += b.formats.len();
             anns += b.anns.len();
@@ -1294,6 +1406,7 @@ impl Library {
             changed,
             unchanged,
             conflicts,
+            duplicates,
             deleted,
             formats,
             missing_files: missing,
@@ -1339,11 +1452,25 @@ impl Library {
     /// right away (cheap, one transaction); every Calibre book becomes a job
     /// item (`pending`, or `skipped` when unchanged / in conflict).
     pub fn create_migrate_job(&self, src: &Path) -> Result<i64> {
+        self.create_migrate_job_with(src, MigrateOptions::default())
+    }
+
+    /// [`Self::create_migrate_job`] with options. A new Calibre book already
+    /// in this library (same uuid, else ISBN, else title + authors) becomes a
+    /// `skipped` item with action `duplicate` and the matched book, unless
+    /// `opts.import_duplicates`.
+    pub fn create_migrate_job_with(&self, src: &Path, opts: MigrateOptions) -> Result<i64> {
         check_paths(src, self.root())?;
         let src = src.canonicalize()?;
         let data_dir = self.migrate_data_dir();
         let source = read_source(&src, &data_dir)?;
         let lib_uuid = source.att.library_uuid.clone();
+        let existing = if opts.import_duplicates {
+            None
+        } else {
+            Some(Existing::load(self)?)
+        };
+        let dup_of = existing.as_ref().map(|e| e.finder());
         let now = now_ms();
         let device = self.device().to_string();
         let mut c = self.conn();
@@ -1408,7 +1535,14 @@ impl Library {
         {
             let mut ins = tx.prepare("INSERT INTO job_item(job_id, idx, payload, state, book_id, message) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
             for (i, b) in source.books.iter().enumerate() {
-                let (action, book_id) = classify(b, &known);
+                let (mut action, book_id) = classify(b, &known);
+                let dup = match (&dup_of, action) {
+                    (Some(f), Action::New) => f(b),
+                    _ => None,
+                };
+                if dup.is_some() {
+                    action = Action::Duplicate;
+                }
                 let item = ItemPayload {
                     cid: b.id,
                     key: b.key(),
@@ -1420,6 +1554,7 @@ impl Library {
                 let (state, msg) = match action {
                     Action::New | Action::Update => ("pending", None),
                     Action::Unchanged => ("skipped", Some(json!({ "action": "unchanged" }).to_string())),
+                    Action::Duplicate => ("skipped", Some(json!({ "action": "duplicate", "duplicate_of": dup }).to_string())),
                     Action::Conflict => (
                         "skipped",
                         Some(json!({ "action": "conflict", "warnings": ["changed in Calibre, but edited or trashed in Bookshelf since the last migration; kept the Bookshelf version"] }).to_string()),
@@ -1917,9 +2052,20 @@ impl Library {
         threads: usize,
         progress: &(dyn Fn(&Progress) + Sync),
     ) -> Result<MigrateReport> {
+        self.migrate_with(src, threads, MigrateOptions::default(), progress)
+    }
+
+    /// [`Self::migrate`] with options (used when a new job is planned).
+    pub fn migrate_with(
+        &self,
+        src: &Path,
+        threads: usize,
+        opts: MigrateOptions,
+        progress: &(dyn Fn(&Progress) + Sync),
+    ) -> Result<MigrateReport> {
         let job = match self.unfinished_migration(src)? {
             Some(j) => j,
-            None => self.create_migrate_job(src)?,
+            None => self.create_migrate_job_with(src, opts)?,
         };
         self.run_job(job, threads, progress)?;
         self.migrate_report(job)
@@ -1958,6 +2104,7 @@ impl Library {
                 reason: col.reason.clone().unwrap_or_default(),
             });
         }
+        let mut dup_keys = HashSet::new();
         {
             let c = self.conn();
             let mut s = c.prepare(
@@ -1968,6 +2115,12 @@ impl Library {
                 .collect::<rusqlite::Result<_>>()?;
             rep.books_in_source = rows.len();
             for (st, msg, p) in rows {
+                let dup = || -> Option<DupSkip> {
+                    let it = serde_json::from_str::<ItemPayload>(&p).ok()?;
+                    let m: Value = serde_json::from_str(msg.as_deref()?).ok()?;
+                    let d: DupOf = serde_json::from_value(m.get("duplicate_of")?.clone()).ok()?;
+                    Some(DupSkip { calibre_id: it.cid, title: it.title, book_id: d.book_id, book_title: d.title, why: d.why })
+                };
                 let item: Option<ItemPayload> = serde_json::from_str(&p).ok();
                 let title = item
                     .as_ref()
@@ -1983,6 +2136,10 @@ impl Library {
                     ("done", _) => rep.updated += 1,
                     ("skipped", "unchanged") => rep.unchanged += 1,
                     ("skipped", "conflict") => rep.conflicts += 1,
+                    ("skipped", "duplicate") => {
+                        dup_keys.extend(item.as_ref().map(|i| i.key.clone()));
+                        rep.duplicates.extend(dup());
+                    }
                     ("failed", _) => {
                         rep.failed += 1;
                         rep.skipped.push(Skip {
@@ -2061,7 +2218,7 @@ impl Library {
                         reason: r,
                     });
                 }
-                rep.coverage = self.verify_source(&src, &pay.fields)?;
+                rep.coverage = self.verify_source(&src, &pay.fields, &dup_keys)?;
             }
             Err(e) => rep.warnings.push(format!(
                 "coverage not verified: cannot read the Calibre library now: {e:#}"
@@ -2109,10 +2266,30 @@ impl Library {
             }
         }
         drop(c);
-        self.verify_source(&source, &fields)
+        let dups = self.duplicate_keys(&source.att.library_uuid)?;
+        self.verify_source(&source, &fields, &dups)
     }
 
-    fn verify_source(&self, src: &Source, fields: &BTreeMap<i64, i64>) -> Result<Coverage> {
+    /// Keys of the Calibre books the latest migration from `lib_uuid` skipped
+    /// as already in the library (not counted as missing by the verification).
+    fn duplicate_keys(&self, lib_uuid: &str) -> Result<HashSet<String>> {
+        let c = self.conn();
+        let jobs: Vec<(i64, String)> = c
+            .prepare("SELECT id, payload FROM job WHERE kind='migrate' ORDER BY id DESC")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let Some(job) = jobs.into_iter().find(|(_, p)| serde_json::from_str::<JobPayload>(p).is_ok_and(|p| p.library_uuid == lib_uuid)).map(|j| j.0) else {
+            return Ok(HashSet::new());
+        };
+        let keys = c
+            .prepare("SELECT payload FROM job_item WHERE job_id=? AND state='skipped' AND json_extract(message, '$.action')='duplicate'")?
+            .query_map([job], |r| r.get::<_, String>(0))?
+            .filter_map(|p| serde_json::from_str::<ItemPayload>(&p.ok()?).ok().map(|i| i.key))
+            .collect();
+        Ok(keys)
+    }
+
+    fn verify_source(&self, src: &Source, fields: &BTreeMap<i64, i64>, dups: &HashSet<String>) -> Result<Coverage> {
         let mut cov = Coverage {
             books_in_source: src.books.len(),
             ..Default::default()
@@ -2169,6 +2346,10 @@ impl Library {
             };
         let fmt_list = |v: &[String]| v.join(" | ");
         for b in &src.books {
+            if !map.contains_key(&b.key()) && dups.contains(&b.key()) {
+                cov.duplicates_skipped += 1;
+                continue;
+            }
             let t = match map.get(&b.key()) {
                 Some(&id) => crate::read_book(&c, id).ok(),
                 None => None,

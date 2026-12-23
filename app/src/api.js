@@ -367,7 +367,8 @@ export async function shelfMigratePreview(source) {
   return invoke('shelf_migrate_preview', { source })
 }
 /** Plan (or resume) and start; resolves with the job id. */
-export async function shelfMigrateStart(source) { return isTauri ? invoke('shelf_migrate_start', { source }) : null }
+/** Start (or resume) a migration → job id. importDuplicates: also import Calibre books already in the library. */
+export async function shelfMigrateStart(source, importDuplicates = false) { return isTauri ? invoke('shelf_migrate_start', { source, importDuplicates }) : null }
 /** {report, summary, merged} of a migration job (latest when job is null) or null. */
 export async function shelfMigrateReport(job = null) { return isTauri ? invoke('shelf_migrate_report', { job }) : null }
 export function onMigrateDone(cb) {
@@ -402,6 +403,12 @@ export async function askConfirm(message, { title = '', ok = t('好'), cancel = 
   const { ask } = await import('@tauri-apps/plugin-dialog')
   return ask(message, { title, kind: warning ? 'warning' : 'info', okLabel: ok, cancelLabel: cancel })
 }
+/** Native message box (one OK button). */
+export async function showMessage(message, { title = '', warning = false } = {}) {
+  if (!isTauri) return window.alert(message)
+  const { message: msg } = await import('@tauri-apps/plugin-dialog')
+  return msg(message, { title, kind: warning ? 'warning' : 'info' })
+}
 /** Native picker for a cover image → path or null. */
 export async function pickCoverImage() {
   if (!isTauri) return null
@@ -427,6 +434,7 @@ export async function shelfDoctor(deep = false) { return isTauri ? invoke('shelf
 /** Apply the fixes of issue ids → {fixed, failed, results:[{id, ok, message}], log} */
 export async function shelfDoctorFix(ids, deep = false) { return isTauri ? invoke('shelf_doctor_fix', { ids, deep }) : { fixed: 0, failed: 0, results: [] } }
 /** Rebuild library.db from metadata.opf (old DB kept in .bookshelf/backup/) → RestoreReport */
+/** Start rebuilding library.db from the OPFs as a background job (kind 'restore') → job id. path: a library that failed to open (default the active one). */
 export async function shelfRebuildDb(path = null) { return isTauri ? invoke('shelf_rebuild_db', { path }) : null }
 /** Native picker for files to import (multiple) or a folder → [path] or null. */
 export async function pickImport(dir = false) {

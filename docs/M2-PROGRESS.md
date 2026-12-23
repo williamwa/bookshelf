@@ -25,14 +25,14 @@
 M2 后续（不阻塞合并）：
 - ~~TXT 章节规则按书记录版本~~（已做，M3 `m3/lib-cleanup`，见下）；
 - ~~统一两种封面操作~~（已做，M3 `m3/lib-cleanup`，见下）；
-- 原生菜单加撤销/重做；
+- ~~原生菜单加撤销/重做~~（已做，M3 PR #10）；
 - ~~编辑表单里预览封面~~（已做，M3 `m3/lib-cleanup`，见下）；
-- 打不开的书库在 App 里提供"从 metadata.opf 恢复"；
+- ~~打不开的书库在 App 里提供"从 metadata.opf 恢复"~~ 已完成（m3/restore-dedupe）：library.db 丢失、为空或读不出时打开报 `E:DB_UNREADABLE`，App 提示重建；重建作为后台任务（活动中心 `restore`，按书文件夹显示进度），旧库移到 `.bookshelf/backup/library-<ts>.db`，结束后列出恢复数和跳过的文件夹及原因（`no_book_file` / `half_imported`）；设置 › 维护里的"重建…"也走同一流程；
 - 2 万本迁移耗时波动（340–478 s）；
 - 非 EPUB 的 Calibre 批注；
-- 迁移时与已有书去重；
+- ~~迁移时与已有书去重~~ 已完成（m3/restore-dedupe）：新书按 uuid → ISBN → 书名 + 作者（`cleanup::DupIndex`，只用确定规则，不用模糊匹配）与书库里已有的书比对，默认跳过并在报告里列出对应的书，字段核对不把它们算作缺失；预览里可勾选"仍然导入重复的书"（CLI `--import-duplicates`）；
 - 豆瓣来源；
-- Rust 端任务错误信息仍是中文。
+- ~~Rust 端任务错误信息仍是中文~~（已做，M3 PR #11 / #13 错误码本地化）。
 
 M3 `m3/lib-cleanup` 完成的三项：
 - **封面只剩一种操作 `cover`。** 编辑器、合并、联网补全、"从文件设封面"都走 `merge::cover_change`：状态 `{"blob": sha256|null, "row": {w,h,source}|null}`，图片按内容存在 `.bookshelf/covers/<sha>.jpg`，撤销/重做只有一条路径（`merge::replay_cover`，文件在提交后由 `merge::finish` 写）。旧的 `cover_file` 行（`{"file": 快照, "row": bool, …}`）不迁移，由 `merge::cover_state` 读成同一形式，照常撤销/重做。顺带修了一个 bug：打开书库时的封面 GC 只认 `cover` 行，会删掉 `cover_file` 行引用的快照，之后撤销合并/联网封面就失败；现在两种行都保留，快照真丢了也只保留当前封面而不让撤销中途报错。封面没变时不再记一行。

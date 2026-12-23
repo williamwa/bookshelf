@@ -1,9 +1,39 @@
 {
  "_note": "Translate the values (English → Français); keep {placeholders}. Plural values need exactly: one, many, other. Then: node scripts/i18n.mjs --apply fr src/i18n/missing/fr.json",
+ "书库数据库无法读取（{detail}），可以从每本书的 metadata.opf 重建": "The library database can't be read ({detail}). It can be rebuilt from each book's metadata.opf",
+ "{path} 不是 Bookshelf 书库": "{path} is not a Bookshelf library",
+ "这个书库正在重建数据库": "This library's database is already being rebuilt",
+ "书库正被另一个 Bookshelf 窗口或进程使用": "The library is in use by another Bookshelf window or process",
+ "{path}：文件夹里没有书的文件，已跳过": "{path}: no book file in the folder, skipped",
+ "{path}：导入未完成，已跳过": "{path}: import never finished, skipped",
+ "已恢复 {n} 本 · 跳过 {m}": "{n} restored · {m} skipped",
+ "重建书库数据库": "Rebuild library database",
  "新封面预览": "New cover preview",
  "已重新分章。阅读位置和高亮可能略有偏移。": "Re-split. Reading position and highlights may shift slightly.",
  "重新分章失败：{err}": "Couldn't re-split: {err}",
  "按当前分章规则（第 {n} 版）重新切分这本书": "Re-split this book with the current chapter rules (version {n})",
  "用旧版分章规则切分": "Split with older chapter rules",
- "重新分章": "Re-split"
+ "重新分章": "Re-split",
+ "已在书库中（跳过）": "Already in library (skipped)",
+ "{n} 本新书已在这个书库里（uuid、ISBN 或书名 + 作者相同），默认不导入，报告里会列出对应的书": "{n} new books are already in this library (same uuid, ISBN, or title + authors). They are not imported by default; the report lists the matching books",
+ "仍然导入重复的书": "Import duplicates anyway",
+ "uuid 相同": "same uuid",
+ "已在书库中，未导入（{count}）：": "Already in the library, not imported ({count}):",
+ "书 {id}《{title}》（{why}）": "book {id} “{title}” ({why})",
+ "已在书库中，未导入": "Already in the library, not imported",
+ "文件夹里没有书的文件": "no book file in the folder",
+ "导入未完成": "import never finished",
+ "已恢复 {n} 本书（其中废纸篓 {m} 本）。": "Restored {n} books ({m} of them in the trash).",
+ "跳过 {n} 个文件夹（未改动）：": {
+  "one": "Skipped {n} folder (left as is):",
+  "other": "Skipped {n} folders (left as is):"
+ },
+ "{n} 本书没有可读的 metadata.opf，书名取自文件夹名。": {
+  "one": "{n} book had no readable metadata.opf; its title comes from the folder name.",
+  "other": "{n} books had no readable metadata.opf; their titles come from the folder names."
+ },
+ "旧数据库已移到 {path}": "The old database was moved to {path}",
+ "重建失败": "Rebuild failed",
+ "已重建「{name}」": "Rebuilt “{name}”",
+ "已重建数据库": "Database rebuilt"
 }
